@@ -41,13 +41,21 @@
             <div class="header-content" style="padding: 0 20px">
                 <h1 class="logo">Media Library</h1>
                 <nav>
-                    <ul>
+                    <ul class="desktop-nav">
                         <li><a href="/index.html" id="library-link">Library</a></li>
                         <li><a href="/index.html?type=movie" id="movie-link">Movies</a></li>
                         <li><a href="/index.html?type=series" id="series-link">Series</a></li>
                         <li><a href="/index.html?recent=1" id="recent-link">Recent</a></li>
                         <li><a href="/index.html?watchlist=1" id="watchlist-link">Watchlist</a></li>
                     </ul>
+                    <select class="mobile-nav" onchange="window.location.href=this.value">
+                        <option value="">Navigate...</option>
+                        <option value="/index.html">Library</option>
+                        <option value="/index.html?type=movie">Movies</option>
+                        <option value="/index.html?type=series">Series</option>
+                        <option value="/index.html?recent=1">Recent</option>
+                        <option value="/index.html?watchlist=1">Watchlist</option>
+                    </select>
                 </nav>
                 <div class="status-indicator muted" id="status-indicator">
                     <span class="status-dot" id="status-dot"></span>
@@ -393,7 +401,28 @@
             statusClient = new StatusClient();
             detectCurrentMedia();
             setupClickOutsideHandler();
+            setupMobileNavigation();
         });
+        
+        // Setup mobile navigation active state
+        function setupMobileNavigation() {
+            const mobileNav = document.querySelector('.mobile-nav');
+            if (!mobileNav) return;
+            
+            const currentPath = window.location.pathname + window.location.search;
+            const options = mobileNav.querySelectorAll('option');
+            
+            options.forEach(option => {
+                if (option.value && currentPath.includes(option.value.split('?')[0])) {
+                    // For more precise matching, check if paths match exactly or if it's a subset
+                    if (currentPath === option.value || 
+                        (option.value.includes('?') && currentPath.includes(option.value))) {
+                        option.selected = true;
+                        return;
+                    }
+                }
+            });
+        }
     </script>
     {% block extra_js %}{% endblock %}
 </body>

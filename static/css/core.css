@@ -257,6 +257,31 @@ nav ul {
     gap: 2rem;
 }
 
+/* Mobile navigation dropdown */
+.mobile-nav {
+    display: none;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: white;
+    font-family: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.mobile-nav:hover {
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+.mobile-nav option {
+    background: #1a1a2e;
+    color: white;
+    padding: 8px;
+}
+
 nav a {
     color: #ccc;
     text-decoration: none;
@@ -596,14 +621,42 @@ footer p {
     }
     
     .header-content {
-        flex-direction: column;
+        flex-direction: row;
+        flex-wrap: wrap;
         gap: 1rem;
+        align-items: center;
     }
     
-    nav ul {
-        gap: 1rem;
+    .logo {
+        flex: 1;
+        min-width: 120px;
+    }
+    
+    /* Hide desktop navigation, show mobile dropdown */
+    .desktop-nav {
+        display: none;
+    }
+    
+    .mobile-nav {
+        display: block;
+        flex: 2;
+        min-width: 150px;
+    }
+    
+    /* Compact letter navigation on mobile */
+    .filters.letters {
+        display: flex;
         flex-wrap: wrap;
+        gap: 0.25rem;
         justify-content: center;
+        max-width: 100%;
+    }
+    
+    .filters.letters .letter {
+        font-size: 0.75rem;
+        padding: 0.3rem 0.4rem;
+        min-width: 2rem;
+        text-align: center;
     }
     
     .movie-details {
@@ -617,6 +670,34 @@ footer p {
     .filters {
         flex-direction: column;
         align-items: center;
+    }
+    
+    /* Keep letter filters in a row layout */
+    .filters.letters {
+        flex-direction: row !important;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        justify-content: center;
+        max-width: 100%;
+    }
+    
+    /* Keep general filters in a row layout too */
+    .filters:not(.letters) {
+        flex-direction: row !important;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        justify-content: center;
+        align-items: center;
+    }
+    
+    .filters:not(.letters) .filter-select {
+        min-width: 120px;
+        flex: 1;
+        max-width: 150px;
+    }
+    
+    .filters:not(.letters) .btn {
+        flex-shrink: 0;
     }
 }
 
