@@ -96,6 +96,10 @@
                 <div class="keypress-debug-popover" id="keypress-debug-popover">
                     <div class="debug-content">
                         <h4 style="margin: 0 0 10px 0; color: white; font-size: 14px;">🎯 Keypress Debug</h4>
+                        <div style="margin-bottom: 10px; padding: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; font-size: 11px; color: #ccc;">
+                            <strong>User Agent:</strong><br>
+                            <span id="user-agent-display" style="word-break: break-all; font-family: monospace;"></span>
+                        </div>
                         <div id="keypress-log" class="keypress-log">
                             <div style="color: #666; font-style: italic;">Press any key to see debug info...</div>
                         </div>
@@ -839,6 +843,11 @@
             } else {
                 popover.style.display = 'block';
                 toggleBtn.textContent = '🎯 Hide Keypress Debug';
+                // Display user agent
+                const userAgentDisplay = document.getElementById('user-agent-display');
+                if (userAgentDisplay) {
+                    userAgentDisplay.textContent = navigator.userAgent;
+                }
                 // Add event listener when enabled
                 document.addEventListener('keydown', handleKeypress);
                 // Clear the log when opening
