@@ -568,5 +568,10 @@ document.addEventListener('DOMContentLoaded', () => {
     window.markAsWatched = (mediaId) => {
         window.mediaLibrary.markAsWatched(mediaId);
     };
+    
+    // Make showNotification globally available for onclick handlers
+    window.showNotification = (message) => {
+        window.mediaLibrary.showNotification(message);
+    };
 });
 
