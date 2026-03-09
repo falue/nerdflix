@@ -198,9 +198,12 @@ class MediaLibrary {
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
         
+        console.log('URL params:', { q, type, genre, year, watched, recent, watchlist });
+        
         // If watchlist=1, set watched filter to 'progress'
         if (watchlist && !watched) {
             watched = 'progress';
+            console.log('Setting watched to progress due to watchlist=1');
         }
 
         if (searchInput) searchInput.value = q;
