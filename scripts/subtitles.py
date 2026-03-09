@@ -1,0 +1,710 @@
+#!/usr/bin/env python3
+"""
+Subtitle Management System
+Handles subtitle detection, processing, and conversion
+"""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import List, Dict, Optional, Tuple
+import chardet
+import yaml
+import json
+import time
+import requests
+
+class SubtitleManager:
+    """Manages subtitle files and conversion"""
+    
+    def __init__(self, config_path: str = "config.yaml"):
+        with open(config_path, 'r') as f:
+            self.config = yaml.safe_load(f)
+        
+        self.subtitle_formats = self.config['subtitle_formats']
+        self.media_root = Path(self.config['server']['media_root'])
+        self.output_root = Path(self.config['server']['output_root'])
+
+        cfg_os = self.config.get('opensubtitles', {}) if isinstance(self.config, dict) else {}
+
+        self.opensubtitles_api_key = os.environ.get('OPENSUBTITLES_API_KEY') or cfg_os.get('api_key')
+        self.opensubtitles_username = os.environ.get('OPENSUBTITLES_USERNAME') or cfg_os.get('username')
+        self.opensubtitles_password = os.environ.get('OPENSUBTITLES_PASSWORD') or cfg_os.get('password')
+        self.opensubtitles_user_agent = os.environ.get('OPENSUBTITLES_USER_AGENT') or cfg_os.get('user_agent') or 'movieplayer v1.0'
+        self._opensubtitles_token = None
+    
+    def detect_subtitles(self, media_directory: Path) -> List[Dict[str, str]]:
+        """Detect subtitle files in a media directory"""
+        subtitles = []
+        
+        if not media_directory.exists():
+            return subtitles
+        
+        for file_path in media_directory.iterdir():
+            if not file_path.is_file():
+                continue
+            
+            ext = file_path.suffix.lower().lstrip('.')
+            if ext in self.subtitle_formats:
+                subtitle_info = self.parse_subtitle_filename(file_path)
+                if subtitle_info:
+                    subtitles.append(subtitle_info)
+        
+        return subtitles
+    
+    def parse_subtitle_filename(self, subtitle_path: Path) -> Optional[Dict[str, str]]:
+        """Parse subtitle filename to extract language and other info"""
+        filename = subtitle_path.stem
+        ext = subtitle_path.suffix.lower()
+        
+        # Common language patterns in filenames
+        language_patterns = [
+            r'\.([a-z]{2,3})$',  # .en, .eng, .es, .spa
+            r'\.([a-z]{2,3})\.[a-z]{2,3}$',  # .en.srt, .eng.srt
+            r'_([a-z]{2,3})$',  # _en, _eng
+            r'-([a-z]{2,3})$',  # -en, -eng
+            r'\s([a-z]{2,3})$',  # space en
+        ]
+        
+        language = 'en'  # Default to English
+        for pattern in language_patterns:
+            match = re.search(pattern, filename, re.IGNORECASE)
+            if match:
+                lang_code = match.group(1).lower()
+                language = self.normalize_language_code(lang_code)
+                break
+        
+        # Determine if it's forced or foreign parts only
+        forced = any(keyword in filename.lower() for keyword in ['forced', 'foreign'])
+        
+        return {
+            'path': str(subtitle_path),
+            'filename': subtitle_path.name,
+            'language': language,
+            'format': ext.lstrip('.'),
+            'forced': forced,
+            'label': self.create_subtitle_label(language, forced)
+        }
+    
+    def normalize_language_code(self, code: str) -> str:
+        """Normalize language code to standard format"""
+        language_map = {
+            'en': 'en',
+            'eng': 'en',
+            'es': 'es',
+            'spa': 'es',
+            'fr': 'fr',
+            'fre': 'fr',
+            'de': 'de',
+            'ger': 'de',
+            'it': 'it',
+            'ita': 'it',
+            'pt': 'pt',
+            'por': 'pt',
+            'ru': 'ru',
+            'rus': 'ru',
+            'ja': 'ja',
+            'jpn': 'ja',
+            'zh': 'zh',
+            'chi': 'zh',
+            'ko': 'ko',
+            'kor': 'ko',
+            'ar': 'ar',
+            'ara': 'ar',
+            'hi': 'hi',
+            'hin': 'hi',
+            'sv': 'sv',
+            'swe': 'sv',
+            'no': 'no',
+            'nor': 'no',
+            'da': 'da',
+            'dan': 'da',
+            'fi': 'fi',
+            'fin': 'fi',
+            'nl': 'nl',
+            'dut': 'nl',
+            'pl': 'pl',
+            'pol': 'pl',
+            'tr': 'tr',
+            'tur': 'tr',
+            'th': 'th',
+            'tha': 'th',
+            'cs': 'cs',
+            'cze': 'cs',
+            'hu': 'hu',
+            'hun': 'hu',
+            'ro': 'ro',
+            'ron': 'ro',
+            'bg': 'bg',
+            'bul': 'bg',
+            'hr': 'hr',
+            'hrv': 'hr',
+            'sr': 'sr',
+            'srp': 'sr',
+            'sl': 'sl',
+            'slv': 'sl',
+            'et': 'et',
+            'est': 'et',
+            'lv': 'lv',
+            'lav': 'lv',
+            'lt': 'lt',
+            'lit': 'lt',
+            'el': 'el',
+            'gre': 'el',
+            'he': 'he',
+            'heb': 'he',
+            'uk': 'uk',
+            'ukr': 'uk'
+        }
+        
+        return language_map.get(code.lower(), code.lower())
+    
+    def create_subtitle_label(self, language: str, forced: bool) -> str:
+        """Create a human-readable subtitle label"""
+        language_names = {
+            'en': 'English',
+            'es': 'Spanish',
+            'fr': 'French',
+            'de': 'German',
+            'it': 'Italian',
+            'pt': 'Portuguese',
+            'ru': 'Russian',
+            'ja': 'Japanese',
+            'zh': 'Chinese',
+            'ko': 'Korean',
+            'ar': 'Arabic',
+            'hi': 'Hindi',
+            'sv': 'Swedish',
+            'no': 'Norwegian',
+            'da': 'Danish',
+            'fi': 'Finnish',
+            'nl': 'Dutch',
+            'pl': 'Polish',
+            'tr': 'Turkish',
+            'th': 'Thai',
+            'cs': 'Czech',
+            'hu': 'Hungarian',
+            'ro': 'Romanian',
+            'bg': 'Bulgarian',
+            'hr': 'Croatian',
+            'sr': 'Serbian',
+            'sl': 'Slovenian',
+            'et': 'Estonian',
+            'lv': 'Latvian',
+            'lt': 'Lithuanian',
+            'el': 'Greek',
+            'he': 'Hebrew',
+            'uk': 'Ukrainian'
+        }
+        
+        name = language_names.get(language, language.upper())
+        if forced:
+            name += ' (Forced)'
+        
+        return name
+    
+    def detect_encoding(self, file_path: str) -> str:
+        """Detect file encoding"""
+        try:
+            with open(file_path, 'rb') as f:
+                raw_data = f.read(10000)  # Read first 10KB
+                result = chardet.detect(raw_data)
+                return result['encoding'] or 'utf-8'
+        except Exception:
+            return 'utf-8'
+    
+    def convert_to_vtt(self, input_path: str, output_path: str) -> bool:
+        """Convert subtitle to WebVTT format"""
+        try:
+            input_ext = Path(input_path).suffix.lower()
+            
+            if input_ext == '.vtt':
+                # Already VTT, just copy
+                import shutil
+                shutil.copy2(input_path, output_path)
+                return True
+            
+            # Use ffmpeg for conversion
+            cmd = [
+                'ffmpeg',
+                '-i', input_path,
+                '-c', 'webvtt',
+                '-y',  # Overwrite output file
+                output_path
+            ]
+            
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            return result.returncode == 0
+            
+        except Exception as e:
+            print(f"Error converting subtitle {input_path} to VTT: {e}")
+            return False
+
+    def _os_headers(self, token: Optional[str] = None) -> Dict[str, str]:
+        headers = {
+            'Accept': 'application/json',
+            'Api-Key': self.opensubtitles_api_key or '',
+            'User-Agent': self.opensubtitles_user_agent,
+        }
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
+        return headers
+
+    def _os_login(self) -> Optional[str]:
+        """Login to OpenSubtitles to obtain a bearer token (optional but more reliable for downloads)."""
+        if not self.opensubtitles_api_key:
+            return None
+        if self._opensubtitles_token:
+            return self._opensubtitles_token
+        if not (self.opensubtitles_username and self.opensubtitles_password):
+            return None
+
+        try:
+            resp = requests.post(
+                'https://api.opensubtitles.com/api/v1/login',
+                headers={
+                    **self._os_headers(),
+                    'Content-Type': 'application/json'
+                },
+                json={
+                    'username': self.opensubtitles_username,
+                    'password': self.opensubtitles_password
+                },
+                timeout=30
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json() if resp.content else {}
+            token = data.get('token')
+            if token:
+                self._opensubtitles_token = token
+            return token
+        except Exception:
+            return None
+
+    def _os_search(self, query: str, year: Optional[int], languages: List[str], tmdb_id: Optional[int] = None) -> List[Dict]:
+        """Search subtitles on OpenSubtitles."""
+        if not self.opensubtitles_api_key:
+            return []
+
+        params: Dict[str, str] = {
+            'query': query,
+            'languages': ','.join(languages),
+            'type': 'movie'
+        }
+        if year:
+            params['year'] = str(year)
+        if tmdb_id:
+            params['tmdb_id'] = str(tmdb_id)
+
+        try:
+            resp = requests.get(
+                'https://api.opensubtitles.com/api/v1/subtitles',
+                headers=self._os_headers(self._os_login()),
+                params=params,
+                timeout=30
+            )
+            if resp.status_code != 200:
+                return []
+            payload = resp.json() if resp.content else {}
+            data = payload.get('data') or []
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _os_pick_best_file_id(self, results: List[Dict], lang: str) -> Optional[int]:
+        """Pick the best subtitle file_id for a language from search results."""
+        best = None
+        best_score = -1
+
+        for item in results:
+            attrs = (item or {}).get('attributes') or {}
+            if (attrs.get('language') or '').lower() != lang.lower():
+                continue
+            files = attrs.get('files') or []
+            if not files:
+                continue
+            file_id = files[0].get('file_id')
+            if not file_id:
+                continue
+
+            score = int(attrs.get('download_count') or 0)
+            if bool(attrs.get('hd')):
+                score += 1000
+
+            if score > best_score:
+                best_score = score
+                best = int(file_id)
+
+        return best
+
+    def _os_download_to_srt(self, file_id: int, dest_path: Path) -> bool:
+        """Download a subtitle file from OpenSubtitles to an .srt file."""
+        if not self.opensubtitles_api_key:
+            return False
+
+        token = self._os_login()
+        headers = {
+            **self._os_headers(token),
+            'Content-Type': 'application/json'
+        }
+        try:
+            resp = requests.post(
+                'https://api.opensubtitles.com/api/v1/download',
+                headers=headers,
+                json={'file_id': int(file_id)},
+                timeout=30
+            )
+            if resp.status_code != 200:
+                data = None
+                body = ''
+                try:
+                    data = resp.json() if resp.content else None
+                except Exception:
+                    data = None
+                try:
+                    body = resp.text
+                except Exception:
+                    body = ''
+
+                if resp.status_code == 406 and isinstance(data, dict):
+                    msg = (data.get('message') or '').strip()
+                    reset_utc = (data.get('reset_time_utc') or '').strip()
+                    remaining = data.get('remaining')
+                    requests_cnt = data.get('requests')
+                    info = f"requests={requests_cnt} remaining={remaining}" if (requests_cnt is not None or remaining is not None) else ""
+                    if reset_utc:
+                        print(f"OpenSubtitles quota exceeded. {info} Reset at {reset_utc}. {msg}")
+                    else:
+                        print(f"OpenSubtitles quota exceeded. {info} {msg}")
+                else:
+                    snippet = ''
+                    if isinstance(data, dict):
+                        snippet = str({k: data.get(k) for k in ['message', 'reset_time_utc', 'remaining', 'requests'] if k in data})
+                    else:
+                        snippet = (body or '')[:200]
+                    print(f"OpenSubtitles /download HTTP {resp.status_code} for file_id={file_id}: {snippet}")
+
+                if resp.status_code == 401 and ('missing token' in (body or '').lower()):
+                    if not (self.opensubtitles_username and self.opensubtitles_password):
+                        print("OpenSubtitles requires a bearer token for downloads. Set OPENSUBTITLES_USERNAME and OPENSUBTITLES_PASSWORD (or opensubtitles.username/password in config.yaml) so the app can login and obtain a token.")
+                return False
+            data = resp.json() if resp.content else {}
+            link = data.get('link')
+            if not link:
+                print(f"OpenSubtitles /download: missing link for file_id={file_id}: {str(data)[:500]}")
+                return False
+
+            file_resp = requests.get(link, timeout=60)
+            if file_resp.status_code != 200:
+                try:
+                    body2 = file_resp.text
+                except Exception:
+                    body2 = ''
+                print(f"OpenSubtitles file link HTTP {file_resp.status_code} for file_id={file_id}: {body2[:500]}")
+                return False
+
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_path.write_bytes(file_resp.content)
+            return True
+        except Exception:
+            return False
+
+    def extract_embedded_subtitles_to_media_dir(self, video_path: str, media_directory: Path) -> List[Path]:
+        """Extract embedded subtitles from video file into media directory as .vtt files."""
+        extracted: List[Path] = []
+        try:
+            cmd = [
+                'ffprobe',
+                '-v', 'error',
+                '-select_streams', 's',
+                '-show_entries', 'stream=index,codec_name:stream_tags=language',
+                '-of', 'json',
+                video_path
+            ]
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            if result.returncode != 0:
+                if result.stderr:
+                    print(f"ffprobe error for {video_path}: {result.stderr.strip()}")
+                return extracted
+
+            probe_data = json.loads(result.stdout)
+            streams = probe_data.get('streams', []) or []
+            if not streams:
+                return extracted
+
+            video_name = Path(video_path).stem
+            # Only text-based subtitle codecs can be reliably converted to WebVTT.
+            # (Image-based subtitles like BluRay PGS will fail.)
+            text_codecs = {
+                'subrip',
+                'srt',
+                'webvtt',
+                'ass',
+                'ssa',
+                'mov_text'
+            }
+
+            for s_idx, stream in enumerate(streams):
+                codec = (stream.get('codec_name') or '').lower()
+                if codec and codec not in text_codecs:
+                    continue
+
+                language = (stream.get('tags', {}) or {}).get('language', 'und')
+                language = self.normalize_language_code(language)
+                out_name = f"{video_name}.{language}.vtt"
+                out_path = media_directory / out_name
+                if out_path.exists():
+                    continue
+
+                extract_cmd = [
+                    'ffmpeg',
+                    '-v', 'error',
+                    '-i', video_path,
+                    '-map', f'0:s:{s_idx}',
+                    '-c:s', 'webvtt',
+                    '-y',
+                    str(out_path)
+                ]
+                extract_result = subprocess.run(extract_cmd, capture_output=True, text=True)
+                if extract_result.returncode == 0 and out_path.exists():
+                    extracted.append(out_path)
+                elif extract_result.returncode != 0 and extract_result.stderr:
+                    print(f"ffmpeg subtitle extract error for {video_path}: {extract_result.stderr.strip()}")
+        except FileNotFoundError:
+            print("ffprobe/ffmpeg not found. Install ffmpeg to enable embedded subtitle extraction.")
+            return extracted
+        except Exception:
+            return extracted
+
+        return extracted
+
+    def ensure_subtitles_for_movie(self,
+                                  media_directory: Path,
+                                  video_files: List[str],
+                                  title: str,
+                                  year: Optional[int],
+                                  tmdb_id: Optional[int],
+                                  original_language: Optional[str],
+                                  preferred_languages: List[str]) -> None:
+        """Ensure subtitles exist by extracting embedded and downloading from OpenSubtitles.
+
+        Downloads/extracts subtitles into the media directory as WebVTT files named:
+        <video_basename>.<lang>.vtt
+        """
+        # 1) Extract embedded subtitles for all videos
+        for vf in video_files:
+            self.extract_embedded_subtitles_to_media_dir(vf, media_directory)
+
+        # 2) Download missing languages from OpenSubtitles
+        languages: List[str] = []
+        if original_language:
+            languages.append(original_language.lower())
+        languages.append('en')
+        for lang in preferred_languages or []:
+            l = (lang or '').lower()
+            if l and l not in languages:
+                languages.append(l)
+
+        video_base = Path(video_files[0]).stem if video_files else 'movie'
+
+        # Determine which languages already exist
+        existing_langs = set()
+        for file_path in media_directory.iterdir():
+            if not file_path.is_file():
+                continue
+            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(vtt|srt|ass|ssa|sub)$', file_path.name)
+            if m:
+                existing_langs.add(m.group('lang').lower())
+
+        missing = [l for l in languages if l and l not in existing_langs]
+        if not missing:
+            return
+
+        if not self.opensubtitles_api_key:
+            print("OPENSUBTITLES_API_KEY is not set; skipping OpenSubtitles downloads.")
+            return
+
+        results = self._os_search(query=title, year=year, languages=missing, tmdb_id=tmdb_id)
+        if not results:
+            # Fallback: some titles are indexed with "YEAR - Title"
+            if year:
+                results = self._os_search(query=f"{year} - {title}", year=None, languages=missing, tmdb_id=tmdb_id)
+        if not results:
+            print(f"OpenSubtitles: no results for {title} ({year}) languages={missing}")
+            return
+
+        for lang in missing:
+            file_id = self._os_pick_best_file_id(results, lang)
+            if not file_id:
+                print(f"OpenSubtitles: no file_id for {title} ({year}) lang={lang}")
+                continue
+
+            srt_tmp = media_directory / f".{video_base}.{lang}.download.srt"
+            vtt_out = media_directory / f"{video_base}.{lang}.vtt"
+            if vtt_out.exists():
+                continue
+
+            if self._os_download_to_srt(file_id, srt_tmp):
+                ok = self.convert_to_vtt(str(srt_tmp), str(vtt_out))
+                try:
+                    srt_tmp.unlink(missing_ok=True)
+                except Exception:
+                    pass
+                if ok:
+                    # brief sleep to be polite
+                    time.sleep(0.2)
+            else:
+                print(f"OpenSubtitles: download failed for file_id={file_id} lang={lang} title={title}")
+    
+    def process_subtitles(self, media_directory: Path, output_directory: Path) -> List[Dict[str, str]]:
+        """Process all subtitles for a media item"""
+        subtitles = self.detect_subtitles(media_directory)
+        processed_subtitles = []
+        
+        # Create subtitles subdirectory
+        subtitles_dir = output_directory / "subtitles"
+        subtitles_dir.mkdir(exist_ok=True)
+        
+        for subtitle in subtitles:
+            input_path = subtitle['path']
+            subtitle_filename = Path(input_path).stem
+            
+            # Convert to VTT for web compatibility
+            vtt_filename = f"{subtitle_filename}.vtt"
+            vtt_path = subtitles_dir / vtt_filename
+            
+            if self.convert_to_vtt(input_path, str(vtt_path)):
+                # Create relative URL path
+                rel_path = vtt_path.relative_to(self.output_root)
+                url_path = "/" + str(rel_path).replace(os.sep, "/")
+                
+                processed_subtitles.append({
+                    'url': url_path,
+                    'language': subtitle['language'],
+                    'label': subtitle['label'],
+                    'format': 'vtt',
+                    'forced': subtitle['forced']
+                })
+        
+        return processed_subtitles
+    
+    def extract_embedded_subtitles(self, video_path: str, output_directory: Path) -> List[Dict[str, str]]:
+        """Extract embedded subtitles from video file"""
+        extracted_subtitles = []
+        
+        try:
+            # Use ffmpeg to get subtitle stream info
+            cmd = [
+                'ffprobe',
+                '-v', 'error',
+                '-select_streams', 's',
+                '-show_entries', 'stream=index,codec_name,codec_long_name:stream_tags=language',
+                '-of', 'json',
+                video_path
+            ]
+            
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            if result.returncode != 0:
+                return extracted_subtitles
+            
+            import json
+            probe_data = json.loads(result.stdout)
+            subtitle_streams = probe_data.get('streams', [])
+            
+            video_name = Path(video_path).stem
+            subtitles_dir = output_directory / "subtitles"
+            subtitles_dir.mkdir(exist_ok=True)
+            
+            for stream in subtitle_streams:
+                index = stream['index']
+                codec = stream['codec_name']
+                language = stream.get('tags', {}).get('language', 'unknown')
+                
+                # Normalize language code
+                language = self.normalize_language_code(language)
+                label = self.create_subtitle_label(language, False)
+                
+                # Extract subtitle
+                output_filename = f"{video_name}_stream{index}_{language}.vtt"
+                output_path = subtitles_dir / output_filename
+                
+                extract_cmd = [
+                    'ffmpeg',
+                    '-i', video_path,
+                    '-map', f'0:{index}',
+                    '-c', 'webvtt',
+                    '-y',
+                    str(output_path)
+                ]
+                
+                extract_result = subprocess.run(extract_cmd, capture_output=True, text=True)
+                
+                if extract_result.returncode == 0:
+                    rel_path = output_path.relative_to(self.output_root)
+                    url_path = "/" + str(rel_path).replace(os.sep, "/")
+                    
+                    extracted_subtitles.append({
+                        'url': url_path,
+                        'language': language,
+                        'label': label,
+                        'format': 'vtt',
+                        'forced': False,
+                        'embedded': True
+                    })
+        
+        except Exception as e:
+            print(f"Error extracting embedded subtitles from {video_path}: {e}")
+        
+        return extracted_subtitles
+    
+    def get_all_subtitles(self, media_directory: Path, video_files: List[str], output_directory: Path) -> List[Dict[str, str]]:
+        """Get all subtitles for a media item (external + embedded)"""
+        all_subtitles = []
+        
+        # Get external subtitles
+        external_subtitles = self.process_subtitles(media_directory, output_directory)
+        all_subtitles.extend(external_subtitles)
+        
+        # Extract embedded subtitles from video files
+        for video_file in video_files:
+            embedded_subtitles = self.extract_embedded_subtitles(video_file, output_directory)
+            all_subtitles.extend(embedded_subtitles)
+        
+        # Remove duplicates based on language and label
+        seen = set()
+        unique_subtitles = []
+        for subtitle in all_subtitles:
+            key = (subtitle['language'], subtitle['label'])
+            if key not in seen:
+                seen.add(key)
+                unique_subtitles.append(subtitle)
+        
+        return unique_subtitles
+    
+    def create_subtitle_manifest(self, subtitles: List[Dict[str, str]], output_path: str):
+        """Create a subtitle manifest file"""
+        import json
+        
+        manifest = {
+            'subtitles': subtitles,
+            'total_count': len(subtitles)
+        }
+        
+        with open(output_path, 'w') as f:
+            json.dump(manifest, f, indent=2)
+
+if __name__ == "__main__":
+    # Test subtitle detection
+    manager = SubtitleManager()
+    
+    # Create test directory with some subtitle files
+    test_dir = Path("test_subtitles")
+    test_dir.mkdir(exist_ok=True)
+    
+    # Test subtitle detection
+    subtitles = manager.detect_subtitles(test_dir)
+    print(f"Found {len(subtitles)} subtitle files")
+    for sub in subtitles:
+        print(f"  {sub['filename']} - {sub['label']} ({sub['language']})")

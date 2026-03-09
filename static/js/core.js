@@ -1,0 +1,572 @@
+// Media Library Core JavaScript
+
+class MediaLibrary {
+    constructor() {
+        this.currentMedia = null;
+        this.video = null;
+        console.log('MediaLibrary initialized');
+        this.init();
+    }
+    
+    init() {
+        console.log('Setting up event listeners');
+        this.setupEventListeners();
+        this.loadUserProgress();
+        this.initSearchAndFiltersFromUrl();
+    }
+    
+    setupEventListeners() {
+        console.log('Looking for media items...');
+        // Media item clicks
+        const mediaItems = document.querySelectorAll('.media-item');
+        console.log(`Found ${mediaItems.length} media items`);
+        
+        mediaItems.forEach((item, index) => {
+            // console.log(`Setting up click for item ${index}: ${item.dataset.mediaId}`);
+            item.addEventListener('click', (e) => {
+                if (e.target && e.target.closest && e.target.closest('a')) {
+                    return;
+                }
+                e.preventDefault();
+                const mediaId = item.dataset.mediaId;
+                const mediaType = item.dataset.mediaType;
+                const folder = item.dataset.folder;
+                console.log(`Clicked on media: ${mediaId} (${mediaType})`);
+                this.handleMediaClick(mediaId, mediaType, folder);
+            });
+        });
+        
+        // Video player controls
+        this.video = document.querySelector('video');
+        if (this.video) {
+            console.log('Video element found, setting up controls');
+            this.setupVideoControls();
+        }
+        
+        // Set current media ID if on media page
+        this.setCurrentMediaFromPage();
+    }
+    
+    setCurrentMediaFromPage() {
+        // Use the media ID set by the template
+        if (window.currentMediaId) {
+            this.currentMedia = window.currentMediaId;
+            console.log(`Set current media to: ${this.currentMedia}`);
+            
+            // Load progress for this media
+            this.loadProgress(this.currentMedia);
+            
+            // Setup video.js progress tracking if video is available
+            this.setupVideoJsTracking();
+        } else {
+            // Fallback to URL parsing for older pages
+            const path = window.location.pathname;
+            
+            if (path.includes('/media/movies/') || path.includes('/media/series/')) {
+                // Extract folder name from URL path
+                const pathParts = path.split('/');
+                let mediaId = null;
+                
+                // Handle both /media/movies/Movie Name/ and /media/movies/Movie Name/index.html
+                if (pathParts.length >= 4) {
+                    const mediaTypeIndex = pathParts.indexOf('media') + 1;
+                    if (mediaTypeIndex > 0 && pathParts.length > mediaTypeIndex + 1) {
+                        mediaId = decodeURIComponent(pathParts[mediaTypeIndex + 1]);
+                    }
+                }
+                
+                if (mediaId) {
+                    this.currentMedia = mediaId;
+                    console.log(`Set current media to: ${mediaId} (fallback)`);
+                    
+                    // Load progress for this media
+                    this.loadProgress(mediaId);
+                    
+                    // Setup video.js progress tracking if video is available
+                    this.setupVideoJsTracking();
+                }
+            }
+        }
+    }
+    
+    setupVideoJsTracking() {
+        // Wait for video.js to be ready
+        setTimeout(() => {
+            if (typeof player !== 'undefined' && player) {
+                console.log('Setting up video.js progress tracking');
+                
+                // Track progress updates
+                player.on('timeupdate', () => {
+                    if (this.currentMedia && player.duration()) {
+                        this.saveProgress(this.currentMedia, player.currentTime(), player.duration());
+                    }
+                });
+                
+                // Track video end to mark as watched
+                player.on('ended', () => {
+                    if (this.currentMedia) {
+                        const progressData = this.getProgressData();
+                        progressData[this.currentMedia] = {
+                            percentage: 100,
+                            timeWatched: player.duration(),
+                            watched: true,
+                            lastUpdated: new Date().toISOString()
+                        };
+                        localStorage.setItem('media_progress', JSON.stringify(progressData));
+                        this.updateWatchedStatus(this.currentMedia, true);
+                        this.showNotification('Marked as completed');
+                    }
+                });
+            }
+        }, 1000); // Give video.js time to initialize
+    }
+    
+    handleMediaClick(mediaId, mediaType, folder) {
+        console.log(`Navigating to media: ${mediaId} (${mediaType})`);
+        // Navigate to media folder with new structure
+        if (mediaType === 'series') {
+            window.location.href = `/media/series/${folder}/`;
+        } else {
+            window.location.href = `/media/movies/${folder}/`;
+        }
+    }
+
+    startsWith(letter) {
+        const type = document.querySelector('select[name="type"]')?.value || '';
+        const genre = document.querySelector('select[name="genre"]')?.value || '';
+        const year = document.querySelector('select[name="year"]')?.value || '';
+        this.applySearchAndFilters({ q: letter, type, genre, year, startsWith: true });
+    }
+
+    handleSearch() {
+        const q = (document.querySelector('.search-input')?.value || '').trim();
+        const type = document.querySelector('select[name="type"]')?.value || '';
+        const genre = document.querySelector('select[name="genre"]')?.value || '';
+        const year = document.querySelector('select[name="year"]')?.value || '';
+        this.updateUrlParams({ q, type, genre, year });
+        this.applySearchAndFilters({ q, type, genre, year });
+        this.updateClearSearchVisibility(q);
+    }
+
+    clearSearch() {
+        const searchInput = document.querySelector('.search-input');
+        if (searchInput) searchInput.value = '';
+        const type = document.querySelector('select[name="type"]')?.value || '';
+        const genre = document.querySelector('select[name="genre"]')?.value || '';
+        const year = document.querySelector('select[name="year"]')?.value || '';
+        this.updateUrlParams({ q: '', type, genre, year });
+        this.applySearchAndFilters({ q: '', type, genre, year });
+        this.updateClearSearchVisibility('');
+    }
+
+    clearFilters() {
+        const typeSelect = document.querySelector('select[name="type"]');
+        const genreSelect = document.querySelector('select[name="genre"]');
+        const yearSelect = document.querySelector('select[name="year"]');
+        if (typeSelect) typeSelect.value = '';
+        if (genreSelect) genreSelect.value = '';
+        if (yearSelect) yearSelect.value = '';
+        const q = (document.querySelector('.search-input')?.value || '').trim();
+        this.updateUrlParams({ q, type: '', genre: '', year: '' });
+        this.applySearchAndFilters({ q, type: '', genre: '', year: '' });
+    }
+
+    updateClearSearchVisibility(q) {
+        const btn = document.querySelector('#clear-search-btn');
+        if (!btn) return;
+        btn.style.display = q ? 'block' : 'none';
+    }
+
+    initSearchAndFiltersFromUrl() {
+        const searchInput = document.querySelector('.search-input');
+        const typeSelect = document.querySelector('select[name="type"]');
+        const genreSelect = document.querySelector('select[name="genre"]');
+        const yearSelect = document.querySelector('select[name="year"]');
+
+        const params = new URLSearchParams(window.location.search);
+        const q = (params.get('q') || '').trim();
+        const type = (params.get('type') || '').trim();
+        const genre = (params.get('genre') || '').trim();
+        const year = (params.get('year') || '').trim();
+        const recent = params.get('recent') === '1';
+        const watchlist = params.get('watchlist') === '1';
+
+        if (searchInput) searchInput.value = q;
+        if (typeSelect) typeSelect.value = type;
+        if (genreSelect) genreSelect.value = genre;
+        if (yearSelect) yearSelect.value = year;
+
+        this.updateClearSearchVisibility(q);
+
+        if (searchInput) {
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    this.handleSearch();
+                }
+            });
+            searchInput.addEventListener('input', (e) => {
+                const val = (e.target.value || '').trim();
+                this.updateClearSearchVisibility(val);
+                if (val.length >= 2) {
+                    this.handleSearch();
+                } else if (val.length === 0) {
+                    this.clearSearch();
+                } else {
+                    const type = document.querySelector('select[name="type"]')?.value || '';
+                    const genre = document.querySelector('select[name="genre"]')?.value || '';
+                    const year = document.querySelector('select[name="year"]')?.value || '';
+                    this.updateUrlParams({ q: '', type, genre, year });
+                    this.applySearchAndFilters({ q: '', type, genre, year });
+                }
+            });
+        }
+        [typeSelect, genreSelect, yearSelect].forEach((el) => {
+            if (!el) return;
+            el.addEventListener('change', () => this.handleSearch());
+        });
+
+        // Apply recent sorting if recent parameter is present
+        // Also color the main links
+        if (watchlist) {
+            document.getElementById('watchlist-link').classList.add('active');
+            // Do something with watchlist
+        } else if (recent) {
+            document.getElementById('recent-link').classList.add('active');
+            this.applyRecentSorting();
+        } else if (q || type || genre || year) {
+            if(type) document.getElementById(type+'-link').classList.add('active');
+            this.applySearchAndFilters({ q, type, genre, year });
+        } else {
+            document.getElementById('library-link').classList.add('active');
+        }
+    }
+    
+    applyRecentSorting() {
+        const mediaGrid = document.querySelector('.media-grid');
+        if (!mediaGrid) return;
+        
+        const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
+        
+        // Sort items by added_at timestamp (newest first)
+        mediaItems.sort((a, b) => {
+            const aAddedAt = a.dataset.addedAt || '';
+            const bAddedAt = b.dataset.addedAt || '';
+            
+            if (!aAddedAt && !bAddedAt) return 0;
+            if (!aAddedAt) return 1;  // Items without dates go to the end
+            if (!bAddedAt) return -1; // Items without dates go to the end
+            
+            // Compare ISO timestamps
+            return new Date(bAddedAt) - new Date(aAddedAt);
+        });
+        
+        // Clear and re-append sorted items
+        mediaGrid.innerHTML = '';
+        mediaItems.forEach(item => mediaGrid.appendChild(item));
+        
+        // Update found count to show total items
+        const foundCount = document.querySelector('.found-count');
+        if (foundCount) {
+            foundCount.textContent = `${mediaItems.length} items (recently added)`;
+        }
+        
+        // Hide "nothing found" message
+        const nothingFound = document.getElementById('nothingFound');
+        if (nothingFound) {
+            nothingFound.style.display = 'none';
+        }
+    }
+
+    updateUrlParams({ q, type, genre, year }) {
+        const params = new URLSearchParams(window.location.search);
+        const setOrDelete = (k, v) => {
+            if (v) params.set(k, v);
+            else params.delete(k);
+        };
+        setOrDelete('q', q);
+        setOrDelete('type', type);
+        setOrDelete('genre', genre);
+        setOrDelete('year', year);
+
+        const newUrl = `${window.location.pathname}?${params.toString()}`;
+        window.history.replaceState({}, '', newUrl);
+    }
+
+    applySearchAndFilters({ q, type, genre, year, startsWith }) {
+        const query = (q || '').toLowerCase();
+        const mediaItems = document.querySelectorAll('.media-item');
+        let found = 0;
+
+        mediaItems.forEach((item) => {
+            const itemType = item.dataset.mediaType || '';
+            const itemYear = item.dataset.year || '';
+            const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
+            const itemSearch = (item.dataset.search || '').toLowerCase();
+            const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
+
+            let ok = true;
+            if (type && itemType !== type) ok = false;
+            if (ok && year && itemYear) {
+                // Check if item's year falls within the selected decade
+                const itemYearNum = parseInt(itemYear);
+                if (!isNaN(itemYearNum)) {
+                    const decade = Math.floor(itemYearNum / 10) * 10;
+                    const decadeLabel = `${decade}s`;
+                    ok = decadeLabel === year;
+                } else {
+                    ok = false;
+                }
+            }
+            if (ok && genre && !itemGenres.includes(genre)) ok = false;
+            if (ok && query) {
+                if (startsWith) {
+                    // For letter filtering, check if title starts with the letter
+                    ok = itemTitle.startsWith(query);
+                } else {
+                    // For regular search, check if search text contains the query
+                    ok = itemSearch.includes(query);
+                }
+            }
+            
+            item.style.display = ok ? '' : 'none';
+            if (ok) found++;
+        });
+        
+        // Update found count
+        const foundCount = document.querySelector('.found-count');
+        if(found === mediaItems.length) {
+            foundCount.textContent = "";
+            document.getElementById('nothingFound').style.display = 'none';
+            document.getElementById('nothingFoundLink').style.display = 'none';
+        } else if(found) {
+            foundCount.textContent = found + " found";
+            document.getElementById('nothingFound').style.display = 'none';
+            document.getElementById('nothingFoundLink').style.display = 'none';
+        } else {
+            document.getElementById('nothingFound').style.display = 'block';
+            if(query.length >= 2) {
+                document.getElementById('nothingFoundLink').style.display = 'inline';
+                document.getElementById('nothingFoundLink').href = 'https://thepiratebay.org/search/'+encodeURIComponent(query);
+            }
+        }
+    }
+    
+    setupVideoControls() {
+        const playPauseBtn = document.querySelector('.play-pause-btn');
+        const progressBar = document.querySelector('.progress-bar');
+        const volumeSlider = document.querySelector('.volume-slider');
+        const fullscreenBtn = document.querySelector('.fullscreen-btn');
+        
+        if (playPauseBtn) {
+            playPauseBtn.addEventListener('click', () => {
+                if (this.video.paused) {
+                    this.video.play();
+                    playPauseBtn.textContent = '⏸';
+                } else {
+                    this.video.pause();
+                    playPauseBtn.textContent = '▶';
+                }
+            });
+        }
+        
+        if (progressBar) {
+            this.video.addEventListener('timeupdate', () => {
+                const percent = (this.video.currentTime / this.video.duration) * 100;
+                progressBar.value = percent;
+                this.saveProgress(this.currentMedia, this.video.currentTime, this.video.duration);
+            });
+            
+            progressBar.addEventListener('input', () => {
+                const time = (progressBar.value / 100) * this.video.duration;
+                this.video.currentTime = time;
+            });
+        }
+        
+        if (volumeSlider) {
+            volumeSlider.addEventListener('input', () => {
+                this.video.volume = volumeSlider.value;
+            });
+        }
+        
+        if (fullscreenBtn) {
+            fullscreenBtn.addEventListener('click', () => {
+                if (document.fullscreenElement) {
+                    document.exitFullscreen();
+                } else {
+                    this.video.requestFullscreen();
+                }
+            });
+        }
+    }
+    
+    saveProgress(mediaId, currentTime, duration) {
+        // Get existing progress data or create new object
+        const progressData = this.getProgressData();
+        
+        const progress = {
+            percentage: Math.round((currentTime / duration) * 100),
+            timeWatched: Math.round(currentTime),
+            watched: Math.round((currentTime / duration) * 100) >= 95,
+            lastUpdated: new Date().toISOString()
+        };
+        
+        // Update progress for this media
+        progressData[mediaId] = progress;
+        
+        // Save to localStorage as single object
+        localStorage.setItem('media_progress', JSON.stringify(progressData));
+        
+        // Update visual indicators
+        this.updateProgressIndicator(mediaId, progress.percentage);
+        this.updateWatchedStatus(mediaId, progress.watched);
+    }
+    
+    getProgressData() {
+        const saved = localStorage.getItem('media_progress');
+        if (saved) {
+            return JSON.parse(saved);
+        }
+        
+        // Migrate old progress data to new format
+        const oldData = {};
+        Object.keys(localStorage).forEach(key => {
+            if (key.startsWith('progress_')) {
+                const mediaId = key.replace('progress_', '');
+                const progress = JSON.parse(localStorage.getItem(key));
+                
+                // Convert old format to new format
+                oldData[mediaId] = {
+                    percentage: Math.round(progress.percent || 0),
+                    timeWatched: Math.round(progress.position || 0),
+                    watched: progress.watched === true || (progress.percent || 0) >= 95,
+                    lastUpdated: progress.last_updated || new Date().toISOString()
+                };
+                
+                // Remove old entry
+                localStorage.removeItem(key);
+            }
+        });
+        
+        // Save migrated data
+        if (Object.keys(oldData).length > 0) {
+            localStorage.setItem('media_progress', JSON.stringify(oldData));
+            return oldData;
+        }
+        
+        return {};
+    }
+    
+    getMediaProgress(mediaId) {
+        const progressData = this.getProgressData();
+        return progressData[mediaId] || { percentage: 0, timeWatched: 0, watched: false };
+    }
+    
+    loadProgress(mediaId) {
+        const progress = this.getMediaProgress(mediaId);
+        const video = document.querySelector('video');
+        if (video && progress.timeWatched) {
+            video.currentTime = progress.timeWatched;
+        }
+    }
+    
+    loadUserProgress() {
+        // Load all progress from the new localStorage structure
+        const progressData = this.getProgressData();
+        
+        Object.keys(progressData).forEach(mediaId => {
+            const progress = progressData[mediaId];
+            this.updateProgressIndicator(mediaId, progress.percentage);
+            
+            // Add watched class to progress bar if watched
+            if (progress.watched) {
+                this.updateWatchedStatus(mediaId, true);
+            }
+        });
+    }
+    
+    updateWatchedStatus(mediaId, isWatched) {
+        const mediaItem = document.querySelector(`[data-media-id="${mediaId}"]`);
+        console.log("updateWatchedStatus:::", mediaId);
+        if (mediaItem) {
+            const progressBar = mediaItem.querySelector('.progress-bar-item');
+            if (progressBar) {
+                if (isWatched) {
+                    progressBar.classList.add('watched');
+                } else {
+                    progressBar.classList.remove('watched');
+                }
+            }
+        }
+    }
+    
+    updateProgressIndicator(mediaId, percent) {
+        const mediaItem = document.querySelector(`[data-media-id="${mediaId}"]`);
+        if (mediaItem) {
+            const progressBar = mediaItem.querySelector('.progress-bar-item');
+            if (progressBar) {
+                progressBar.style.width = `${percent}%`;
+            }
+        }
+    }
+    
+    markAsWatched(mediaId) {
+        // Get existing progress data
+        const progressData = this.getProgressData();
+        
+        // Mark as watched
+        progressData[mediaId] = {
+            percentage: 100,
+            timeWatched: 0, // Will be updated when video plays
+            watched: true,
+            lastUpdated: new Date().toISOString()
+        };
+        
+        // Save to localStorage
+        localStorage.setItem('media_progress', JSON.stringify(progressData));
+        
+        // Update visual indicators
+        this.updateProgressIndicator(mediaId, 100);
+        this.updateWatchedStatus(mediaId, true);
+        
+        // Show confirmation
+        this.showNotification('Marked as watched');
+    }
+    
+    isWatched(mediaId) {
+        const progress = this.getMediaProgress(mediaId);
+        return progress.watched === true || progress.percentage >= 95;
+    }
+    
+    showNotification(message) {
+        const notification = document.createElement('div');
+        notification.className = 'notification';
+        notification.textContent = message;       
+        document.body.appendChild(notification);
+        
+        setTimeout(() => {
+            notification.remove();
+        }, 3000);
+    }
+    
+    showError(message) {
+        this.showNotification(message);
+        const notification = document.querySelector('.notification');
+        if (notification) {
+            notification.style.background = '#f44336';
+        }
+    }
+}
+
+// Initialize when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    window.mediaLibrary = new MediaLibrary();
+    
+    // Load user progress for index pages
+    window.mediaLibrary.loadUserProgress();
+    
+    // Make markAsWatched globally available for onclick handlers
+    window.markAsWatched = (mediaId) => {
+        window.mediaLibrary.markAsWatched(mediaId);
+    };
+});
+

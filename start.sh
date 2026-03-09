@@ -1,0 +1,127 @@
+#!/bin/bash
+
+# Media Library Start Script
+# This script starts the media library and opens the correct webpage
+
+echo "🎬 Starting Media Library..."
+
+# Get the directory where this script is located
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
+cd "$SCRIPT_DIR"
+
+# Kill any existing processes
+echo "🛑 Stopping any existing processes..."
+pkill -f "python.*main.py" 2>/dev/null || true
+pkill -f "caddy" 2>/dev/null || true
+pkill -f "python.*http.server" 2>/dev/null || true
+sleep 2
+
+# Start with Caddy for proper video streaming
+echo "🚀 Starting Caddy server for video streaming..."
+
+# Check if Caddy is available
+if command -v caddy &> /dev/null; then
+    # Start Caddy in background
+    caddy run --config Caddyfile &
+    CADDY_PID=$!
+    
+    # Wait a moment for Caddy to start
+    sleep 3
+    
+    # Test if Caddy is responding
+    if curl -s "http://localhost:8080" > /dev/null; then
+        echo "✅ Caddy server started (PID: $CADDY_PID)"
+        echo "✅ Server is running at: http://localhost:8080"
+        SERVER_PID=$CADDY_PID
+    else
+        echo "❌ Caddy failed to start"
+        exit 1
+    fi
+else
+    echo "⚠️  Caddy not found, falling back to Python HTTP server"
+    echo "⚠️  Note: MKV files and video seeking may not work properly"
+    
+    # Start simple HTTP server as fallback
+    python3 -m http.server 8080 > /dev/null 2>&1 &
+    SERVER_PID=$!
+    
+    # Wait a moment for server to start
+    sleep 3
+    
+    # Test if server is responding
+    if curl -s "http://localhost:8080" > /dev/null; then
+        echo "✅ HTTP server started (PID: $SERVER_PID)"
+        echo "✅ Server is running at: http://localhost:8080"
+    else
+        echo "❌ Failed to start server!"
+        exit 1
+    fi
+fi
+
+# Start Python media server with watcher and WebSocket
+echo "🎬 Starting Python media server with file watcher..."
+python3 main.py server --no-caddy > /tmp/media_server.log 2>&1 &
+MEDIA_SERVER_PID=$!
+
+# Wait a moment for media server to start
+sleep 3
+
+# Check if media server is running
+if kill -0 $MEDIA_SERVER_PID 2>/dev/null; then
+    echo "✅ Media server started (PID: $MEDIA_SERVER_PID)"
+    echo "📁 File watcher is monitoring the media directory"
+    echo "📡 WebSocket server integrated (port 5001)"
+else
+    echo "❌ Media server failed to start"
+    echo "Check logs: tail -f /tmp/media_server.log"
+    exit 1
+fi
+
+# Wait a moment for server to start
+sleep 3
+
+# Test if server is responding
+if curl -s "http://localhost:8080" > /dev/null; then
+    echo "✅ Server is running at: http://localhost:8080"
+    
+    # Open browser
+    echo "🌐 Opening browser..."
+    if command -v open &> /dev/null; then
+        # macOS
+        open "http://localhost:8080"
+    elif command -v xdg-open &> /dev/null; then
+        # Linux
+        xdg-open "http://localhost:8080"
+    elif command -v start &> /dev/null; then
+        # Windows
+        start "http://localhost:8080"
+    else
+        echo "Could not detect browser command. Please open manually: http://localhost:8080"
+    fi
+    
+    echo ""
+    echo "🎉 Media Library is ready!"
+    echo "� File watcher is monitoring for changes"
+    echo "�📱 Access from other devices using your IP address"
+    echo "🛑 Run './stop.sh' to stop all services"
+    echo "📋 Media server logs: tail -f /tmp/media_server.log"
+    
+    # Show IP addresses
+    echo ""
+    echo "🌍 Network Access:"
+    if command -v ipconfig &> /dev/null; then
+        # macOS
+        IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "Unknown")
+    elif command -v hostname &> /dev/null; then
+        # Linux
+        IP=$(hostname -I | awk '{print $1}')
+    else
+        IP="localhost"
+    fi
+    echo "   Local: http://localhost:8080"
+    echo "   Network: http://$IP:8080"
+    
+else
+    echo "❌ Failed to start server!"
+    exit 1
+fi

@@ -1,0 +1,55 @@
+{
+	admin off
+	log {
+		output file ./logs/caddy.log
+		level INFO
+	}
+}
+
+:8080 {
+	root * ./
+	encode gzip zstd
+
+	# Serve media files directly
+	handle /media/* {
+		root * ./
+		file_server
+	}
+
+	# Serve static files
+	handle /static/* {
+		root * ./
+		file_server
+	}
+
+	# Enable range requests for video streaming
+	@video {
+		path *.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.m4v *.mpg *.mpeg *.3gp
+	}
+	header @video Accept-Ranges bytes
+	header @video Cache-Control "public, max-age=3600"
+
+	# Serve static files with proper caching
+	@static {
+		path *.css *.js *.jpg *.jpeg *.png *.gif *.ico *.svg *.webp
+	}
+	header @static Cache-Control "public, max-age=86400"
+
+	# Security headers
+	header X-Content-Type-Options nosniff
+	header X-Frame-Options DENY
+	header X-XSS-Protection "1; mode=block"
+
+	# Enable CORS for local network
+	header Access-Control-Allow-Origin "*"
+	header Access-Control-Allow-Methods "GET, POST, OPTIONS"
+	header Access-Control-Allow-Headers "Range, Content-Type"
+
+	# File server
+	file_server
+
+	# Handle 404s
+	handle_errors {
+		respond "Not Found" 404
+	}
+}

@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="search-section">
+    <div class="search-bar">
+        <div style="display: flex; gap: 0.5rem; width: 100%; align-items: center;">
+            <div style="position: relative; width: 100%;">
+                <input type="text" class="search-input" placeholder="Search movies and series..." value="{{query or ''}}" style="flex: 1;">
+                <span class="found-count"></span>
+            </div>
+            <button class="btn" type="button" id="clear-search-btn" onclick="mediaLibrary.clearSearch()">×</button>
+        </div>
+        <button class="btn btn-primary" onclick="mediaLibrary.handleSearch()">Search</button>
+    </div>
+    
+    <div class="filters">
+        <select name="type" class="filter-select">
+            <option value="">All Types</option>
+            <option value="movie" {% if filters.type == 'movie' %}selected{% endif %}>Movies</option>
+            <option value="series" {% if filters.type == 'series' %}selected{% endif %}>Series</option>
+        </select>
+        
+        <select name="genre" class="filter-select">
+            <option value="">All Genres</option>
+            {% for genre in genres %}
+            <option value="{{genre}}" {% if filters.genre == genre %}selected{% endif %}>{{genre}}</option>
+            {% endfor %}
+        </select>
+        
+        <select name="year" class="filter-select">
+            <option value="">All Decades</option>
+            {% for year in years %}
+            <option value="{{year}}" {% if filters.year == year|string %}selected{% endif %}>{{year}}</option>
+            {% endfor %}
+        </select>
+
+        <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">Clear Filters</button>
+    </div>
+
+    <div class="filters letters">
+        <button class="btn letter" onclick="mediaLibrary.startsWith('a')">A</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('b')">B</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('c')">C</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('d')">D</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('e')">E</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('f')">F</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('g')">G</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('h')">H</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('i')">I</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('j')">J</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('k')">K</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('l')">L</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('m')">M</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('n')">N</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('o')">O</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('p')">P</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('q')">Q</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('r')">R</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('s')">S</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('t')">T</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('u')">U</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('v')">V</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('w')">W</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('x')">X</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('y')">Y</button>
+        <button class="btn letter" onclick="mediaLibrary.startsWith('z')">Z</button>
+    </div>
+</div>
+
+{% if featured %}
+<section class="mb-3">
+    <h2 style="color: white; margin-bottom: 1rem;">Featured</h2>
+    <div class="media-grid">
+        {% for item in featured %}
+        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
+            {% if item.type == 'series' %}
+            <div class="series-badge">Series</div>
+            {% endif %}
+            {% if item.watched %}
+            <div class="watched-badge">Watched</div>
+            {% endif %}
+            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
+            <div class="progress-indicator">
+                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
+            </div>
+            <div class="media-info">
+                <div class="media-title">{{item.title}}</div>
+                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
+                {% if item.director %}
+                <div class="media-director">Directed by<br><a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
+                {% endif %}
+                {% if item.production_designers %}
+                <div class="media-director">Production Design by<br>{% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if recent %}
+<section class="mb-3">
+    <h2 style="color: white; margin-bottom: 1rem;">Recently Added</h2>
+    <div class="media-grid">
+        {% for item in recent %}
+        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
+            {% if item.type == 'series' %}
+            <div class="series-badge">Series</div>
+            {% endif %}
+            {% if item.watched %}
+            <div class="watched-badge">Watched</div>
+            {% endif %}
+            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
+            <div class="progress-indicator">
+                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
+            </div>
+            <div class="media-info">
+                <div class="media-title">{{item.title}}</div>
+                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
+                {% if item.director %}
+                <div class="media-director">Directed by <a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
+                {% endif %}
+                {% if item.production_designers %}
+                <div class="media-director">Production Design by {% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if continue_watching %}
+<section class="mb-3">
+    <h2 style="color: white; margin-bottom: 1rem;">Continue Watching</h2>
+    <div class="media-grid">
+        {% for item in continue_watching %}
+        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
+            {% if item.type == 'series' %}
+            <div class="series-badge">Series</div>
+            {% endif %}
+            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
+            <div class="progress-indicator">
+                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
+            </div>
+            <div class="media-info">
+                <div class="media-title">{{item.title}}</div>
+                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
+                {% if item.rating > 0 %}
+                <div class="media-rating">★ {{item.rating|round(1)}}</div>
+                {% endif %}
+                {% if item.director %}
+                <div class="media-director">Directed by <a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
+                {% endif %}
+                {% if item.production_designers %}
+                <div class="media-director">Production Design by {% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                {% endif %}
+                <div class="text-muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
+                    Resume at {{item.resume_position|format_time}}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<section>
+    {% if media_items %}
+    <div class="media-grid">
+        {% for item in media_items %}
+        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
+            {% if item.type == 'series' %}
+            <div class="series-badge">Series</div>
+            {% endif %}
+            {% if item.watched %}
+            <div class="watched-badge">Watched</div>
+            {% endif %}
+            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
+            <div class="progress-indicator">
+                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
+            </div>
+            <div class="media-info">
+                <div class="media-title">{{item.title}}</div>
+                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
+                {% if item.director %}
+                <div class="media-director">Directed:<br><a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
+                {% endif %}
+                {% if item.production_designers %}
+                <div class="media-director">Production Design:<br>{% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <div id="nothingFound" class="nothingFound muted">
+        <p>
+            Nothing here.
+            <a id="nothingFoundLink" href="/index.html" class="muted" target="_blank" style="text-decoration: none; display: none;">[Try there↗]</a>
+        </p>
+    </div>
+</section>
+{% endblock %}

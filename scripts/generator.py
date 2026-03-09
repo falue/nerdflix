@@ -1,0 +1,1234 @@
+#!/usr/bin/env python3
+"""
+Static HTML Generator
+Generates HTML pages from media data using Jinja2 templates
+"""
+
+import os
+import re
+import json
+import subprocess
+from pathlib import Path
+from typing import Dict, Any, List, Optional, Union
+from datetime import datetime
+from dataclasses import asdict
+from urllib.parse import quote
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+# Import media components
+from scripts.crawler import MediaCrawler, MediaItem, VideoFile
+from scripts.metadata import MetadataManager, CastMember
+from scripts.user_manager import UserManager
+from scripts.subtitles import SubtitleManager
+
+class CastMemberEncoder(json.JSONEncoder):
+    """Custom JSON encoder for CastMember objects"""
+    def default(self, obj):
+        if isinstance(obj, CastMember):
+            return asdict(obj)
+        return super().default(obj)
+
+class HTMLGenerator:
+    """Generates static HTML pages for the media library"""
+    
+    def __init__(self, config_path: str = "config.yaml", output_root: str = "."):
+        self.config_path = config_path
+        self.output_root = Path(output_root)
+        self.static_dir = Path("static")
+        self.template_dir = Path("templates")
+        self.templates_dir = Path('templates')
+        self.static_dir = Path('static')
+        
+        # Status callback for WebSocket updates
+        self.status_callback = None
+        
+        # Initialize components
+        self.metadata_manager = MetadataManager("config.yaml")
+        self.user_manager = UserManager("config.yaml")
+        self.crawler = MediaCrawler("config.yaml")
+        self.subtitle_manager = SubtitleManager("config.yaml")
+
+        try:
+            with open(self.config_path, 'r') as f:
+                self.config = yaml.safe_load(f) or {}
+        except Exception:
+            self.config = {}
+
+        print(f"HTML Generator initialized with output root: {self.output_root}")
+        
+        # Setup Jinja2 environment
+        self.jinja_env = Environment(
+            loader=FileSystemLoader(self.templates_dir),
+            autoescape=select_autoescape(['html', 'xml'])
+        )
+        
+        # Add custom filters
+        self.jinja_env.filters['format_time'] = self.format_time_filter
+        self.jinja_env.filters['format_runtime'] = self.format_runtime_filter
+        self.jinja_env.filters['urlencode'] = lambda s: quote(str(s))
+        self.jinja_env.filters['tojson'] = lambda obj: json.dumps(obj)
+
+    def set_status_callback(self, callback):
+        """Set callback function for status updates"""
+        self.status_callback = callback
+    
+    def emit_status(self, status, details=None):
+        """Emit status update via callback if available"""
+        if self.status_callback:
+            if details:
+                # If details provided, create message with status and details
+                message = {'status': status, 'message': details.get('message', status) if isinstance(details, dict) else details}
+            else:
+                # No details, just use status as message
+                message = {'status': status, 'message': status}
+                
+            print(f'📡 Generator emitting status: {message}')
+            self.status_callback('generating', message)
+
+    def _refresh_subtitle_files(self, item: MediaItem) -> None:
+        try:
+            media_dir = Path(item.path)
+            subtitle_exts = set((self.config.get('subtitle_formats') or []))
+            if not subtitle_exts:
+                subtitle_exts = {'srt', 'vtt', 'ass', 'ssa', 'sub'}
+            files = []
+            for p in media_dir.iterdir():
+                if not p.is_file():
+                    continue
+                ext = p.suffix.lower().lstrip('.')
+                if ext in subtitle_exts:
+                    files.append(str(p))
+            item.subtitle_files = sorted(files)
+        except Exception:
+            return
+    
+    def _extract_aspect_ratio(self, video_path: str) -> Optional[str]:
+        """Extract aspect ratio from video file using ffprobe"""
+        try:
+            # Use ffprobe to get video stream information
+            cmd = [
+                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
+                '-show_streams', '-select_streams', 'v', video_path
+            ]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            
+            if result.returncode == 0:
+                data = json.loads(result.stdout)
+                for stream in data.get('streams', []):
+                    # Look for display aspect ratio or calculate from width/height
+                    if 'display_aspect_ratio' in stream:
+                        return stream['display_aspect_ratio']
+                    elif 'width' in stream and 'height' in stream:
+                        width = stream['width']
+                        height = stream['height']
+                        # Calculate aspect ratio and simplify
+                        from math import gcd
+                        g = gcd(width, height)
+                        simplified_width = width // g
+                        simplified_height = height // g
+                        return f"{simplified_width}:{simplified_height}"
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
+            pass
+        return None
+    
+    def _extract_video_details(self, video_path: str) -> Dict[str, Any]:
+        """Extract comprehensive video details using ffprobe"""
+        details = {}
+        try:
+            # Get video stream information
+            cmd = [
+                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
+                '-show_streams', '-select_streams', 'v', video_path
+            ]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            
+            if result.returncode == 0:
+                data = json.loads(result.stdout)
+                for stream in data.get('streams', []):
+                    if 'width' in stream and 'height' in stream:
+                        details['resolution'] = f"{stream['width']}x{stream['height']}"
+                        details['width'] = stream['width']
+                        details['height'] = stream['height']
+                    
+                    if 'frame_rate' in stream:
+                        # Convert frame rate to decimal
+                        try:
+                            if '/' in stream['frame_rate']:
+                                num, den = stream['frame_rate'].split('/')
+                                fps = float(num) / float(den)
+                                details['frame_rate'] = f"{fps:.2f} fps"
+                            else:
+                                details['frame_rate'] = f"{float(stream['frame_rate']):.2f} fps"
+                        except (ValueError, ZeroDivisionError):
+                            details['frame_rate'] = stream['frame_rate']
+                    
+                    if 'bit_rate' in stream:
+                        # Convert to Mbps
+                        try:
+                            bitrate_bps = int(stream['bit_rate'])
+                            bitrate_mbps = bitrate_bps / 1000000
+                            details['video_bitrate'] = f"{bitrate_mbps:.1f} Mbps"
+                        except (ValueError, TypeError):
+                            details['video_bitrate'] = stream['bit_rate']
+                    
+                    if 'codec_name' in stream:
+                        details['video_codec'] = stream['codec_name'].upper()
+                    
+                    if 'pix_fmt' in stream:
+                        details['pixel_format'] = stream['pix_fmt']
+                    
+                    # Get aspect ratio
+                    if 'display_aspect_ratio' in stream:
+                        details['aspect_ratio'] = stream['display_aspect_ratio']
+                    elif 'width' in stream and 'height' in stream:
+                        width = stream['width']
+                        height = stream['height']
+                        from math import gcd
+                        g = gcd(width, height)
+                        simplified_width = width // g
+                        simplified_height = height // g
+                        details['aspect_ratio'] = f"{simplified_width}:{simplified_height}"
+            
+            # Get audio stream information
+            cmd_audio = [
+                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
+                '-show_streams', '-select_streams', 'a', video_path
+            ]
+            result_audio = subprocess.run(cmd_audio, capture_output=True, text=True, timeout=10)
+            
+            if result_audio.returncode == 0:
+                data = json.loads(result_audio.stdout)
+                audio_streams = data.get('streams', [])
+                if audio_streams:
+                    # Get details from first audio stream
+                    audio = audio_streams[0]
+                    if 'codec_name' in audio:
+                        details['audio_codec'] = audio['codec_name'].upper()
+                    if 'sample_rate' in audio:
+                        details['sample_rate'] = f"{int(audio['sample_rate'])/1000:.1f} kHz"
+                    if 'channels' in audio:
+                        channels = audio['channels']
+                        if channels == 1:
+                            details['channels'] = "Mono"
+                        elif channels == 2:
+                            details['channels'] = "Stereo"
+                        elif channels == 6:
+                            details['channels'] = "5.1"
+                        else:
+                            details['channels'] = f"{channels} channels"
+                    if 'bit_rate' in audio:
+                        try:
+                            bitrate_bps = int(audio['bit_rate'])
+                            bitrate_kbps = bitrate_bps / 1000
+                            details['audio_bitrate'] = f"{bitrate_kbps:.0f} kbps"
+                        except (ValueError, TypeError):
+                            details['audio_bitrate'] = audio['bit_rate']
+                    
+                    details['audio_streams'] = len(audio_streams)
+            
+            # Get general format information
+            cmd_format = [
+                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
+                '-show_format', video_path
+            ]
+            result_format = subprocess.run(cmd_format, capture_output=True, text=True, timeout=10)
+            
+            if result_format.returncode == 0:
+                data = json.loads(result_format.stdout)
+                format_info = data.get('format', {})
+                if 'duration' in format_info:
+                    try:
+                        duration = float(format_info['duration'])
+                        hours = int(duration // 3600)
+                        minutes = int((duration % 3600) // 60)
+                        seconds = int(duration % 60)
+                        if hours > 0:
+                            details['duration'] = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+                        else:
+                            details['duration'] = f"{minutes:02d}:{seconds:02d}"
+                    except (ValueError, TypeError):
+                        pass
+                
+                if 'bit_rate' in format_info:
+                    try:
+                        bitrate_bps = int(format_info['bit_rate'])
+                        bitrate_mbps = bitrate_bps / 1000000
+                        details['total_bitrate'] = f"{bitrate_mbps:.1f} Mbps"
+                    except (ValueError, TypeError):
+                        details['total_bitrate'] = format_info['bit_rate']
+                
+                if 'format_name' in format_info:
+                    details['container'] = format_info['format_name'].split(',')[0].upper()
+                        
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
+            pass
+        
+        return details
+    
+    def _get_subtitle_languages(self, subtitle_files: List[str]) -> List[Dict[str, str]]:
+        """Extract and map subtitle languages from subtitle files"""
+        language_map = {
+            'en': 'English',
+            'es': 'Spanish', 
+            'fr': 'French',
+            'de': 'German',
+            'it': 'Italian',
+            'pt': 'Portuguese',
+            'ru': 'Russian',
+            'ja': 'Japanese',
+            'ko': 'Korean',
+            'zh': 'Chinese',
+            'ar': 'Arabic',
+            'hi': 'Hindi',
+            'sv': 'Swedish',
+            'no': 'Norwegian',
+            'da': 'Danish',
+            'fi': 'Finnish',
+            'nl': 'Dutch',
+            'pl': 'Polish',
+            'tr': 'Turkish',
+            'cs': 'Czech',
+            'hu': 'Hungarian',
+            'ro': 'Romanian',
+            'bg': 'Bulgarian',
+            'hr': 'Croatian',
+            'sr': 'Serbian',
+            'sk': 'Slovak',
+            'sl': 'Slovenian',
+            'et': 'Estonian',
+            'lv': 'Latvian',
+            'lt': 'Lithuanian',
+            'el': 'Greek',
+            'he': 'Hebrew',
+            'th': 'Thai',
+            'vi': 'Vietnamese',
+            'id': 'Indonesian',
+            'ms': 'Malay',
+            'tl': 'Filipino',
+            'uk': 'Ukrainian',
+            'fa': 'Persian',
+            'ur': 'Urdu',
+            'bn': 'Bengali',
+            'ta': 'Tamil',
+            'te': 'Telugu',
+            'mr': 'Marathi',
+            'gu': 'Gujarati',
+            'kn': 'Kannada',
+            'ml': 'Malayalam',
+            'pa': 'Punjabi',
+            'or': 'Oriya',
+            'as': 'Assamese',
+            'ne': 'Nepali',
+            'si': 'Sinhala',
+            'my': 'Myanmar',
+            'km': 'Khmer',
+            'lo': 'Lao',
+            'ka': 'Georgian',
+            'am': 'Amharic',
+            'sw': 'Swahili',
+            'zu': 'Zulu',
+            'af': 'Afrikaans',
+            'is': 'Icelandic',
+            'mt': 'Maltese',
+            'cy': 'Welsh',
+            'ga': 'Irish',
+            'gd': 'Scottish Gaelic',
+            'eu': 'Basque',
+            'ca': 'Catalan',
+            'gl': 'Galician',
+            'mt': 'Maltese'
+        }
+        
+        languages = []
+        seen_langs = set()
+        
+        for sub in subtitle_files:
+            filename = os.path.basename(sub)
+            lang = None
+            
+            # Try to extract language from filename
+            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', filename)
+            if m:
+                lang_code = m.group('lang').lower()
+                if lang_code in language_map:
+                    lang_name = language_map[lang_code]
+                    if lang_name not in seen_langs:
+                        languages.append({
+                            'code': lang_code.upper(),
+                            'name': lang_name
+                        })
+                        seen_langs.add(lang_name)
+                else:
+                    # Unknown language code, use as is
+                    if lang_code.upper() not in seen_langs:
+                        languages.append({
+                            'code': lang_code.upper(),
+                            'name': lang_code.upper()
+                        })
+                        seen_langs.add(lang_code.upper())
+        
+        return sorted(languages, key=lambda x: x['name'])
+    
+    def format_time_filter(self, seconds):
+        """Format seconds as MM:SS or HH:MM:SS"""
+        if not seconds:
+            return "0:00"
+        
+        hours = int(seconds // 3600)
+        minutes = int((seconds % 3600) // 60)
+        secs = int(seconds % 60)
+        
+        if hours > 0:
+            return f"{hours}:{minutes:02d}:{secs:02d}"
+        else:
+            return f"{minutes}:{secs:02d}"
+    
+    def format_runtime_filter(self, runtime_minutes):
+        """Format runtime in minutes as X:XXh or XXm format"""
+        if not runtime_minutes or runtime_minutes <= 0:
+            return ""
+        
+        hours = int(runtime_minutes // 60)
+        minutes = int(runtime_minutes % 60)
+        
+        if hours > 0:
+            return f"{hours}:{minutes:02d}h"
+        else:
+            return f"{minutes}m"
+    
+    def copy_static_files(self):
+        """Copy static files to output directory"""
+        static_output = self.output_root / 'static'
+        
+        # Create static directory if it doesn't exist
+        if not static_output.exists():
+            print(f"Creating static directory: {static_output}")
+            static_output.mkdir(parents=True, exist_ok=True)
+        
+        # Create subdirectories if they don't exist
+        (static_output / 'css').mkdir(exist_ok=True)
+        (static_output / 'js').mkdir(exist_ok=True)
+        (static_output / 'images').mkdir(exist_ok=True)
+        
+        # Copy files only if they don't exist or are newer
+        if self.static_dir.exists():
+            for item in self.static_dir.rglob('*'):
+                if item.is_file():
+                    rel_path = item.relative_to(self.static_dir)
+                    dest_path = static_output / rel_path
+                    
+                    # Copy if destination doesn't exist or source is newer
+                    if not dest_path.exists() or item.stat().st_mtime > dest_path.stat().st_mtime:
+                        dest_path.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(item, dest_path)
+                        print(f"Copied static file: {rel_path}")
+        else:
+            print(f"Warning: Static directory {self.static_dir} does not exist")
+        
+        print(f"Static files ready in {static_output}")
+    
+    def load_media_data(self, specific_folder: Optional[str] = None) -> Dict[str, Any]:
+        """Load and process all media data"""
+        print("Loading media data...")
+        
+        # Get media items
+        media_items = self.crawler.get_media_library()
+        
+        # Filter to specific folder if provided
+        if specific_folder:
+            print(f"Filtering to specific folder: {specific_folder}")
+            media_items = [item for item in media_items if specific_folder.lower() in str(item.path).lower()]
+        
+        all_genres = set()
+        all_decades = set()
+        processed_items = []
+        
+        # Load user progress
+        progress_data = self.user_manager.get_all_progress()
+        
+        warned_missing_os_key = False
+
+        for item in media_items:
+            print(f"Processing: {item.title}")
+            
+            # Get metadata
+            metadata = None
+            # Load metadata for both movies and series
+            metadata = self.metadata_manager.load_metadata(item.path)
+            if not metadata:
+                # Create metadata based on type
+                if item.is_series:
+                    metadata = self.metadata_manager.create_series_metadata(item.title)
+                else:
+                    metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
+                
+                if metadata:
+                    self.metadata_manager.save_metadata(metadata, item.path)
+            else:
+                # Metadata was loaded (possibly from .tmdbId file), check if we need to download images
+                media_dir = Path(item.path)
+                poster_exists = (media_dir / "poster.jpg").exists()
+                fanart_exists = (media_dir / "fanart.jpg").exists()
+                
+                # Download missing images if metadata has URLs
+                if not poster_exists or not fanart_exists:
+                    print(f"Downloading missing images for {item.title}...")
+                    self.metadata_manager.save_metadata(metadata, item.path)
+                    
+                    # Update .added_at timestamp to reflect the update
+                    from datetime import datetime
+                    added_at_file = media_dir / ".added_at"
+                    added_at = datetime.now().isoformat()
+                    try:
+                        added_at_file.write_text(added_at, encoding='utf-8')
+                        print(f"Updated .added_at: {added_at}")
+                    except Exception as e:
+                        print(f"Error updating .added_at: {e}")
+
+            # Always extract embedded subtitles from MKVs (movies + series)
+            try:
+                video_paths = [vf.path for vf in item.video_files]
+                for vp in video_paths:
+                    if str(vp).lower().endswith('.mkv'):
+                        self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, Path(item.path))
+                self._refresh_subtitle_files(item)
+            except Exception:
+                pass
+
+            # Download missing subtitles from OpenSubtitles (movies only)
+            preferred_langs = (self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de'])
+            download_enabled = bool(self.config.get('metadata', {}).get('download_subtitles', True))
+            if download_enabled and (not item.is_series):
+                if not self.subtitle_manager.opensubtitles_api_key:
+                    if not warned_missing_os_key:
+                        print("OpenSubtitles download enabled, but OPENSUBTITLES_API_KEY is not set. Skipping subtitle downloads.")
+                        warned_missing_os_key = True
+                else:
+                    try:
+                        self.subtitle_manager.ensure_subtitles_for_movie(
+                            media_directory=Path(item.path),
+                            video_files=video_paths,
+                            title=item.title,
+                            year=item.year,
+                            tmdb_id=getattr(metadata, 'tmdb_id', None) if metadata else None,
+                            original_language=getattr(metadata, 'original_language', None) if metadata else None,
+                            preferred_languages=preferred_langs
+                        )
+                        self._refresh_subtitle_files(item)
+                    except Exception:
+                        pass
+            
+            # Process media item
+            processed_item = self.process_media_item(item, metadata, progress_data)
+            processed_items.append(processed_item)
+            
+            # Collect genres and decades
+            if metadata:
+                genres = getattr(metadata, 'genres', [])
+                if isinstance(genres, list):
+                    all_genres.update(genres)
+                elif isinstance(genres, dict):
+                    all_genres.update(genres.keys())
+                
+                # Handle both movies (year) and series (premiered/release_date)
+                year = getattr(metadata, 'year', None)
+                if not year:
+                    # Try series fields
+                    premiered = getattr(metadata, 'premiered', None) or getattr(metadata, 'release_date', None) or getattr(metadata, 'first_air_date', None)
+                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
+                        try:
+                            year = int(premiered[:4])
+                        except Exception:
+                            year = None
+                
+                # Fallback to MediaItem's year if still no year found
+                if not year and hasattr(item, 'year') and item.year:
+                    year = item.year
+                
+                if year:
+                    # Convert year to decade (e.g., 1994 -> "1990s")
+                    decade = (year // 10) * 10
+                    decade_label = f"{decade}s"
+                    all_decades.add(decade_label)
+        
+        # Sort items by title
+        processed_items.sort(key=lambda x: x['title'])
+        
+        decades_list = sorted(list(all_decades), reverse=True)
+        
+        return {
+            'media_items': processed_items,
+            'genres': sorted(list(all_genres)),
+            'years': decades_list
+        }
+    
+    def load_user_progress(self) -> Dict[str, Any]:
+        """Load user progress data"""
+        return self.user_manager.load_all_progress()
+    
+    def process_media_item(self, item: MediaItem, metadata, progress_data: Dict) -> Dict[str, Any]:
+        """Process a media item into template data"""
+        item_id = os.path.basename(item.path)
+        
+        # Get progress info
+        progress = progress_data.get(item_id, {})
+        watched = progress.get('watched', False)
+        progress_percent = progress.get('percent', 0)
+        resume_position = progress.get('position', 0)
+        
+        # Determine poster URL
+        poster_url = None
+        # Check for downloaded poster in media folder first
+        media_poster = Path(item.path) / "poster.jpg"
+        if media_poster.exists():
+            rel_path = os.path.relpath(str(media_poster), self.output_root)
+            poster_url = "/" + rel_path.replace(os.sep, "/")
+        elif hasattr(metadata, 'poster_url') and metadata.poster_url:
+            # Use TMDB poster URL as fallback
+            poster_url = f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
+        else:
+            # Use placeholder if no poster available
+            poster_url = "/static/images/no-poster.jpg"
+
+        fanart_url = None
+        media_fanart = Path(item.path) / "fanart.jpg"
+        if media_fanart.exists():
+            rel_path = os.path.relpath(str(media_fanart), self.output_root)
+            fanart_url = "/" + rel_path.replace(os.sep, "/")
+
+        # Add cache-busting parameters to local images using .added_at timestamp
+        cache_param = ""
+        try:
+            added_at_file = Path(item.path) / ".added_at"
+            if added_at_file.exists():
+                added_at = added_at_file.read_text(encoding='utf-8').strip()
+                if added_at:
+                    # Convert to timestamp for cache-busting
+                    from datetime import datetime
+                    try:
+                        dt = datetime.fromisoformat(added_at.replace('Z', '+00:00'))
+                        timestamp = int(dt.timestamp())
+                        cache_param = f"?v={timestamp}"
+                    except Exception:
+                        # Fallback to simple hash if timestamp parsing fails
+                        cache_param = f"?v={hash(added_at)}"
+        except Exception:
+            pass
+
+        # Apply cache-busting to local images
+        if media_poster.exists() and cache_param:
+            poster_url += cache_param
+        if media_fanart.exists() and cache_param:
+            fanart_url += cache_param
+
+        # Video player poster should work offline: only use local fanart/poster.
+        video_poster_url = None
+        if media_fanart.exists():
+            video_poster_url = fanart_url
+        elif media_poster.exists():
+            video_poster_url = poster_url
+
+        crew_list = getattr(metadata, 'crew', []) if metadata else []
+        crew_by_job: Dict[str, List[Dict[str, str]]] = {}
+        if isinstance(crew_list, list):
+            for member in crew_list:
+                if not isinstance(member, dict):
+                    continue
+                job = member.get('job')
+                name = member.get('name')
+                person_id = member.get('id')
+                if not job or not name:
+                    continue
+                crew_by_job.setdefault(job, []).append({'name': name, 'id': str(person_id) if person_id else ''})
+
+        production_designers = crew_by_job.get('Production Design', [])
+
+        display_year = item.year
+        if not display_year and metadata is not None:
+            display_year = getattr(metadata, 'year', None)
+        if not display_year:
+            folder_match = re.search(r'\((\d{4})\)', item_id)
+            if folder_match:
+                try:
+                    display_year = int(folder_match.group(1))
+                except Exception:
+                    display_year = None
+        if not display_year and metadata is not None:
+            premiered = getattr(metadata, 'premiered', None) or getattr(metadata, 'release_date', None)
+            if isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
+                try:
+                    display_year = int(premiered[:4])
+                except Exception:
+                    display_year = None
+
+        cast_list = getattr(metadata, 'cast', []) if metadata else []
+        cast_names: List[str] = []
+        if isinstance(cast_list, list):
+            for c in cast_list:
+                # Handle both CastMember objects and dictionaries
+                if hasattr(c, 'name'):  # CastMember object
+                    cast_names.append(c.name)
+                elif isinstance(c, dict) and c.get('name'):  # Dictionary
+                    cast_names.append(c.get('name'))
+
+        genres_list = getattr(metadata, 'genres', []) if metadata else []
+        if isinstance(genres_list, dict):
+            genres_list = list(genres_list.keys())
+        if not isinstance(genres_list, list):
+            genres_list = []
+
+        # Process directors with IDs
+        directors_with_ids = crew_by_job.get('Director', [])
+        processed_director = directors_with_ids[0]['name'] if directors_with_ids else ''
+        
+        # For search text, extract just names
+        crew_names: List[str] = []
+        for person_list in crew_by_job.values():
+            for person in person_list:
+                if isinstance(person, dict):
+                    crew_names.append(person.get('name', ''))
+                else:
+                    crew_names.append(str(person))
+
+        search_parts: List[str] = [
+            str(item.title or ''),
+            str(display_year or ''),
+            str(item_id or ''),
+            str(getattr(metadata, 'plot', '') if metadata else ''),
+            str(getattr(metadata, 'tagline', '') if metadata else ''),
+            str(getattr(metadata, 'original_title', '') if metadata else ''),
+            str(processed_director or ''),
+            ", ".join([p['name'] for p in production_designers]),
+        ]
+        search_parts.extend(genres_list)
+        search_parts.extend(cast_names)
+        search_parts.extend(crew_names)
+        search_text = " ".join([p for p in search_parts if p]).lower()
+
+        # Build item data
+        processed = {
+            'id': item_id,
+            'title': item.title,
+            'year': display_year,
+            'type': 'series' if item.is_series else 'movie',
+            'is_series': item.is_series,
+            'added_at': getattr(item, 'added_at', None),
+            'poster_url': poster_url,
+            'fanart_url': fanart_url,
+            'video_poster_url': video_poster_url,
+            'rating': getattr(metadata, 'rating', 0) if metadata else 0,
+            'genres': genres_list,
+            'description': getattr(metadata, 'plot', '') if metadata else '',
+            'director': directors_with_ids[0] if directors_with_ids else {},
+            'tmdb_id': getattr(metadata, 'tmdb_id', None) if metadata else None,
+            'runtime': getattr(metadata, 'runtime', 0) if metadata else 0,
+            'cast': cast_list,
+            'crew': getattr(metadata, 'crew', []) if metadata else [],
+            'production_designers': production_designers,
+            'crew_by_job': crew_by_job,
+            # Additional movie metadata
+            'budget': getattr(metadata, 'budget', None) if metadata else None,
+            'revenue': getattr(metadata, 'revenue', None) if metadata else None,
+            'tagline': getattr(metadata, 'tagline', None) if metadata else None,
+            'homepage': getattr(metadata, 'homepage', None) if metadata else None,
+            'status': getattr(metadata, 'status', None) if metadata else None,
+            'release_date': getattr(metadata, 'release_date', None) if metadata else None,
+            'spoken_languages': getattr(metadata, 'spoken_languages', []) if metadata else [],
+            'production_companies': getattr(metadata, 'production_companies', []) if metadata else [],
+            'production_countries': getattr(metadata, 'production_countries', []) if metadata else [],
+            'imdb_id': getattr(metadata, 'imdb_id', None) if metadata else None,
+            'aspect_ratio': getattr(metadata, 'aspect_ratio', None) if metadata else None,
+            'search_text': search_text,
+            'watched': watched,
+            'progress_percent': progress_percent,
+            'resume_position': resume_position,
+            'video_files': [
+                {
+                    'filename': vf.filename,
+                    'path': "/" + os.path.relpath(vf.path, self.output_root).replace(os.sep, "/"),
+                    'size': vf.size,
+                    'format': vf.format,
+                    'season': vf.season,
+                    'episode': vf.episode,
+                    'title': vf.title,
+                    'year': vf.year,
+                    'is_series': vf.is_series,
+                    **self._extract_video_details(vf.path)
+                }
+                for vf in item.video_files
+            ],
+            'subtitle_files': [
+                "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+                for sub in item.subtitle_files
+            ],
+            'subtitle_tracks': [],
+            'original_language': getattr(metadata, 'original_language', '') if metadata else ''
+        }
+
+        # Subtitle tracks with language detection
+        tracks = []
+        for sub in item.subtitle_files:
+            filename = os.path.basename(sub)
+            lang = None
+            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', filename)
+            if m:
+                lang = m.group('lang').lower()
+            track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+            label = (lang or 'und').upper()
+            tracks.append({'path': track_path, 'lang': lang or 'und', 'label': label})
+        processed['subtitle_tracks'] = tracks
+        
+        # Add subtitle languages
+        processed['subtitle_languages'] = self._get_subtitle_languages(item.subtitle_files)
+        
+        # Add series-specific info
+        if item.is_series:
+            processed['episodes'] = []
+            for video_file in item.video_files:
+                if video_file.season and video_file.episode:
+                    ep_stem = Path(video_file.path).stem
+                    ep_tracks = []
+                    for sub in item.subtitle_files:
+                        sub_name = os.path.basename(sub)
+                        if not sub_name.startswith(ep_stem + "."):
+                            continue
+                        m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', sub_name)
+                        lang = m.group('lang').lower() if m else 'und'
+                        track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+                        ep_tracks.append({'path': track_path, 'lang': lang, 'label': (lang or 'und').upper()})
+
+                    episode_data = {
+                        'season': video_file.season,
+                        'episode': video_file.episode,
+                        'title': f"S{video_file.season:02d}E{video_file.episode:02d}",
+                        'path': "/" + os.path.relpath(video_file.path, self.output_root).replace(os.sep, "/"),
+                        'filename': video_file.filename,
+                        'format': video_file.format,
+                        'subtitle_tracks': ep_tracks
+                    }
+                    processed['episodes'].append(episode_data)
+        
+        return processed
+    
+    def generate_index_page(self, media_data: Dict[str, Any]):
+        """Generate main index page"""
+        template = self.jinja_env.get_template('index.html')
+        
+        # Get recent items (by added_at if present)
+        recent_items = sorted(
+            media_data['media_items'],
+            key=lambda x: x.get('added_at') or '',
+            reverse=True
+        )[:5]
+        
+        # Get continue watching items
+        continue_watching = [
+            item for item in media_data['media_items'] 
+            if item['progress_percent'] > 0 and not item['watched']
+        ][:5]
+        
+        html = template.render(
+            media_items=media_data['media_items'],
+            recent_items=recent_items,
+            continue_watching=continue_watching,
+            genres=media_data['genres'],
+            years=media_data['years'],
+            filters={'type': '', 'genre': '', 'year': ''},
+            query='',
+            page_title="Media Library"
+        )
+        
+        with open(self.output_root / 'index.html', 'w', encoding='utf-8') as f:
+            f.write(html)
+        print("Generated: index.html")
+    
+    def generate_movies_page(self, media_data: Dict[str, Any]):
+        """Generate movies page"""
+        template = self.jinja_env.get_template('index.html')
+        
+        movies = [item for item in media_data['media_items'] if item['type'] == 'movie']
+        
+        html = template.render(
+            media_items=movies,
+            genres=media_data['genres'],
+            years=media_data['years'],
+            filters={'type': 'movie', 'genre': '', 'year': ''},
+            query='',
+            page_title="Movies",
+            page_type="movies"
+        )
+        
+        with open(self.output_root / 'movies.html', 'w', encoding='utf-8') as f:
+            f.write(html)
+        print("Generated: movies.html")
+    
+    def generate_series_page(self, media_data: Dict[str, Any]):
+        """Generate TV series page"""
+        template = self.jinja_env.get_template('index.html')
+        
+        series = [item for item in media_data['media_items'] if item['type'] == 'series']
+        
+        html = template.render(
+            media_items=series,
+            genres=media_data['genres'],
+            years=media_data['years'],
+            filters={'type': 'series', 'genre': '', 'year': ''},
+            query='',
+            page_title="TV Series",
+            page_type="series"
+        )
+        
+        with open(self.output_root / 'series.html', 'w', encoding='utf-8') as f:
+            f.write(html)
+        print("Generated: series.html")
+    
+    def generate_media_pages(self, media_data: Dict[str, Any], specific_folder: Optional[str] = None):
+        """Generate individual media pages in their respective media folders"""
+        
+        for item in media_data['media_items']:
+            # If specific_folder is provided, only generate that item
+            if specific_folder is not None and item['id'] != specific_folder:
+                continue
+            
+            # Emit status for current folder being generated
+            item_type = "Series" if item['type'] == 'series' else "Movie"
+            self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
+                
+            if item['type'] == 'series':
+                # Generate series pages with series template
+                series_template = self.jinja_env.get_template('series.html')
+                self._generate_series_pages(item, series_template)
+            else:
+                # Generate movie page with movie template
+                movie_template = self.jinja_env.get_template('movie.html')
+                self._generate_movie_page(item, movie_template)
+    
+    def _generate_movie_page(self, item: Dict, template):
+        """Generate movie page (existing structure)"""
+        # Create HTML in media/movies folder
+        media_dir = Path('media') / 'movies' / item['id']
+        media_dir.mkdir(parents=True, exist_ok=True)
+        page_path = media_dir / 'index.html'
+        
+        html = template.render(
+            media_id=item['id'],
+            title=item['title'],
+            year=item['year'],
+            type=item['type'],
+            is_series=item.get('is_series', False),
+            poster_url=item['poster_url'],
+            video_poster_url=item.get('video_poster_url'),
+            rating=item['rating'],
+            genres=item['genres'],
+            description=item['description'],
+            director=item['director'],
+            tmdb_id=item.get('tmdb_id'),
+            runtime=item['runtime'],
+            cast=item['cast'],
+            crew=item.get('crew', []),
+            production_designers=item.get('production_designers', ''),
+            crew_by_job=item.get('crew_by_job', {}),
+            watched=item['watched'],
+            progress_percent=item['progress_percent'],
+            resume_position=item['resume_position'],
+            video_files=item['video_files'],
+            subtitle_files=item['subtitle_files'],
+            subtitle_tracks=item.get('subtitle_tracks', []),
+            original_language=item.get('original_language', ''),
+            preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
+            fanart_url=item.get('fanart_url'),
+            episodes=item.get('episodes', []),
+            # Additional movie metadata
+            budget=item.get('budget'),
+            revenue=item.get('revenue'),
+            tagline=item.get('tagline'),
+            homepage=item.get('homepage'),
+            status=item.get('status'),
+            release_date=item.get('release_date'),
+            spoken_languages=item.get('spoken_languages', []),
+            production_companies=item.get('production_companies', []),
+            production_countries=item.get('production_countries', [])
+        )
+        
+        with open(page_path, 'w', encoding='utf-8') as f:
+            f.write(html)
+        print(f"Generated: {page_path}")
+    
+    def _generate_series_pages(self, item: Dict, series_template):
+        """Generate series pages with proper season folders and episode metadata"""
+        series_dir = self.output_root / 'media' / 'series' / item['id']
+        series_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Group episodes by season
+        episodes_by_season = {}
+        for video_file in item['video_files']:
+            season = video_file.get('season', 1)
+            if season not in episodes_by_season:
+                episodes_by_season[season] = []
+            episodes_by_season[season].append(video_file)
+        
+        # Sort episodes within each season
+        for season in episodes_by_season:
+            episodes_by_season[season].sort(key=lambda x: x.get('episode', 0))
+        
+        # Fetch episode metadata from TMDB
+        metadata_manager = self.metadata_manager
+        series_tmdb_id = item.get('tmdb_id')
+        
+        if series_tmdb_id:
+            print(f"Fetching episode metadata for {item['title']}...")
+            for season, episodes in episodes_by_season.items():
+                for episode in episodes:
+                    episode_num = episode.get('episode', 1)
+                    episode_data = metadata_manager.get_episode_details_tmdb(series_tmdb_id, season, episode_num)
+                    if episode_data:
+                        episode_metadata = metadata_manager._parse_tmdb_episode(episode_data)
+                        # Add metadata to episode dict
+                        episode.update({
+                            'title': episode_metadata.title,
+                            'plot': episode_metadata.plot,
+                            'rating': episode_metadata.rating,
+                            'air_date': episode_metadata.air_date,
+                            'still_url': episode_metadata.still_url,
+                            'tmdb_id': episode_metadata.tmdb_id
+                        })
+                        print(f"  - Fetched metadata for S{season:02d}E{episode_num:02d}: {episode_metadata.title}")
+        
+        # Generate main series index page (show info + episode list)
+        self._generate_series_index(item, series_dir, episodes_by_season, series_template)
+        
+        # Generate season pages and episode pages
+        for season, episodes in episodes_by_season.items():
+            season_dir = series_dir / f"s{season:02d}"
+            season_dir.mkdir(exist_ok=True)
+            
+            # Generate individual episode pages
+            for episode in episodes:
+                episode_num = episode.get('episode', 1)
+                episode_file = season_dir / f"s{season:02d}e{episode_num:02d}.html"
+                self._generate_episode_page(item, season, episode, episode_file, series_template)
+    
+    def _generate_series_index(self, item: Dict, series_dir: Path, episodes_by_season: Dict, series_template):
+        """Generate main series index page"""
+        # For now, use player template but could create a dedicated series template
+        page_path = series_dir / 'index.html'
+        
+        html = series_template.render(
+            media_id=item['id'],
+            title=item['title'],
+            year=item['year'],
+            type=item['type'],
+            poster_url=item['poster_url'],
+            video_poster_url=item.get('video_poster_url'),
+            rating=item['rating'],
+            genres=item['genres'],
+            description=item['description'],
+            director=item['director'],
+            tmdb_id=item.get('tmdb_id'),
+            runtime=item['runtime'],
+            cast=item['cast'],
+            crew=item.get('crew', []),
+            production_designers=item.get('production_designers', ''),
+            crew_by_job=item.get('crew_by_job', {}),
+            watched=item['watched'],
+            progress_percent=item['progress_percent'],
+            resume_position=item['resume_position'],
+            video_files=item['video_files'],
+            subtitle_files=item['subtitle_files'],
+            subtitle_tracks=item.get('subtitle_tracks', []),
+            original_language=item.get('original_language', ''),
+            preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
+            fanart_url=item.get('fanart_url'),
+            episodes=item.get('episodes', []),
+            episodes_by_season=episodes_by_season,
+            is_series_index=True
+        )
+        
+        with open(page_path, 'w', encoding='utf-8') as f:
+            f.write(html)
+        print(f"Generated: {page_path}")
+    
+    def _generate_season_page(self, item: Dict, season: int, episodes: List, season_dir: Path, player_template):
+        """Generate season page with episode list"""
+        page_path = season_dir / f"s{season:02d}.html"
+        
+        html = player_template.render(
+            media_id=item['id'],
+            title=item['title'],
+            year=item['year'],
+            type=item['type'],
+            is_series=item.get('is_series', False),
+            poster_url=item['poster_url'],
+            video_poster_url=item.get('video_poster_url'),
+            rating=item['rating'],
+            genres=item['genres'],
+            description=item['description'],
+            director=item['director'],
+            tmdb_id=item.get('tmdb_id'),
+            runtime=item['runtime'],
+            cast=item['cast'],
+            crew=item.get('crew', []),
+            production_designers=item.get('production_designers', ''),
+            crew_by_job=item.get('crew_by_job', {}),
+            watched=item['watched'],
+            progress_percent=item['progress_percent'],
+            resume_position=item['resume_position'],
+            video_files=episodes,
+            subtitle_files=item['subtitle_files'],
+            subtitle_tracks=item.get('subtitle_tracks', []),
+            original_language=item.get('original_language', ''),
+            # Additional movie metadata for season template
+            budget=item.get('budget'),
+            revenue=item.get('revenue'),
+            tagline=item.get('tagline'),
+            homepage=item.get('homepage'),
+            status=item.get('status'),
+            release_date=item.get('release_date'),
+            spoken_languages=item.get('spoken_languages', []),
+            production_companies=item.get('production_companies', []),
+            production_countries=item.get('production_countries', []),
+            imdb_id=item.get('imdb_id'),
+            aspect_ratio=item.get('aspect_ratio'),
+            fanart_url=item.get('fanart_url'),
+            episodes=item.get('episodes', []),
+            current_season=season,
+            is_season_page=True
+        )
+        
+        # DEBUG: Check values before template render
+        print(f"DEBUG: Processing {item.get('title', 'UNKNOWN')}, budget = {item.get('budget', 'NOT_FOUND')}")
+        if item.get('title') and 'Eyes Wide Shut' in item.get('title'):
+            print(f"DEBUG: Before render - budget = {item.get('budget', 'NOT_FOUND')}")
+        
+        with open(page_path, 'w', encoding='utf-8') as f: 
+            f.write(html)
+        print(f"Generated: {page_path}")
+    
+    def _generate_episode_page(self, item: Dict, season: int, episode: Dict, episode_file: Path, series_template):
+        """Generate individual episode page"""
+        # Filter episodes for current season from video_files
+        all_episodes = item.get('video_files', [])
+        current_season_episodes = [ep for ep in all_episodes if ep.get('season') == season]
+        
+        html = series_template.render(
+            media_id=item['id'],
+            title=item['title'],
+            year=item['year'],
+            type=item['type'],
+            is_series=item.get('is_series', False),
+            poster_url=item['poster_url'],
+            video_poster_url=item.get('video_poster_url'),
+            rating=item['rating'],
+            genres=item['genres'],
+            description=item['description'],
+            director=item['director'],
+            tmdb_id=item.get('tmdb_id'),
+            runtime=item['runtime'],
+            cast=item['cast'],
+            crew=item.get('crew', []),
+            spoken_languages=item.get('spoken_languages', []),
+            production_companies=item.get('production_companies', []),
+            production_countries=item.get('production_countries', []),
+            imdb_id=item.get('imdb_id'),
+            preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
+            fanart_url=item.get('fanart_url'),
+            episodes=item.get('episodes', []),
+            current_season=season,
+            current_episode=episode.get('episode', 1),
+            current_episode_title=episode.get('title'),
+            current_episode_description=episode.get('plot'),
+            current_season_episodes=current_season_episodes,
+            is_episode_page=True
+        )
+        
+        with open(episode_file, 'w', encoding='utf-8') as f:
+            f.write(html)
+        print(f"Generated: {episode_file}")
+    
+    def generate_api_data(self, media_data: Dict[str, Any]):
+        """Generate API data for JavaScript"""
+        api_dir = self.output_root / 'api'
+        api_dir.mkdir(exist_ok=True)
+        
+        # Generate individual media files
+        for item in media_data['media_items']:
+            api_file = api_dir / f"media/{item['id']}.json"
+            api_file.parent.mkdir(parents=True, exist_ok=True)
+            
+            with open(api_file, 'w', encoding='utf-8') as f:
+                json.dump(item, f, indent=2, cls=CastMemberEncoder)
+        
+        print("Generated API data: output/api")
+    
+    def _clean_specific_folder(self, specific_folder: str):
+        """Clean existing HTML and NFO files for specific folder"""
+        print(f"Cleaning existing files for: {specific_folder}")
+        
+        # Find the media item that matches the specific folder
+        media_items = self.crawler.get_media_library()
+        matching_items = [item for item in media_items if specific_folder.lower() in str(item.path).lower()]
+        
+        for item in matching_items:
+            # Create the same ID structure as in load_media_data
+            item_id = f"{item.title} ({item.year})" if item.year else item.title
+            # Delete HTML files
+            media_dir = self.output_root / 'media' / ('movies' if not item.is_series else 'series') / item_id
+            if media_dir.exists():
+                html_file = media_dir / 'index.html'
+                if html_file.exists():
+                    print(f"Deleting: {html_file}")
+                    html_file.unlink()
+                
+                # Delete NFO files
+                nfo_file = media_dir / ('movie.nfo' if not item.is_series else 'tvshow.nfo')
+                if nfo_file.exists():
+                    print(f"Deleting: {nfo_file}")
+                    nfo_file.unlink()
+    
+    def generate_all(self, specific_folder: Optional[str] = None):
+        """Generate all HTML pages"""
+        print("Starting HTML generation...")
+        
+        # Delete existing files for specific folder if provided
+        if specific_folder:
+            self._clean_specific_folder(specific_folder)
+        
+        # Load media data
+        media_data = self.load_media_data(specific_folder)
+        
+        # Copy static files
+        self.copy_static_files()
+        
+        # Generate pages
+        print("Generating pages...")
+        self.generate_index_page(media_data)
+        self.generate_movies_page(media_data)
+        self.generate_series_page(media_data)
+        self.generate_media_pages(media_data, specific_folder)
+        self.generate_api_data(media_data)
+        
+        print("HTML generation complete!")
+    
+    def update_index_only(self, media_data: Optional[Dict[str, Any]] = None):
+        """Update only the index pages without regenerating media pages"""
+        print("Updating index pages only...")
+        
+        # Load media data only if not provided
+        if media_data is None:
+            print("Loading media data for index update...")
+            media_data = self.load_media_data()
+        else:
+            print("Using provided media data for index update...")
+        
+        # Generate only index pages
+        self.generate_index_page(media_data)
+        self.generate_movies_page(media_data)
+        self.generate_series_page(media_data)
+        self.generate_api_data(media_data)
+        
+        print("Index pages updated!")
+
+if __name__ == "__main__":
+    # Test HTML generation
+    generator = HTMLGenerator()
+    generator.generate_all()

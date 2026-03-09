@@ -1,0 +1,1021 @@
+#!/usr/bin/env python3
+
+import os
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import Dict, List, Optional, Any
+from dataclasses import dataclass, asdict
+import requests
+from tmdbv3api import TMDb, Movie, TV
+
+from scripts.crawler import MediaItem
+
+
+@dataclass
+class CastMember:
+    name: str
+    role: str = ""
+    order: int = 0
+    thumb: Optional[str] = None
+
+
+@dataclass
+class MovieMetadata:
+    title: str
+    original_title: str = ""
+    original_language: str = ""
+    year: Optional[int] = None
+    plot: str = ""
+    runtime: int = 0
+    rating: float = 0.0
+    votes: int = 0
+    mpaa: str = "Not Rated"
+    genres: List[str] = None
+    countries: List[str] = None
+    studios: List[str] = None
+    directors: List[str] = None
+    writers: List[str] = None
+    cast: List[Any] = None
+    crew: List[Any] = None
+    poster_url: Optional[str] = None
+    fanart_url: Optional[str] = None
+    imdb_id: Optional[str] = None
+    tmdb_id: Optional[int] = None
+    # Additional technical specs from TMDB
+    budget: Optional[int] = None
+    revenue: Optional[int] = None
+    tagline: Optional[str] = None
+    homepage: Optional[str] = None
+    status: Optional[str] = None
+    release_date: Optional[str] = None
+    spoken_languages: List[str] = None
+    production_companies: List[str] = None
+    production_countries: List[str] = None
+    aspect_ratio: Optional[str] = None
+
+
+@dataclass
+class EpisodeMetadata:
+    title: str
+    episode: int
+    season: int
+    plot: str = ""
+    runtime: int = 0
+    rating: float = 0.0
+    votes: int = 0
+    air_date: str = ""
+    poster_url: Optional[str] = None
+    still_url: Optional[str] = None
+    tmdb_id: Optional[int] = None
+
+
+@dataclass
+class SeriesMetadata:
+    title: str
+    original_title: str = ""
+    plot: str = ""
+    rating: float = 0.0
+    votes: int = 0
+    mpaa: str = "Not Rated"
+    genres: List[str] = None
+    countries: List[str] = None
+    studios: List[str] = None
+    directors: List[str] = None
+    writers: List[str] = None
+    cast: List[CastMember] = None
+    premiered: Optional[str] = None
+    ended: Optional[str] = None
+    status: str = "Unknown"
+    network: str = "Unknown"
+    poster_url: Optional[str] = None
+    fanart_url: Optional[str] = None
+    imdb_id: Optional[str] = None
+    tmdb_id: Optional[int] = None
+
+
+class MetadataManager:
+    def __init__(self, config_path: str = "config.yaml"):
+        self.config_path = config_path
+        self.cache_dir = Path("cache")
+        self.tmdb = None
+        
+        # Load TMDB API key
+        api_key = self._load_api_key()
+        if api_key:
+            self.tmdb = TMDb()
+            self.tmdb.api_key = api_key
+            print("TMDB initialized successfully")
+        else:
+            print("Warning: No TMDB API key found")
+        
+        # Ensure cache directory exists
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+    
+    def _load_api_key(self) -> Optional[str]:
+        """Load TMDB API key from config or environment"""
+        # Try environment variable first
+        api_key = os.environ.get('TMDB_API_KEY')
+        if api_key:
+            return api_key
+        
+        # Try config file
+        config_file = Path(self.config_path)
+        if config_file.exists():
+            try:
+                import yaml
+                with open(config_file, 'r') as f:
+                    config = yaml.safe_load(f)
+                    return config.get('tmdb', {}).get('api_key')
+            except Exception as e:
+                print(f"Error loading config: {e}")
+        
+        return None
+    
+    def _read_tmdb_id_file(self, media_dir: Path) -> Optional[int]:
+        """Read TMDB ID from .tmdbId file in media directory"""
+        tmdb_id_file = media_dir / '.tmdbId'
+        if tmdb_id_file.exists():
+            try:
+                content = tmdb_id_file.read_text(encoding='utf-8').strip()
+                if content.isdigit():
+                    return int(content)
+                else:
+                    print(f"Warning: .tmdbId file contains non-numeric content: {content}")
+            except Exception as e:
+                print(f"Error reading .tmdbId file: {e}")
+        return None
+    
+    def _get_cache_path(self, category: str, key: str) -> Path:
+        """Get cache file path for given category and key"""
+        safe_key = "".join(c for c in key if c.isalnum() or c in ('-', '_')).lower()
+        return self.cache_dir / category / f"{safe_key}.json"
+
+    def load_metadata(self, media_path: str) -> Optional[MovieMetadata]:
+        """Load existing metadata from a local NFO if present.
+
+        If a tmdbid is present (from NFO or .tmdbId file), this prefers rehydrating 
+        from TMDB details (cached) to keep metadata fields consistent (including original_language).
+        """
+        media_dir = Path(media_path)
+        
+        # First, check for .tmdbId file
+        tmdb_id_from_file = self._read_tmdb_id_file(media_dir)
+        if tmdb_id_from_file:
+            print(f"Found TMDB ID {tmdb_id_from_file} in .tmdbId file for {media_dir.name}")
+            # Try to get movie details first
+            movie_details = self.get_movie_details_tmdb(tmdb_id_from_file)
+            if movie_details:
+                return self._parse_tmdb_movie(movie_details)
+            
+            # If movie fails, try TV show
+            try:
+                from tmdbv3api import TV
+                tv = TV()
+                tv_details = tv.details(tmdb_id_from_file)
+                tv_credits = tv.credits(tmdb_id_from_file)
+                
+                # Convert TV details to movie-like format
+                tv_data = {
+                    'id': getattr(tv_details, 'id', None),
+                    'title': getattr(tv_details, 'name', ''),
+                    'original_title': getattr(tv_details, 'original_name', ''),
+                    'overview': getattr(tv_details, 'overview', ''),
+                    'vote_average': getattr(tv_details, 'vote_average', 0.0),
+                    'vote_count': getattr(tv_details, 'vote_count', 0),
+                    'release_date': getattr(tv_details, 'first_air_date', ''),
+                    'genres': getattr(tv_details, 'genres', []),
+                    'credits': tv_credits,
+                    'runtime': getattr(tv_details, 'episode_run_time', [0])[0] if getattr(tv_details, 'episode_run_time') else 0
+                }
+                
+                return self._parse_tmdb_movie(tv_data)
+            except Exception as e:
+                print(f"TV show TMDB fetch failed for .tmdbId {tmdb_id_from_file}: {e}")
+        
+        # Check for both movie.nfo and tvshow.nfo (prioritize tvshow.nfo)
+        nfo_path = media_dir / 'tvshow.nfo'
+        is_tv_show = True
+        
+        if not nfo_path.exists():
+            nfo_path = media_dir / 'movie.nfo'
+            is_tv_show = False
+            
+        if not nfo_path.exists():
+            return None
+
+        try:
+            tree = ET.parse(nfo_path)
+            root = tree.getroot()
+
+            tmdb_id = None
+            tmdb_text = root.findtext('tmdbid')
+            if tmdb_text and tmdb_text.strip().isdigit():
+                tmdb_id = int(tmdb_text.strip())
+
+            if tmdb_id:
+                if is_tv_show:
+                    # For TV shows, use the TV API
+                    try:
+                        from tmdbv3api import TV
+                        tv = TV()
+                        details = tv.details(tmdb_id)
+                        credits = tv.credits(tmdb_id)
+                        
+                        # Convert TV details to movie-like format
+                        details_data = {
+                            'id': getattr(details, 'id', None),
+                            'title': getattr(details, 'name', ''),
+                            'original_title': getattr(details, 'original_name', ''),
+                            'overview': getattr(details, 'overview', ''),
+                            'vote_average': getattr(details, 'vote_average', 0.0),
+                            'vote_count': getattr(details, 'vote_count', 0),
+                            'release_date': getattr(details, 'first_air_date', ''),
+                            'genres': getattr(details, 'genres', []),
+                            'credits': credits,
+                            'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time') else 0
+                        }
+                        
+                        # Parse as movie metadata for compatibility
+                        return self._parse_tmdb_movie(details_data)
+                    except Exception as e:
+                        print(f"TV show TMDB fetch failed: {e}")
+                        # Fall back to NFO parsing
+                else:
+                    # For movies, use the existing movie API
+                    details = self.get_movie_details_tmdb(tmdb_id)
+                    if details:
+                        return self._parse_tmdb_movie(details)
+
+            # Parse from NFO file as fallback
+            title = root.findtext('title') or ''
+            original_title = root.findtext('originaltitle') or ''
+            year_text = root.findtext('year')
+            year = int(year_text) if year_text and year_text.isdigit() else None
+            plot = root.findtext('plot') or ''
+            runtime_text = root.findtext('runtime')
+            runtime = int(runtime_text) if runtime_text and runtime_text.isdigit() else 0
+            rating_text = root.findtext('rating')
+            try:
+                rating = float(rating_text) if rating_text else 0.0
+            except Exception:
+                rating = 0.0
+
+            genres = [g.text for g in root.findall('genre') if g is not None and g.text]
+            directors = [d.text for d in root.findall('director') if d is not None and d.text]
+
+            cast = []
+            for actor in root.findall('actor'):
+                name = actor.findtext('name') or ''
+                character = actor.findtext('role') or ''
+                order_text = actor.findtext('order') or '0'
+                try:
+                    order = int(order_text)
+                except Exception:
+                    order = 0
+                if name:
+                    cast.append({'name': name, 'character': character, 'order': order})
+
+            crew = []
+            for crew_el in root.findall('crew'):
+                name = crew_el.findtext('name') or ''
+                job = crew_el.findtext('role') or ''
+                dept = crew_el.findtext('department') or ''
+                if name and job:
+                    crew.append({'name': name, 'job': job, 'department': dept})
+
+            poster_url = root.findtext('thumb')
+            fanart_url = root.findtext('fanart')
+            imdb_id = root.findtext('imdbid')
+
+            return MovieMetadata(
+                title=title,
+                original_title=original_title,
+                original_language='',
+                year=year,
+                plot=plot,
+                runtime=runtime,
+                rating=rating,
+                votes=0,
+                mpaa='Not Rated',
+                genres=genres,
+                countries=[],
+                studios=[],
+                directors=directors,
+                writers=[],
+                cast=cast,
+                crew=crew,
+                poster_url=poster_url,
+                fanart_url=fanart_url,
+                imdb_id=imdb_id,
+                tmdb_id=tmdb_id
+            )
+        except Exception:
+            return None
+    
+    def load_from_cache(self, category: str, key: str) -> Optional[Dict]:
+        """Load data from cache"""
+        cache_file = self._get_cache_path(category, key)
+        if cache_file.exists():
+            try:
+                with open(cache_file, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            except Exception as e:
+                print(f"Error loading cache {cache_file}: {e}")
+                try:
+                    cache_file.unlink()
+                except Exception:
+                    pass
+        return None
+    
+    def save_to_cache(self, category: str, key: str, data: Dict):
+        """Save data to cache"""
+        cache_file = self._get_cache_path(category, key)
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        
+        try:
+            tmp_file = cache_file.with_suffix(cache_file.suffix + ".tmp")
+            with open(tmp_file, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2, default=str)
+            tmp_file.replace(cache_file)
+        except Exception as e:
+            print(f"Error saving cache {cache_file}: {e}")
+    
+    def search_movie_tmdb(self, title: str, year: Optional[int] = None) -> Optional[Dict]:
+        """Search for movie on TMDB"""
+        if not self.tmdb:
+            return None
+        
+        cache_key = f"movie_{title}_{year or ''}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached:
+            return cached
+        
+        try:
+            movie = Movie()
+            movie.api_key = 'a2cc0ff7b6400879ad0ce3cefc830838'
+            raw_results = movie.search(term=title)
+            try:
+                results = list(raw_results) if raw_results else []
+            except Exception:
+                results = []
+            
+            # Filter by year if provided
+            if year:
+                filtered = [
+                    r for r in results
+                    if getattr(r, 'release_date', None)
+                    and str(getattr(r, 'release_date')).startswith(str(year))
+                ]
+                if not filtered:
+                    filtered = [
+                        r for r in results
+                        if getattr(r, 'release_date', None)
+                        and str(getattr(r, 'release_date')).startswith(str(year - 1))
+                    ]
+                if not filtered:
+                    filtered = [
+                        r for r in results
+                        if getattr(r, 'release_date', None)
+                        and str(getattr(r, 'release_date')).startswith(str(year + 1))
+                    ]
+                if filtered:
+                    results = filtered
+            
+            if results:
+                result = results[0]
+                movie_dict = {
+                    'id': getattr(result, 'id', None),
+                    'title': getattr(result, 'title', ''),
+                    'release_date': getattr(result, 'release_date', ''),
+                    'poster_path': getattr(result, 'poster_path', ''),
+                    'backdrop_path': getattr(result, 'backdrop_path', ''),
+                    'overview': getattr(result, 'overview', ''),
+                    'vote_average': getattr(result, 'vote_average', 0),
+                    'vote_count': getattr(result, 'vote_count', 0)
+                }
+                
+                self.save_to_cache('tmdb', cache_key, movie_dict)
+                return movie_dict
+        except Exception as e:
+            print(f"TMDB search error for {title}: {e}")
+        
+        return None
+    
+    def get_movie_details_tmdb(self, tmdb_id: int) -> Optional[Dict]:
+        """Get detailed movie info from TMDB"""
+        if not self.tmdb:
+            return None
+        
+        cache_key = f"movie_details_{tmdb_id}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached:
+            if isinstance(cached, dict) and cached.get('original_language'):
+                return cached
+        
+        try:
+            movie = Movie()
+            movie.api_key = self.tmdb.api_key
+            details = movie.details(tmdb_id)
+            credits = movie.credits(tmdb_id)
+            
+            # Convert AsObj to dict for caching
+            details_dict = {}
+            if hasattr(details, '__dict__'):
+                # Convert AsObj to regular dict - include all available fields
+                for attr in ['id', 'title', 'original_title', 'release_date', 'poster_path', 
+                              'backdrop_path', 'overview', 'vote_average', 'vote_count', 'runtime', 'original_language',
+                              'budget', 'revenue', 'tagline', 'homepage', 'status', 'imdb_id']:
+                    if hasattr(details, attr):
+                        details_dict[attr] = getattr(details, attr)
+                # Handle genres
+                if hasattr(details, 'genres'):
+                    details_dict['genres'] = []
+                    for genre in getattr(details, 'genres', []):
+                        if hasattr(genre, '__dict__'):
+                            details_dict['genres'].append({
+                                'id': getattr(genre, 'id'),
+                                'name': getattr(genre, 'name')
+                            })
+                
+                # Handle spoken languages
+                if hasattr(details, 'spoken_languages'):
+                    details_dict['spoken_languages'] = []
+                    for lang in getattr(details, 'spoken_languages', []):
+                        if hasattr(lang, '__dict__'):
+                            details_dict['spoken_languages'].append({
+                                'name': getattr(lang, 'name'),
+                                'english_name': getattr(lang, 'english_name')
+                            })
+                
+                # Handle production companies
+                if hasattr(details, 'production_companies'):
+                    details_dict['production_companies'] = []
+                    for company in getattr(details, 'production_companies', []):
+                        if hasattr(company, '__dict__'):
+                            details_dict['production_companies'].append({
+                                'name': getattr(company, 'name')
+                            })
+                
+                # Handle production countries
+                if hasattr(details, 'production_countries'):
+                    details_dict['production_countries'] = []
+                    for country in getattr(details, 'production_countries', []):
+                        if hasattr(country, '__dict__'):
+                            details_dict['production_countries'].append({
+                                'name': getattr(country, 'name')
+                            })
+            
+            # Convert credits to dict
+            credits_dict = {}
+            if hasattr(credits, '__dict__'):
+                credits_dict['cast'] = []
+                credits_dict['crew'] = []
+                
+                # Handle cast
+                if hasattr(credits, 'cast'):
+                    for cast_member in getattr(credits, 'cast', []):
+                        if hasattr(cast_member, '__dict__'):
+                            credits_dict['cast'].append({
+                                'id': getattr(cast_member, 'id'),
+                                'name': getattr(cast_member, 'name'),
+                                'character': getattr(cast_member, 'character'),
+                                'order': getattr(cast_member, 'order'),
+                                'profile_path': getattr(cast_member, 'profile_path')
+                            })
+                
+                # Handle crew
+                if hasattr(credits, 'crew'):
+                    for crew_member in getattr(credits, 'crew', []):
+                        if hasattr(crew_member, '__dict__'):
+                            credits_dict['crew'].append({
+                                'id': getattr(crew_member, 'id'),
+                                'name': getattr(crew_member, 'name'),
+                                'job': getattr(crew_member, 'job'),
+                                'department': getattr(crew_member, 'department'),
+                                'profile_path': getattr(crew_member, 'profile_path')
+                            })
+            
+            # Combine details and credits
+            details_dict['credits'] = credits_dict
+            
+            self.save_to_cache('tmdb', cache_key, details_dict)
+            return details_dict
+        except Exception as e:
+            print(f"TMDB details error for {tmdb_id}: {e}")
+        
+        return None
+    
+    def _parse_tmdb_movie(self, data: Dict) -> MovieMetadata:
+        """Parse TMDB movie data into MovieMetadata"""
+        # Handle credits safely
+        credits = data.get('credits', {})
+        cast_data = []
+        director_data = []
+        crew_data = []
+        
+        try:
+            if isinstance(credits, dict):
+                # Parse cast - convert to CastMember objects with proper image URLs
+                cast_list = credits.get('cast', [])
+                if isinstance(cast_list, list):
+                    for cast_member in cast_list[:10]:  # Top 10 cast members
+                        if isinstance(cast_member, dict):
+                            # Convert TMDB profile_path to full image URL
+                            profile_path = cast_member.get('profile_path')
+                            thumb_url = None
+                            if profile_path:
+                                thumb_url = f"https://image.tmdb.org/t/p/w185{profile_path}"
+                            
+                            # Create CastMember object
+                            cast_obj = CastMember(
+                                name=cast_member.get('name', ''),
+                                role=cast_member.get('character', ''),  # Map 'character' to 'role'
+                                order=cast_member.get('order', 0),
+                                thumb=thumb_url
+                            )
+                            cast_data.append(cast_obj)
+                
+                # Parse crew for directors and other roles
+                crew_list = credits.get('crew', [])
+                if isinstance(crew_list, list):
+                    for crew_member in crew_list:
+                        if isinstance(crew_member, dict):
+                            job = crew_member.get('job')
+                            # Convert TMDB profile_path to full image URL for crew
+                            profile_path = crew_member.get('profile_path')
+                            if profile_path:
+                                crew_member['thumb'] = f"https://image.tmdb.org/t/p/w185{profile_path}"
+                            
+                            # Add directors to both director_data (as names) and crew_data (as full objects)
+                            if job == 'Director':
+                                director_data.append(crew_member.get('name', ''))
+                                crew_data.append(crew_member)  # Add full director object to crew
+                            elif job in ['Production Design', 'Director of Photography', 'Key Hair Stylist', 'Costume Design', 'Sound Designer', 'Special Effects', 'Writer', 'Screenplay', 'Editor', 'Composer']:
+                                crew_data.append(crew_member)
+
+        except Exception as e:
+            print(f"Error parsing credits: {e}")
+        
+        # Handle genres safely
+        genres_data = data.get('genres', [])
+        genres = []
+        if isinstance(genres_data, list):
+            for genre in genres_data:
+                if isinstance(genre, dict) and genre.get('name'):
+                    genres.append(genre['name'])
+        
+        # Handle release date
+        release_date = data.get('release_date', '')
+        year = int(release_date[:4]) if release_date and len(release_date) >= 4 else None
+        
+        # Extract additional technical specs
+        # Handle production companies
+        production_companies = []
+        prod_comps = data.get('production_companies', [])
+        if isinstance(prod_comps, list):
+            for company in prod_comps:
+                if isinstance(company, dict) and company.get('name'):
+                    production_companies.append(company['name'])
+        
+        # Handle production countries
+        production_countries = []
+        prod_countries = data.get('production_countries', [])
+        if isinstance(prod_countries, list):
+            for country in prod_countries:
+                if isinstance(country, dict) and country.get('name'):
+                    production_countries.append(country['name'])
+        
+        # Handle spoken languages
+        spoken_languages = []
+        sp_langs = data.get('spoken_languages', [])
+        if isinstance(sp_langs, list):
+            for lang in sp_langs:
+                if isinstance(lang, dict):
+                    lang_name = lang.get('name') or lang.get('english_name', '')
+                    if lang_name:
+                        spoken_languages.append(lang_name)
+        
+        # Get aspect ratio from release information (TMDB doesn't always provide this directly)
+        aspect_ratio = None
+        # We'll need to fetch additional details for aspect ratio
+        
+        return MovieMetadata(
+            title=data.get('title', ''),
+            original_title=data.get('original_title', ''),
+            original_language=data.get('original_language', '') or '',
+            year=year,
+            plot=data.get('overview', ''),
+            runtime=data.get('runtime', 0) or 0,
+            rating=data.get('vote_average', 0) or 0,
+            votes=data.get('vote_count', 0) or 0,
+            mpaa="Not Rated",
+            genres=genres,
+            countries=[],
+            studios=[],
+            directors=director_data,
+            writers=[],
+            cast=cast_data,
+            crew=crew_data,
+            poster_url=data.get('poster_path', ''),
+            fanart_url=data.get('backdrop_path', ''),
+            imdb_id=data.get('imdb_id', ''),
+            tmdb_id=data.get('id'),
+            budget=data.get('budget'),
+            revenue=data.get('revenue'),
+            tagline=data.get('tagline'),
+            homepage=data.get('homepage'),
+            status=data.get('status'),
+            release_date=release_date,
+            spoken_languages=spoken_languages,
+            production_companies=production_companies,
+            production_countries=production_countries,
+            aspect_ratio=aspect_ratio
+        )
+    
+    def _parse_tmdb_series(self, data: Dict) -> SeriesMetadata:
+        """Parse TMDB series data into SeriesMetadata"""
+        credits = data.get('credits', {})
+        
+        # Handle credits that might be AsObj or dict
+        cast_data = []
+        crew_data = []
+        
+        if hasattr(credits, 'get'):
+            # It's a dict-like object
+            cast_data = credits.get('cast', [])
+            crew_data = credits.get('crew', [])
+        elif hasattr(credits, '__iter__'):
+            # Try to access as AsObj
+            try:
+                cast_data = getattr(credits, 'cast', [])
+                crew_data = getattr(credits, 'crew', [])
+            except:
+                cast_data = []
+                crew_data = []
+        
+        # Convert to list if it's an AsObj
+        if hasattr(cast_data, '__iter__') and not isinstance(cast_data, list):
+            cast_data = list(cast_data)[:10]  # Top 10 cast members
+        elif not isinstance(cast_data, list):
+            cast_data = []
+            
+        if hasattr(crew_data, '__iter__') and not isinstance(crew_data, list):
+            crew_data = list(crew_data)
+        elif not isinstance(crew_data, list):
+            crew_data = []
+        
+        cast = []
+        for actor in cast_data:
+            cast.append(CastMember(
+                name=actor.get('name', ''),
+                role=actor.get('character', ''),
+                order=actor.get('order', 0),
+                thumb=f"https://image.tmdb.org/t/p/w185{actor['profile_path']}" if actor.get('profile_path') else None
+            ))
+        
+        directors = [crew['name'] for crew in crew_data if crew.get('job') == 'Director']
+        writers = [crew['name'] for crew in crew_data if crew.get('job') in ['Writer', 'Screenplay']]
+        
+        return SeriesMetadata(
+            title=data.get('name', ''),
+            original_title=data.get('original_name', ''),
+            plot=data.get('overview', ''),
+            rating=data.get('vote_average', 0.0),
+            votes=data.get('vote_count', 0),
+            mpaa=self._get_mpaa_rating(data),
+            genres=[genre['name'] for genre in data.get('genres', [])],
+            countries=[country['name'] for country in data.get('production_countries', [])],
+            studios=[studio['name'] for studio in data.get('production_companies', [])],
+            directors=directors,
+            writers=writers,
+            cast=cast,
+            premiered=data.get('first_air_date', ''),
+            ended=data.get('last_air_date'),
+            status=data.get('status', 'Unknown'),
+            network="Unknown",
+            poster_url=f"https://image.tmdb.org/t/p/w500{data.get('poster_path', '')}" if data.get('poster_path') else None,
+            fanart_url=f"https://image.tmdb.org/t/p/w1280{data.get('backdrop_path', '')}" if data.get('backdrop_path') else None
+        )
+    
+    def get_episode_details_tmdb(self, series_tmdb_id: int, season: int, episode: int) -> Optional[Dict]:
+        """Get detailed episode info from TMDB"""
+        if not self.tmdb:
+            return None
+        
+        cache_key = f"episode_{series_tmdb_id}_{season}_{episode}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached:
+            if isinstance(cached, dict) and cached.get('name'):
+                return cached
+        
+        try:
+            # Direct API call to get episode details
+            import requests
+            url = f'https://api.themoviedb.org/3/tv/{series_tmdb_id}/season/{season}/episode/{episode}'
+            params = {
+                'api_key': self.tmdb.api_key,
+                'language': self.tmdb.language or 'en'
+            }
+            
+            response = requests.get(url, params=params)
+            if response.status_code == 200:
+                data = response.json()
+                self.save_to_cache('tmdb', cache_key, data)
+                return data
+            else:
+                print(f"TMDB API error for S{season:02d}E{episode:02d}: {response.status_code}")
+            
+        except Exception as e:
+            print(f"TMDB episode details error for S{season:02d}E{episode:02d}: {e}")
+        
+        return None
+    
+    def _parse_tmdb_episode(self, data: Dict) -> EpisodeMetadata:
+        """Parse TMDB episode data into EpisodeMetadata"""
+        return EpisodeMetadata(
+            title=data.get('name', ''),
+            episode=data.get('episode_number', 0),
+            season=data.get('season_number', 0),
+            plot=data.get('overview', ''),
+            runtime=0,  # Episode runtime not always available
+            rating=data.get('vote_average', 0.0),
+            votes=data.get('vote_count', 0),
+            air_date=data.get('air_date', ''),
+            poster_url=None,  # Episodes usually don't have posters
+            still_url=f"https://image.tmdb.org/t/p/w500{data.get('still_path', '')}" if data.get('still_path') else None,
+            tmdb_id=data.get('id')
+        )
+    
+    def _get_mpaa_rating(self, data: Dict) -> str:
+        """Get MPAA rating from TMDB data"""
+        release_dates = data.get('release_dates', {}).get('results', [])
+        for country in release_dates:
+            if country.get('iso_3166_1') == 'US':
+                releases = country.get('release_dates', [])
+                if releases:
+                    return releases[0].get('certification', 'Not Rated')
+        return 'Not Rated'
+    
+    def generate_movie_nfo(self, metadata: MovieMetadata) -> str:
+        """Generate Kodi-compatible movie NFO XML"""
+        root = ET.Element('movie')
+        
+        ET.SubElement(root, 'title').text = metadata.title
+        ET.SubElement(root, 'originaltitle').text = metadata.original_title
+        ET.SubElement(root, 'year').text = str(metadata.year)
+        ET.SubElement(root, 'plot').text = metadata.plot
+        ET.SubElement(root, 'runtime').text = str(metadata.runtime)
+        ET.SubElement(root, 'rating').text = str(metadata.rating)
+        ET.SubElement(root, 'votes').text = str(metadata.votes)
+        ET.SubElement(root, 'mpaa').text = metadata.mpaa
+        
+        # Genres
+        for genre in metadata.genres or []:
+            ET.SubElement(root, 'genre').text = genre
+        
+        # Countries
+        for country in metadata.countries or []:
+            ET.SubElement(root, 'country').text = country
+        
+        # Studios
+        for studio in metadata.studios or []:
+            ET.SubElement(root, 'studio').text = studio
+        
+        # Directors
+        for director in metadata.directors or []:
+            ET.SubElement(root, 'director').text = director
+        
+        # Writers
+        for writer in metadata.writers or []:
+            ET.SubElement(root, 'writer').text = writer
+        
+        # Cast
+        for cast_member in metadata.cast or []:
+            if isinstance(cast_member, dict):
+                actor = ET.SubElement(root, 'actor')
+                ET.SubElement(actor, 'name').text = cast_member.get('name', '')
+                ET.SubElement(actor, 'role').text = cast_member.get('character', '')
+                ET.SubElement(actor, 'order').text = str(cast_member.get('order', 0))
+                if cast_member.get('profile_path'):
+                    ET.SubElement(actor, 'thumb').text = cast_member['profile_path']
+            else:
+                actor = ET.SubElement(root, 'actor')
+                ET.SubElement(actor, 'name').text = str(cast_member)
+                ET.SubElement(actor, 'role').text = ''
+                ET.SubElement(actor, 'order').text = '0'
+        
+        # Crew
+        for crew_member in metadata.crew or []:
+            if isinstance(crew_member, dict):
+                crew = ET.SubElement(root, 'crew')
+                ET.SubElement(crew, 'name').text = crew_member.get('name', '')
+                ET.SubElement(crew, 'role').text = crew_member.get('job', '')
+                ET.SubElement(crew, 'department').text = crew_member.get('department', '')
+                ET.SubElement(crew, 'order').text = str(crew_member.get('order', 0))
+        
+        # IDs
+        if metadata.imdb_id:
+            ET.SubElement(root, 'imdbid').text = metadata.imdb_id
+        if metadata.tmdb_id:
+            ET.SubElement(root, 'tmdbid').text = str(metadata.tmdb_id)
+        
+        # Artwork URLs
+        if metadata.poster_url:
+            ET.SubElement(root, 'thumb').text = metadata.poster_url
+        if metadata.fanart_url:
+            ET.SubElement(root, 'fanart').text = metadata.fanart_url
+        
+        return self._prettify_xml(root)
+    
+    def generate_series_nfo(self, metadata: SeriesMetadata) -> str:
+        """Generate Kodi-compatible TV series NFO XML"""
+        root = ET.Element('tvshow')
+        
+        ET.SubElement(root, 'title').text = metadata.title
+        ET.SubElement(root, 'originaltitle').text = metadata.original_title
+        ET.SubElement(root, 'plot').text = metadata.plot
+        ET.SubElement(root, 'rating').text = str(metadata.rating)
+        ET.SubElement(root, 'votes').text = str(metadata.votes)
+        ET.SubElement(root, 'mpaa').text = metadata.mpaa
+        ET.SubElement(root, 'premiered').text = metadata.premiered
+        if metadata.ended:
+            ET.SubElement(root, 'ended').text = metadata.ended
+        
+        # Genres
+        for genre in metadata.genres or []:
+            ET.SubElement(root, 'genre').text = genre
+        
+        # Countries
+        for country in metadata.countries or []:
+            ET.SubElement(root, 'country').text = country
+        
+        # Studios
+        for studio in metadata.studios or []:
+            ET.SubElement(root, 'studio').text = studio
+        
+        # Directors
+        for director in metadata.directors or []:
+            ET.SubElement(root, 'director').text = director
+        
+        # Writers
+        for writer in metadata.writers or []:
+            ET.SubElement(root, 'writer').text = writer
+        
+        # Cast
+        for cast_member in metadata.cast or []:
+            actor = ET.SubElement(root, 'actor')
+            ET.SubElement(actor, 'name').text = cast_member.name
+            ET.SubElement(actor, 'role').text = cast_member.role
+            ET.SubElement(actor, 'order').text = str(cast_member.order)
+            if cast_member.thumb:
+                ET.SubElement(actor, 'thumb').text = cast_member.thumb
+        
+        # IDs
+        if metadata.imdb_id:
+            ET.SubElement(root, 'imdbid').text = metadata.imdb_id
+        if metadata.tmdb_id:
+            ET.SubElement(root, 'tmdbid').text = str(metadata.tmdb_id)
+        
+        # Artwork URLs
+        if metadata.poster_url:
+            ET.SubElement(root, 'thumb').text = metadata.poster_url
+        if metadata.fanart_url:
+            ET.SubElement(root, 'fanart').text = metadata.fanart_url
+        
+        return self._prettify_xml(root)
+    
+    def _prettify_xml(self, element: ET.Element) -> str:
+        """Pretty print XML"""
+        from xml.dom import minidom
+        rough_string = ET.tostring(element, 'utf-8')
+        reparsed = minidom.parseString(rough_string)
+        return reparsed.toprettyxml(indent="  ")
+    
+    def create_movie_metadata(self, title: str, year: Optional[int] = None) -> Optional[MovieMetadata]:
+        """Create movie metadata from TMDB"""
+        if not self.tmdb:
+            return None
+        
+        # Search for movie
+        search_data = self.search_movie_tmdb(title, year)
+        if not search_data:
+            return None
+        
+        # Get detailed info
+        tmdb_id = search_data.get('id')
+        if not tmdb_id:
+            return None
+        
+        details_data = self.get_movie_details_tmdb(tmdb_id)
+        if not details_data:
+            return None
+        
+        return self._parse_tmdb_movie(details_data)
+    
+    def create_series_metadata(self, title: str, year: Optional[int] = None) -> Optional[SeriesMetadata]:
+        """Create series metadata from TMDB"""
+        if not self.tmdb:
+            return None
+        
+        # Search for series
+        from tmdbv3api import TV
+        tv = TV()
+        search_results = tv.search(title)
+        
+        # Convert to list if it's an AsObj
+        results = list(search_results) if hasattr(search_results, '__iter__') else []
+        
+        # Filter by year if provided
+        if year:
+            results = [r for r in results if hasattr(r, 'first_air_date') and getattr(r, 'first_air_date', '').startswith(str(year))]
+        
+        if not results:
+            return None
+        
+        result = results[0]
+        tmdb_id = getattr(result, 'id', None)
+        
+        # Get detailed info
+        tv = TV()
+        details = tv.details(tmdb_id)
+        credits = tv.credits(tmdb_id)
+        
+        details_data = {
+            'id': getattr(details, 'id', None),
+            'name': getattr(details, 'name', ''),
+            'original_name': getattr(details, 'original_name', ''),
+            'overview': getattr(details, 'overview', ''),
+            'vote_average': getattr(details, 'vote_average', 0.0),
+            'vote_count': getattr(details, 'vote_count', 0),
+            'first_air_date': getattr(details, 'first_air_date', ''),
+            'last_air_date': getattr(details, 'last_air_date', ''),
+            'status': getattr(details, 'status', 'Unknown'),
+            'genres': getattr(details, 'genres', []),
+            'production_countries': getattr(details, 'production_countries', []),
+            'production_companies': getattr(details, 'production_companies', []),
+            'credits': credits,
+            'poster_path': getattr(details, 'poster_path', None),
+            'backdrop_path': getattr(details, 'backdrop_path', None)
+        }
+        
+        return self._parse_tmdb_series(details_data)
+    
+    def download_image(self, url: str, save_path: Path) -> bool:
+        """Download image from URL"""
+        if not url:
+            return False
+        
+        try:
+            # Construct full URL
+            if url.startswith('/'):
+                url = f"https://image.tmdb.org/t/p/original{url}"
+            
+            # Download image
+            response = requests.get(url, timeout=30)
+            if response.status_code == 200:
+                save_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(save_path, 'wb') as f:
+                    f.write(response.content)
+                print(f"Downloaded {save_path.name}")
+                return True
+            else:
+                print(f"Failed to download {url}: {response.status_code}")
+                return False
+        except Exception as e:
+            print(f"Error downloading image {url}: {e}")
+            return False
+    
+    def save_metadata(self, metadata, media_path: str) -> bool:
+        """Save metadata to NFO file and download images"""
+        media_dir = Path(media_path)
+        
+        try:
+            # Generate NFO file based on metadata type
+            if isinstance(metadata, SeriesMetadata):
+                nfo_content = self.generate_series_nfo(metadata)
+                nfo_path = media_dir / "tvshow.nfo"
+            else:
+                nfo_content = self.generate_movie_nfo(metadata)
+                nfo_path = media_dir / "movie.nfo"
+            
+            with open(nfo_path, 'w', encoding='utf-8') as f:
+                f.write(nfo_content)
+            print(f"Saved NFO: {nfo_path}")
+            
+            # Download poster
+            if metadata.poster_url:
+                poster_path = media_dir / "poster.jpg"
+                if self.download_image(metadata.poster_url, poster_path):
+                    print(f"Downloaded poster: {poster_path}")
+            
+            # Download fanart
+            if metadata.fanart_url:
+                fanart_path = media_dir / "fanart.jpg"
+                if self.download_image(metadata.fanart_url, fanart_path):
+                    print(f"Downloaded fanart: {fanart_path}")
+            
+            return True
+        except Exception as e:
+            print(f"Error saving metadata: {e}")
+            return False

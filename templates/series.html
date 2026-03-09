@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="/static/vendor/videojs/video-js.min.css">
+{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-bottom: 6em;">
+    <h1 style="color: white; margin-bottom: 2rem; padding-top: 5rem;">
+        {% if is_episode_page and current_episode_title %}
+            <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a> - S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }} - {{current_episode_title}}
+        {% else %}
+            <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a>
+        {% endif %}
+        <span style="color: white; font-weight: 400;" id="episode-title"></span>
+        <span class="muted" style="font-weight: 100;">{{year}}</span>
+    </h1>
+    
+    {% if not (type == 'series' and is_series_index) %}
+    <div class="video-container">
+        <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
+        <video id="video-player" class="video-js vjs-default-skin vjs-fluid vjs-16-9" controls preload="metadata" style="width: 100%;" disablepictureinpicture poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
+            {% if video_files and video_files|length > 0 %}
+            {% for video in video_files %}
+            <source src="{{video.path}}" type="video/{{video.format}}">
+            {% endfor %}
+            {% endif %}
+            
+            {% if subtitle_tracks and subtitle_tracks|length > 0 %}
+            {% for track in subtitle_tracks %}
+            <track kind="subtitles" src="{{track.path}}" srclang="{{track.lang or 'und'}}" label="{{track.label}}">
+            {% endfor %}
+            {% endif %}
+        </video>
+    </div>
+    {% endif %}
+
+    {% if type == 'series' and not is_episode_page %}
+    <div style="margin-top: 2rem;">
+        {% if is_series_index and fanart_url %}
+        <!-- Series index page - show fanart -->
+        <div style="margin-bottom: 2rem;">
+            <img src="{{fanart_url}}" alt="{{title}}" style="width: 100%; border-radius: 8px; max-height: 400px; object-fit: cover;">
+        </div>
+        {% endif %}
+        
+        <h3 style="color: white; margin-bottom: 0.75rem;">Episodes</h3>
+        
+        {% if is_series_index %}
+        <!-- Series index page - show all seasons -->
+        {% if episodes_by_season %}
+            {% for season, episodes in episodes_by_season.items() %}
+            <div style="margin-bottom: 1.5rem;">
+                <h4 style="color: #aaa; margin-bottom: 0.5rem;">Season {{season}}</h4>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
+                    {% for episode in episodes %}
+                    <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white;">
+                        <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
+                        {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
+                        <script>
+                            window.currentMediaId = '{{media_id}}';
+                        </script>
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        {% endif %}
+        
+        {% elif is_season_page %}
+        <!-- Season page - show episodes for current season -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
+            {% for episode in video_files %}
+            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white;">
+                <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
+                {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
+            </a>
+            {% endfor %}
+        </div>
+        <div style="margin-top: 1rem;">
+            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+    
+    {% if is_episode_page %}
+    <!-- Next/Previous navigation -->
+    <div style="margin: 1.5rem 0; display: flex; gap: 1rem; justify-content: space-between;">
+        {% set prev_episode = current_episode - 1 %}
+        {% set next_episode = current_episode + 1 %}
+        {% set prev_exists = true %}
+        {% set next_exists = true %}
+        
+        {% if prev_episode > 0 and prev_exists %}
+        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(prev_episode) }}.html" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
+            ← Previous Episode
+        </a>
+        {% else %}
+        <div style="display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
+            ← Previous Episode
+        </div>
+        {% endif %}
+        
+        {% if next_exists %}
+        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(next_episode) }}.html" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
+            Next Episode →
+        </a>
+        {% else %}
+        <div style="display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
+            Next Episode →
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% if not (type == 'series' and is_series_index) %}
+    <!-- Movie Details -->
+    <div class="movie-details" style="display: grid; grid-template-columns: 1fr 2fr; gap: 2rem; margin-top: 2rem;">
+        <div>
+            {% if poster_url %}
+            <img src="{{poster_url}}" alt="{{title}}" style="width: 100%; border-radius: 8px;">
+            {% endif %}
+        </div>
+        
+        <div style="background: #2c2c2c; padding: 1.5rem; border-radius: 10px;">
+            <!-- CREW -->
+            {% if director or production_designers or crew_by_job %}
+            <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                {% if director %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Director:</span>
+                    <span><a href="/index.html?q={{director.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{director.name}}</a>{% if director.id %}<a href="https://www.themoviedb.org/person/{{director.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}</span>
+                </div>
+                {% endif %}
+
+                {% if production_designers %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Production Design:</span>
+                    <span>{% for person in production_designers %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </div>
+                {% endif %}
+
+                {% if crew_by_job and crew_by_job.get('Director of Photography') %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Director of Photography:</span>
+                    <span>{% for person in crew_by_job['Director of Photography'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </div>
+                {% endif %}
+
+                {% if crew_by_job and crew_by_job.get('Key Hair Stylist') %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Key Hair Stylist:</span>
+                    <span>{% for person in crew_by_job['Key Hair Stylist'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </div>
+                {% endif %}
+
+                {% if crew_by_job and crew_by_job.get('Costume Design') %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Costume Design:</span>
+                    <span>{% for person in crew_by_job['Costume Design'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </div>
+                {% endif %}
+
+                {% if crew_by_job and crew_by_job.get('Sound Designer') %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Sound Designer:</span>
+                    <span>{% for person in crew_by_job['Sound Designer'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </div>
+                {% endif %}
+
+                {% if crew_by_job and crew_by_job.get('Special Effects') %}
+                <div style="margin-bottom: 0.5rem;">
+                    <span class="detail-label">Special Effects:</span>
+                    <span>{% for person in crew_by_job['Special Effects'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <!-- SYNOPSIS -->
+            {% include 'details.html' %}
+             
+            <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #444;">
+                <button id="watch-button" class="btn btn-primary" onclick="toggleWatched()" style="width: 100%; margin-bottom: 0.5rem;">
+                    Mark as Watched
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if is_episode_page %}
+    <!-- Episode page - show navigation to other episodes -->
+    <div style="margin-top: 2rem;">
+        <h3 style="color: white; margin-bottom: 0.75rem;">More Episodes of Season {{current_season}}</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
+            {% for episode in current_season_episodes %}
+            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link {% if episode.get('episode') == current_episode %}current-episode{% endif %}" style="display: block; padding: 0.5rem; background: {% if episode.get('episode') == current_episode %}#555{% else %}#333{% endif %}; border-radius: 4px; text-decoration: none; color: white;">
+                <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
+                {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
+            </a>
+            {% endfor %}
+        </div>
+        <div style="margin-top: 1rem;">
+            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script src="/static/vendor/videojs/video.min.js"></script>
+<script>
+// Simple video player functions
+function disableSubtitles() {
+    if (!player) return;
+    const tracks = player.textTracks();
+    for (let i = 0; i < tracks.length; i++) {
+        tracks[i].mode = 'disabled';
+    }
+}
+
+function enableSubtitle(subtitleFile, lang, label) {
+    if (!player) return;
+    disableSubtitles();
+    const track = player.addRemoteTextTrack({
+        kind: 'subtitles',
+        src: subtitleFile,
+        srclang: lang,
+        label: label,
+        mode: 'showing'
+    });
+    player.ready(() => {
+        // Force subtitle display
+        setTimeout(() => {
+            const tracks = player.textTracks();
+            for (let i = 0; i < tracks.length; i++) {
+                if (tracks[i].language === lang || tracks[i].label === label) {
+                    tracks[i].mode = 'showing';
+                    break;
+                }
+            }
+        }, 100);
+    });
+}
+
+function seekBy(seconds) {
+    if (!player) return;
+    const currentTime = player.currentTime();
+    player.currentTime(currentTime + seconds);
+}
+
+function isTypingContext(element) {
+        const tagName = element.tagName.toLowerCase();
+        return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || 
+           element.contentEditable === 'true' || element.isContentEditable;
+    }
+
+function toggleWatched() {
+        if (!window.currentMediaId) return;
+        
+        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
+        const currentProgress = progressData[window.currentMediaId];
+        const isCurrentlyWatched = currentProgress && currentProgress.watched;
+        
+        if (isCurrentlyWatched) {
+            // Unwatch the series/episode
+            progressData[window.currentMediaId] = {
+                percentage: 0,
+                timeWatched: 0,
+                watched: false,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('media_progress', JSON.stringify(progressData));
+            updateWatchButton(false);
+            showNotification('Marked as unwatched');
+        } else {
+            // Mark as watched
+            markAsWatched(window.currentMediaId);
+        }
+    }
+    
+    function updateWatchButton(isWatched) {
+        const watchButton = document.getElementById('watch-button');
+        if (watchButton) {
+            if (isWatched) {
+                watchButton.textContent = 'Mark as Unwatched';
+                watchButton.style.background = '#f44336'; // Red color for unwatch
+            } else {
+                watchButton.textContent = 'Mark as Watched';
+                watchButton.style.background = '#2196F3'; // Blue color for watch
+            }
+        }
+    }
+    
+    function initializeWatchButton() {
+        if (!window.currentMediaId) return;
+        
+        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
+        const progress = progressData[window.currentMediaId];
+        const isWatched = progress && progress.watched;
+        
+        updateWatchButton(isWatched);
+    }
+
+// Auto-load episode / subtitles
+document.addEventListener('DOMContentLoaded', function() {
+    player = videojs('video-player');
+
+    const errBox = document.getElementById('player-error');
+    
+    // Ensure season navigation links work properly
+    const seasonNavLinks = document.querySelectorAll('.season-nav-link');
+    seasonNavLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            // Allow normal navigation for season links
+            window.location.href = link.href;
+        });
+    });
+    try {
+        player.on('error', function() {
+            if (!errBox) return;
+            const e = player.error && player.error();
+            const code = e && e.code ? e.code : '';
+            errBox.style.display = 'block';
+            errBox.textContent = `Cannot play this file in the browser${code ? ' (error ' + code + ')' : ''}. Try an MP4 source (H.264/AAC) or transcode this video.`;
+        });
+    } catch (e) {
+    }
+
+    // Auto-load preferred subtitle
+    const originalLang = ("" || '').toLowerCase();
+    const preferred = ["de"].map(x => (x || '').toLowerCase());
+    
+    // Try to find preferred subtitle
+    let selected = null;
+    for (const prefLang of preferred) {
+        const match = subtitleTracks.find(track => 
+            (track.lang || '').toLowerCase() === prefLang || 
+            (track.label || '').toLowerCase().includes(prefLang)
+        );
+        if (match) {
+            selected = match;
+            break;
+        }
+    }
+    
+    // Fallback to first available subtitle
+    if (!selected && subtitleTracks.length > 0) {
+        selected = subtitleTracks[0];
+    }
+    
+    // Setup watch button and auto-resume
+    player.ready(() => {
+        initializeWatchButton();
+    });
+    
+    if (selected) {
+        enableSubtitle(selected.path, selected.lang || 'und', selected.label);
+    }
+});
+
+// Global keyboard shortcuts (works without video focus)
+document.addEventListener('keydown', function(e) {
+    if (!player) return;
+    if (isTypingContext(e.target)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+    const key = e.key;
+    if (key === 'ArrowLeft') {
+        e.preventDefault();
+        seekBy(-5);
+    } else if (key === 'ArrowRight') {
+        e.preventDefault();
+        seekBy(5);
+    } else if (key === 'ArrowUp') {
+        e.preventDefault();
+        seekBy(30);
+    } else if (key === 'ArrowDown') {
+        e.preventDefault();
+        seekBy(-30);
+    } else if (key === ' ' || key === 'Spacebar') {
+        e.preventDefault();
+        if (player.paused()) player.play();
+        else player.pause();
+    } else if (key === 'f' || key === 'F') {
+        e.preventDefault();
+        try {
+            if (player.isFullscreen && player.isFullscreen()) player.exitFullscreen();
+            else player.requestFullscreen();
+        } catch (e) {
+            console.error('Fullscreen error:', e);
+        }
+    } else if (key === 'c' || key === 'C') {
+        e.preventDefault();
+        cycleCaptions();
+    }
+});
+
+function cycleCaptions() {
+    if (!player) return;
+    const tracks = player.textTracks();
+    const enabledTracks = Array.from(tracks).filter(t => t.mode === 'showing');
+    const disabledTracks = Array.from(tracks).filter(t => t.mode === 'disabled');
+    
+    if (enabledTracks.length > 0) {
+        // Disable current subtitle
+        enabledTracks[0].mode = 'disabled';
+        // Enable next subtitle if available
+        if (disabledTracks.length > 0) {
+            disabledTracks[0].mode = 'showing';
+        }
+    } else if (disabledTracks.length > 0) {
+        // Enable first subtitle
+        disabledTracks[0].mode = 'showing';
+    }
+}
+
+function exitFullscreenIfNeeded() {
+    if (document.fullscreenElement || document.webkitFullscreenElement || 
+        document.mozFullScreenElement || document.msFullscreenElement) {
+        if (document.exitFullscreen) {
+            document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+        } else if (document.mozCancelFullScreen) {
+            document.mozCancelFullScreen();
+        } else if (document.msExitFullscreen) {
+            document.msExitFullscreen();
+        }
+    }
+    
+    function toggleWatched() {
+        if (!window.currentMediaId) return;
+        
+        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
+        const currentProgress = progressData[window.currentMediaId];
+        const isCurrentlyWatched = currentProgress && currentProgress.watched;
+        
+        if (isCurrentlyWatched) {
+            // Unwatch the series/episode
+            progressData[window.currentMediaId] = {
+                percentage: 0,
+                timeWatched: 0,
+                watched: false,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('media_progress', JSON.stringify(progressData));
+            updateWatchButton(false);
+            showNotification('Marked as unwatched');
+        } else {
+            // Mark as watched
+            markAsWatched(window.currentMediaId);
+        }
+    }
+    
+    function updateWatchButton(isWatched) {
+        const watchButton = document.getElementById('watch-button');
+        if (watchButton) {
+            if (isWatched) {
+                watchButton.textContent = 'Mark as Unwatched';
+                watchButton.style.background = '#f44336'; // Red color for unwatch
+            } else {
+                watchButton.textContent = 'Mark as Watched';
+                watchButton.style.background = '#2196F3'; // Blue color for watch
+            }
+        }
+    }
+    
+    function initializeWatchButton() {
+        if (!window.currentMediaId) return;
+        
+        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
+        const progress = progressData[window.currentMediaId];
+        const isWatched = progress && progress.watched;
+        
+        updateWatchButton(isWatched);
+    }
+</script>
+{% endblock %}

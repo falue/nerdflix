@@ -1,0 +1,309 @@
+<!-- SYNOPSIS -->
+            {% if is_episode_page and current_episode_description %}
+            <div style="">
+                <details name="description">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Episode Synopsis</summary>
+                    <p class="description" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
+                </details>
+            </div>
+            {% elif description %}
+            <div style="">
+                <details name="description">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Synopsis</summary>
+                    <p class="description" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
+                </details>
+            </div>
+            {% endif %}
+
+            
+            <!-- CAST -->
+            {% if cast and cast|length > 0 and (not is_series or is_episode_page) %}
+            <div style="">
+                <details name="cast">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Cast</summary>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem;  margin-bottom: 1.5rem;">
+                        {% for actor in cast %}
+                        <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
+                            <div style="text-align: center;">
+                                {% if actor.thumb %}
+                                <img src="{{actor.thumb}}" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                {% endif %}
+                                <div style="font-size: 0.85rem; color: #aaa;">{{actor.name}}</div>
+                                {% if actor.role %}
+                                <div style="font-size: 0.75rem; color: #888;">"{{actor.role}}"</div>
+                                {% endif %}
+                            </div>
+                        </a>
+                        {% endfor %}
+                    </div>
+                </details>
+            </div>
+            {% endif %}
+
+            <!-- CREW -->
+            {% if crew and crew|length > 0 and (not is_series or is_episode_page) %}
+            <div style="">
+                <details name="crew">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Crew</summary>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                        {% for crew_member in crew %}
+                        <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
+                            <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: 8px; background: rgba(255,255,255,0.05);">
+                                {% if crew_member.thumb %}
+                                <img src="{{crew_member.thumb}}" alt="{{crew_member.name}}" style="width: 50px; height: 50px; border-radius: 4px; object-fit: cover;">
+                                {% endif %}
+                                <div style="flex: 1;">
+                                    <div style="font-size: 0.85rem; color: #aaa; font-weight: 500;">{{crew_member.name}}</div>
+                                    <div style="font-size: 0.75rem; color: #888;">{{crew_member.job}}</div>
+                                    {% if crew_member.department %}
+                                    <div style="font-size: 0.7rem; color: #666;">{{crew_member.department}}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </a>
+                        {% endfor %}
+                    </div>
+                </details>
+            </div>
+            {% endif %}
+
+            <!-- MEDIA FILE INFO - Video File Technical Specifications -->
+            {% if video_files and video_files|length > 0 %}
+            <div style="">
+                <details name="media-file-info">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Media File Info</summary>
+                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                        {% set main_file = video_files[0] %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Source File:</span>
+                            <span>{{main_file.filename}} 
+                            {% if main_file.size %}
+                            ({{(main_file.size / 1000000000)|round(2)}} GB)
+                            {% endif %}
+                            <a href="{{main_file.path}}" download="{{main_file.filename}}" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;" onclick="event.stopPropagation()">[Download]</a></span>
+                        </div>
+                        
+                        {% if main_file.resolution %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Resolution:</span>
+                            <span>{{main_file.resolution}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.frame_rate %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Frame Rate:</span>
+                            <span>{{main_file.frame_rate}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.video_codec %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Video Codec:</span>
+                            <span>{{main_file.video_codec}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.video_bitrate %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Video Bitrate:</span>
+                            <span>{{main_file.video_bitrate}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.audio_codec %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Audio Codec:</span>
+                            <span>{{main_file.audio_codec}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.sample_rate %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Audio Sample Rate:</span>
+                            <span>{{main_file.sample_rate}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.channels %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Audio Channels:</span>
+                            <span>{{main_file.channels}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.audio_bitrate %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Audio Bitrate:</span>
+                            <span>{{main_file.audio_bitrate}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.container %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Container:</span>
+                            <span>{{main_file.container}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.format %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Format:</span>
+                            <span>{{main_file.format.upper()}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.aspect_ratio %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Aspect Ratio:</span>
+                            <span>{{main_file.aspect_ratio}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.pixel_format %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Pixel Format:</span>
+                            <span>{{main_file.pixel_format}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.duration %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Duration:</span>
+                            <span>{{main_file.duration}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if main_file.total_bitrate %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Total Bitrate:</span>
+                            <span>{{main_file.total_bitrate}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if subtitle_languages and subtitle_languages|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Subtitle Languages:</span>
+                            <span>{{subtitle_languages|map(attribute='name')|join(', ')}} ({{subtitle_languages|length}})</span>
+                        </div>
+                        {% elif subtitle_files %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Subtitle Files:</span>
+                            <span>{{subtitle_files|length}} available</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </details>
+            </div>
+            {% endif %}
+                        
+            <!-- MEDIA METADATA -->
+            {% if rating or runtime or genres or tmdb_id or budget or revenue or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id %}
+            <div style="">
+                <details name="metadata">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">
+                        Media Info
+                    </summary>
+                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                        {% if tmdb_id %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">TMDB ID:</span>
+                            <a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[{{tmdb_id}}↗]</a>
+                        </div>
+                        {% endif %}
+
+                        {% if rating %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Rating:</span>
+                            <span>{{rating}}/10</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if runtime %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Runtime:</span>
+                            <span>{{runtime}} {% if is_series %}min{% else %}minutes{% endif %}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if genres and genres|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Genres:</span>
+                            <span>{{genres|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if not is_series and (budget or revenue or tagline or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id) %}
+                        <!-- Production Details (movie-specific) -->
+                        {% if budget %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Budget:</span>
+                            <span>${{ "{:,}".format(budget) }} USD</span>
+                        </div>
+                        {% else %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Budget:</span>
+                            <span>NOT_AVAILABLE</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if revenue %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Revenue:</span>
+                            <span>${{ "{:,}".format(revenue) }} USD</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if homepage %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Homepage:</span>
+                            <a href="{{homepage}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[Visit]</a>
+                        </div>
+                        {% endif %}
+                        
+                        {% if status %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Status:</span>
+                            <span>{{status}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if release_date %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Release Date:</span>
+                            <span>{{release_date}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if spoken_languages and spoken_languages|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Spoken Languages:</span>
+                            <span>{{spoken_languages|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if production_companies and production_companies|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Production Companies:</span>
+                            <span>{{production_companies|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if production_countries and production_countries|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Production Countries:</span>
+                            <span>{{production_countries|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if imdb_id %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">IMDB ID:</span>
+                            <a href="https://www.imdb.com/title/{{imdb_id}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[{{imdb_id}}]</a>
+                        </div>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+                </details>
+            </div>
+            {% endif %}
