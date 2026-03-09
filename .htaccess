@@ -1,0 +1,27 @@
+# -------------------------
+# Cache-Control headers
+# -------------------------
+<IfModule mod_headers.c>
+  # HTML: always revalidate so new hashed asset URLs are picked up
+  <FilesMatch "^(index\.html)?$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+
+  # Hashed assets: cache "forever"
+  <FilesMatch "\.(json|js|css|png|jpg|jpeg|gif|svg|webp|ico|woff2?)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+
+# -------------------------
+# SPA rewrite rules
+# -------------------------
+RewriteEngine On
+
+# Don't touch real files/folders
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Redirect /something -> /#/something
+RewriteRule ^(.+)$ /#/$1 [R=301,L,NE]

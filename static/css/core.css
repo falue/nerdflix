@@ -827,3 +827,22 @@ details[open] > p {
     display: block;
     animation: popoverSlideIn 0.2s ease-out;
 }
+
+/* TV-specific styles */
+body.smart-tv  {
+    margin-top:62px; /* To avoid header overlap of that shit tv bar */
+    font-size:1.2em;
+}
+
+.smart-tv .settings-btn {
+    /* Larger for TV */
+}
+
+.smart-tv .video-js {
+    /* TV-specific video player adjustments */
+    font-size: .35em; /* Make player UI bigger */
+}
+
+.smart-tv .search-input {
+    /* Larger input fields for TV navigation */
+}

@@ -673,6 +673,11 @@
             detectCurrentMedia();
             setupClickOutsideHandler();
             setupMobileNavigation();
+            
+            // Detect SmartTV and add class to body
+            if (navigator.userAgent.toLowerCase().includes('smarttv')) {
+                document.body.classList.add('smart-tv');
+            }
         });
         
         // Setup mobile navigation active state
