@@ -197,6 +197,11 @@ class MediaLibrary {
         const watched = (params.get('watched') || '').trim();
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
+        
+        // If watchlist=1, set watched filter to 'progress'
+        if (watchlist && !watched) {
+            watched = 'progress';
+        }
 
         if (searchInput) searchInput.value = q;
         if (typeSelect) typeSelect.value = type;
@@ -238,7 +243,7 @@ class MediaLibrary {
         // Also color the main links
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
-            // Do something with watchlist
+            this.applySearchAndFilters({ q: '', type: '', genre: '', year: '', watched: 'progress' });
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
@@ -330,6 +335,11 @@ class MediaLibrary {
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
             if (ok && watched === 'unwatched' && isWatched) ok = false;
+            if (ok && watched === 'watched' && !isWatched) ok = false;
+            if (ok && watched === 'progress') {
+                const progressPercent = parseInt(item.querySelector('.progress-bar-item')?.style.width?.replace('%', '') || '0');
+                if (progressPercent <= 0 || progressPercent >= 100) ok = false;
+            }
             if (ok && query) {
                 if (startsWith) {
                     // For letter filtering, check if title starts with the letter
