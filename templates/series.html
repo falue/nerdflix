@@ -16,8 +16,13 @@
         <span class="muted" style="font-weight: 100;">{{year}}</span>
     </h1>
     
-    {% if not (type == 'series' and is_series_index) %}
-    <div class="video-container">
+    {% if is_episode_page %}
+<!-- Set current media ID for episode pages -->
+<script>
+    window.currentMediaId = '{{media_id}}';
+</script>
+
+<div class="video-container">
         <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
         <video id="video-player" class="video-js vjs-default-skin vjs-fluid vjs-16-9" controls preload="metadata" style="width: 100%;" disablepictureinpicture poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% if video_files and video_files|length > 0 %}
@@ -211,6 +216,16 @@
 
 <script src="/static/vendor/videojs/video.min.js"></script>
 <script>
+// Define subtitle tracks from template data (outside DOMContentLoaded to avoid linting issues)
+const subtitleTracks = [];
+{% for track in subtitle_tracks %}
+subtitleTracks.push({
+    path: {{track.path|tojson}},
+    lang: {{(track.lang or 'und')|tojson}},
+    label: {{track.label|tojson}}
+});
+{% endfor %}
+
 // Simple video player functions
 function disableSubtitles() {
     if (!player) return;
@@ -303,7 +318,7 @@ function toggleWatched() {
         updateWatchButton(isWatched);
     }
 
-// Auto-load episode / subtitles
+    // Auto-load episode / subtitles
 document.addEventListener('DOMContentLoaded', function() {
     player = videojs('video-player');
 
@@ -429,52 +444,11 @@ function exitFullscreenIfNeeded() {
             document.msExitFullscreen();
         }
     }
-    
-    function toggleWatched() {
-        if (!window.currentMediaId) return;
-        
-        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-        const currentProgress = progressData[window.currentMediaId];
-        const isCurrentlyWatched = currentProgress && currentProgress.watched;
-        
-        if (isCurrentlyWatched) {
-            // Unwatch the series/episode
-            progressData[window.currentMediaId] = {
-                percentage: 0,
-                timeWatched: 0,
-                watched: false,
-                lastUpdated: new Date().toISOString()
-            };
-            localStorage.setItem('media_progress', JSON.stringify(progressData));
-            updateWatchButton(false);
-            showNotification('Marked as unwatched');
-        } else {
-            // Mark as watched
-            markAsWatched(window.currentMediaId);
-        }
-    }
-    
-    function updateWatchButton(isWatched) {
-        const watchButton = document.getElementById('watch-button');
-        if (watchButton) {
-            if (isWatched) {
-                watchButton.textContent = 'Mark as Unwatched';
-                watchButton.style.background = '#f44336'; // Red color for unwatch
-            } else {
-                watchButton.textContent = 'Mark as Watched';
-                watchButton.style.background = '#2196F3'; // Blue color for watch
-            }
-        }
-    }
-    
-    function initializeWatchButton() {
-        if (!window.currentMediaId) return;
-        
-        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-        const progress = progressData[window.currentMediaId];
-        const isWatched = progress && progress.watched;
-        
-        updateWatchButton(isWatched);
-    }
+}
+
+    // Make functions globally available for onclick handlers
+    window.toggleWatched = toggleWatched;
+    window.markAsWatched = markAsWatched;
+    window.showNotification = showNotification;
 </script>
 {% endblock %}

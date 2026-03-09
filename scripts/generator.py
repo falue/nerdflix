@@ -895,10 +895,12 @@ class HTMLGenerator:
             self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
                 
             if item['type'] == 'series':
+                print(f"DEBUG: Processing series: {item['title']}")
                 # Generate series pages with series template
                 series_template = self.jinja_env.get_template('series.html')
                 self._generate_series_pages(item, series_template)
             else:
+                print(f"DEBUG: Processing movie: {item['title']}")
                 # Generate movie page with movie template
                 movie_template = self.jinja_env.get_template('movie.html')
                 self._generate_movie_page(item, movie_template)
@@ -999,12 +1001,14 @@ class HTMLGenerator:
         
         # Generate season pages and episode pages
         for season, episodes in episodes_by_season.items():
+            print(f"DEBUG: Processing season {season} with {len(episodes)} episodes")
             season_dir = series_dir / f"s{season:02d}"
             season_dir.mkdir(exist_ok=True)
             
             # Generate individual episode pages
             for episode in episodes:
                 episode_num = episode.get('episode', 1)
+                print(f"DEBUG: Processing episode {episode_num}: {episode}")
                 episode_file = season_dir / f"s{season:02d}e{episode_num:02d}.html"
                 self._generate_episode_page(item, season, episode, episode_file, series_template)
     
@@ -1106,44 +1110,59 @@ class HTMLGenerator:
     
     def _generate_episode_page(self, item: Dict, season: int, episode: Dict, episode_file: Path, series_template):
         """Generate individual episode page"""
-        # Filter episodes for current season from video_files
-        all_episodes = item.get('video_files', [])
-        current_season_episodes = [ep for ep in all_episodes if ep.get('season') == season]
+        # Get subtitle files for this episode
+        episode_subtitle_files = item.get('subtitle_files', [])
+        episode_subtitle_tracks = episode.get('subtitle_tracks', [])
         
-        html = series_template.render(
-            media_id=item['id'],
-            title=item['title'],
-            year=item['year'],
-            type=item['type'],
-            is_series=item.get('is_series', False),
-            poster_url=item['poster_url'],
-            video_poster_url=item.get('video_poster_url'),
-            rating=item['rating'],
-            genres=item['genres'],
-            description=item['description'],
-            director=item['director'],
-            tmdb_id=item.get('tmdb_id'),
-            runtime=item['runtime'],
-            cast=item['cast'],
-            crew=item.get('crew', []),
-            spoken_languages=item.get('spoken_languages', []),
-            production_companies=item.get('production_companies', []),
-            production_countries=item.get('production_countries', []),
-            imdb_id=item.get('imdb_id'),
-            preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
-            fanart_url=item.get('fanart_url'),
-            episodes=item.get('episodes', []),
-            current_season=season,
-            current_episode=episode.get('episode', 1),
-            current_episode_title=episode.get('title'),
-            current_episode_description=episode.get('plot'),
-            current_season_episodes=current_season_episodes,
-            is_episode_page=True
-        )
+        # Create video file data from episode data (same as manual generation)
+        episode_video_files = [{
+            'path': episode.get('path'),
+            'format': episode.get('format', 'mkv')
+        }]
         
-        with open(episode_file, 'w', encoding='utf-8') as f:
-            f.write(html)
-        print(f"Generated: {episode_file}")
+        try:
+            html = series_template.render(
+                media_id=item['id'],
+                title=item['title'],
+                year=item['year'],
+                type=item['type'],
+                is_series=item.get('is_series', False),
+                poster_url=item['poster_url'],
+                video_poster_url=item.get('video_poster_url'),
+                rating=item['rating'],
+                genres=item['genres'],
+                description=item['description'],
+                director=item['director'],
+                tmdb_id=item.get('tmdb_id'),
+                runtime=item['runtime'],
+                cast=item['cast'],
+                crew=item.get('crew', []),
+                spoken_languages=item.get('spoken_languages', []),
+                production_companies=item.get('production_companies', []),
+                production_countries=item.get('production_countries', []),
+                imdb_id=item.get('imdb_id'),
+                preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
+                fanart_url=item.get('fanart_url'),
+                episodes=item.get('episodes', []),
+                current_season=season,
+                current_episode=episode.get('episode', 1),
+                current_episode_title=episode.get('title'),
+                current_episode_description=episode.get('plot'),
+                current_season_episodes=[ep for ep in item.get('episodes', []) if ep.get('season') == season],
+                is_episode_page=True,
+                # Add missing video and subtitle data
+                video_files=episode_video_files,
+                subtitle_files=episode_subtitle_files,
+                subtitle_tracks=episode_subtitle_tracks
+            )
+            
+            with open(episode_file, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {episode_file}")
+        except Exception as e:
+            print(f"ERROR generating episode page {episode_file}: {e}")
+            import traceback
+            traceback.print_exc()
     
     def generate_api_data(self, media_data: Dict[str, Any]):
         """Generate API data for JavaScript"""
