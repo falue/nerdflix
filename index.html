@@ -1240,25 +1240,8 @@
             setupMobileNavigation();
             
             // Detect SmartTV and add class to body
-            console.log("USER AGENTT::", navigator.userAgent);
             if (navigator.userAgent.toLowerCase().includes('smarttv')) {
                 document.body.classList.add('smart-tv');
-                
-                // Add fullscreen toggle on poster click for SmartTV
-                const poster = document.querySelector('.vjs-poster');
-                if (poster) {
-                    poster.addEventListener('click', function() {
-                        console.log("clicked on poster??")
-                        const player = document.querySelector('.video-js');
-                        if (player && player.player) {
-                            if (player.player.isFullscreen()) {
-                                player.player.exitFullscreen();
-                            } else {
-                                player.player.requestFullscreen();
-                            }
-                        }
-                    });
-                }
             }
         });
         
