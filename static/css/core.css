@@ -365,6 +365,31 @@ video {
 }
 
 .detail-label {
+    min-width: 150px;
+    display: inline-block;
+    opacity: .7;
+}
+
+.rating {
+    width: 100px;
+    height: 5px;
+    display: inline-block;
+    vertical-align: middle;
+    position: relative;
+    background-color: rgba(255, 255, 255, 0.2);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.rating span {
+    display: block;
+    height: 100%;
+    background-color: #4CAF50;
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 3px;
+    transition: width 0.3s ease;
 }
 
 .vjs-picture-in-picture-control {
@@ -610,4 +635,59 @@ footer p {
 .media-item.watched .progress-bar-item,
 .episode-link.watched  .progress-bar-item {
     background: #4CAF50 !important; /* Green color when fully watched */
+}
+
+/* Details/Summary animations */
+details {
+    transition: all 0.3s ease;
+}
+
+details summary {
+    list-style: none;
+    position: relative;
+    padding-left: 1.5rem;
+    transition: all 0.3s ease;
+}
+
+details summary::-webkit-details-marker {
+    display: none;
+}
+
+details summary::before {
+    content: '▶';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: transform 0.3s ease;
+    color: #2196F3;
+    font-size: 0.8em;
+}
+
+details[open] summary::before {
+    transform: translateY(-50%) rotate(90deg);
+}
+
+details[open] summary {
+    color: #2196F3 !important;
+}
+
+details summary:hover {
+    color: #2196F3 !important;
+}
+
+details[open] > div,
+details[open] > p {
+    animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
