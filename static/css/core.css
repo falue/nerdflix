@@ -772,3 +772,58 @@ details[open] > p {
         transform: translateY(0);
     }
 }
+
+/* Keypress Debug Popover Styles */
+.keypress-debug-popover {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin: 24px;
+    width: 320px;
+    max-height: 400px;
+    background: rgba(30, 30, 46, 0.95);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+    z-index: 1001;
+    display: none;
+    overflow: hidden;
+    pointer-events: none; /* No user interaction as requested */
+}
+
+.debug-content {
+    padding: 16px 20px;
+}
+
+.keypress-log {
+    max-height: 320px;
+    overflow-y: auto;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.keypress-log::-webkit-scrollbar {
+    width: 6px;
+}
+
+.keypress-log::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+
+.keypress-log::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 3px;
+}
+
+.keypress-log::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.5);
+}
+
+/* Make sure debug popover appears above settings popover */
+.keypress-debug-popover.show {
+    display: block;
+    animation: popoverSlideIn 0.2s ease-out;
+}
