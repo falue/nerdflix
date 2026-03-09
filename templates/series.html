@@ -193,6 +193,9 @@
                 <button id="watch-button" class="btn btn-primary" onclick="toggleWatched()" style="width: 100%; margin-bottom: 0.5rem;">
                     Mark as Watched
                 </button>
+                <button id="watchlist-button" class="btn btn-primary" onclick="toggleWatchlist(window.currentMediaId)" style="width: 100%;">
+                    Add to Watchlist
+                </button>
             </div>
         </div>
     </div>
@@ -324,6 +327,24 @@ function toggleWatched() {
         
         updateWatchButton(isWatched);
     }
+    
+    function initializeWatchlistButton() {
+        if (!window.currentMediaId) return;
+        
+        const watchlistData = JSON.parse(localStorage.getItem('media_watchlist') || '{}');
+        const isInWatchlist = watchlistData[window.currentMediaId] === true;
+        
+        const watchlistBtn = document.getElementById('watchlist-button');
+        if (watchlistBtn) {
+            if (isInWatchlist) {
+                watchlistBtn.textContent = 'Remove from Watchlist';
+                watchlistBtn.style.background = '#f44336'; // Red color for remove
+            } else {
+                watchlistBtn.textContent = 'Add to Watchlist';
+                watchlistBtn.style.background = '#2196F3'; // Blue color for add
+            }
+        }
+    }
 
     // Auto-load episode / subtitles
 document.addEventListener('DOMContentLoaded', function() {
@@ -375,6 +396,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Setup watch button and auto-resume
     player.ready(() => {
         initializeWatchButton();
+        initializeWatchlistButton();
     });
     
     if (selected) {

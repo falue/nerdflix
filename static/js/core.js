@@ -199,12 +199,6 @@ class MediaLibrary {
         const watchlist = params.get('watchlist') === '1';
         
         console.log('URL params:', { q, type, genre, year, watched, recent, watchlist });
-        
-        // If watchlist=1, set watched filter to 'progress'
-        if (watchlist && !watched) {
-            watched = 'progress';
-            console.log('Setting watched to progress due to watchlist=1');
-        }
 
         if (searchInput) searchInput.value = q;
         if (typeSelect) typeSelect.value = type;
@@ -242,11 +236,10 @@ class MediaLibrary {
             el.addEventListener('change', () => this.handleSearch());
         });
 
-        // Apply recent sorting if recent parameter is present
-        // Also color the main links
+        // Apply filters based on URL parameters
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
-            this.applySearchAndFilters({ q: '', type: '', genre: '', year: '', watched: 'progress' });
+            this.applyWatchlistFilter();
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
@@ -258,6 +251,38 @@ class MediaLibrary {
         }
     }
     
+    applyWatchlistFilter() {
+        const mediaGrid = document.querySelector('.media-grid');
+        if (!mediaGrid) return;
+        
+        const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
+        const watchlistData = this.getWatchlistData();
+        let found = 0;
+        
+        mediaItems.forEach(item => {
+            const mediaId = item.dataset.mediaId;
+            const isInWatchlist = watchlistData[mediaId] === true;
+            
+            if (isInWatchlist) {
+                item.style.display = '';
+                found++;
+            } else {
+                item.style.display = 'none';
+            }
+        });
+        
+        // Update found count
+        const foundCount = document.querySelector('.found-count');
+        if (found > 0) {
+            foundCount.textContent = `${found} watchlist items`;
+            document.getElementById('nothingFound').style.display = 'none';
+        } else {
+            foundCount.textContent = '0 watchlist items';
+            document.getElementById('nothingFound').style.display = 'block';
+            document.getElementById('nothingFoundLink').style.display = 'none';
+        }
+    }
+
     applyRecentSorting() {
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
@@ -314,6 +339,9 @@ class MediaLibrary {
         const query = (q || '').toLowerCase();
         const mediaItems = document.querySelectorAll('.media-item');
         let found = 0;
+        
+        // Get watchlist data if we're filtering by watchlist
+        const watchlistData = this.getWatchlistData();
 
         mediaItems.forEach((item) => {
             const itemType = item.dataset.mediaType || '';
@@ -322,6 +350,7 @@ class MediaLibrary {
             const itemSearch = (item.dataset.search || '').toLowerCase();
             const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
             const isWatched = item.classList.contains('watched');
+            const mediaId = item.dataset.mediaId;
 
             let ok = true;
             if (type && itemType !== type) ok = false;
@@ -481,6 +510,63 @@ class MediaLibrary {
         return {};
     }
     
+    getWatchlistData() {
+        const saved = localStorage.getItem('media_watchlist');
+        if (saved) {
+            return JSON.parse(saved);
+        }
+        return {};
+    }
+    
+    saveWatchlistData(watchlistData) {
+        localStorage.setItem('media_watchlist', JSON.stringify(watchlistData));
+    }
+    
+    isWatchlisted(mediaId) {
+        const watchlistData = this.getWatchlistData();
+        return watchlistData[mediaId] === true;
+    }
+    
+    toggleWatchlist(mediaId) {
+        const watchlistData = this.getWatchlistData();
+        const currentlyWatchlisted = this.isWatchlisted(mediaId);
+        
+        if (currentlyWatchlisted) {
+            delete watchlistData[mediaId];
+            this.showNotification('Removed from watchlist');
+        } else {
+            watchlistData[mediaId] = true;
+            this.showNotification('Added to watchlist');
+        }
+        
+        this.saveWatchlistData(watchlistData);
+        this.updateWatchlistButton(mediaId, !currentlyWatchlisted);
+    }
+    
+    updateWatchlistButton(mediaId, isWatchlisted) {
+        // Update button state on media page if it exists
+        const watchlistBtn = document.getElementById('watchlist-button');
+        if (watchlistBtn && window.currentMediaId === mediaId) {
+            if (isWatchlisted) {
+                watchlistBtn.textContent = 'Remove from Watchlist';
+                watchlistBtn.style.background = '#f44336'; // Red color for remove
+            } else {
+                watchlistBtn.textContent = 'Add to Watchlist';
+                watchlistBtn.style.background = '#2196F3'; // Blue color for add
+            }
+        }
+    }
+    
+    loadWatchlistStatus() {
+        // Load watchlist status for all media items on index pages
+        const watchlistData = this.getWatchlistData();
+        Object.keys(watchlistData).forEach(mediaId => {
+            if (watchlistData[mediaId]) {
+                this.updateWatchlistButton(mediaId, true);
+            }
+        });
+    }
+
     getMediaProgress(mediaId) {
         const progressData = this.getProgressData();
         return progressData[mediaId] || { percentage: 0, timeWatched: 0, watched: false };
@@ -590,6 +676,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load user progress for index pages
     window.mediaLibrary.loadUserProgress();
     
+    // Load watchlist status for index pages
+    window.mediaLibrary.loadWatchlistStatus();
+    
     // Add click handlers to episode links
     document.querySelectorAll('.episode-link').forEach(link => {
         link.addEventListener('click', (e) => {
@@ -628,12 +717,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
     
-    // Make markAsWatched globally available for onclick handlers
+    // Make functions globally available for onclick handlers
     window.markAsWatched = (mediaId) => {
         window.mediaLibrary.markAsWatched(mediaId);
     };
     
-    // Make showNotification globally available for onclick handlers
+    window.toggleWatchlist = (mediaId) => {
+        window.mediaLibrary.toggleWatchlist(mediaId);
+    };
+    
     window.showNotification = (message) => {
         window.mediaLibrary.showNotification(message);
     };

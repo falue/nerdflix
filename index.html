@@ -46,7 +46,7 @@
                         <li><a href="/index.html?type=movie" id="movie-link">Movies</a></li>
                         <li><a href="/index.html?type=series" id="series-link">Series</a></li>
                         <li><a href="/index.html?recent=1" id="recent-link">Recent</a></li>
-                        <li><a href="/index.html?watched=progress" id="watchlist-link">Watchlist</a></li>
+                        <li><a href="/index.html?watchlist=1" id="watchlist-link">Watchlist</a></li>
                     </ul>
                 </nav>
                 <div class="status-indicator muted" id="status-indicator">
@@ -160,8 +160,6 @@
         <select name="watched" class="filter-select">
             <option value="">All</option>
             <option value="unwatched" >Unwatched</option>
-            <option value="watched" >Watched</option>
-            <option value="progress" >In Progress</option>
         </select>
 
         <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">Clear Filters</button>
