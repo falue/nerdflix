@@ -45,6 +45,11 @@
 	header Access-Control-Allow-Methods "GET, POST, OPTIONS"
 	header Access-Control-Allow-Headers "Range, Content-Type"
 
+	# Proxy API requests to Flask app
+	handle /api/* {
+		reverse_proxy localhost:5001
+	}
+
 	# File server
 	file_server
 

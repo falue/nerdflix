@@ -116,6 +116,50 @@ class MediaLibraryApp:
                 'message': 'System is healthy'
             })
 
+        @self.app.route('/api/network-info')
+        def network_info():
+            """Get network IP addresses for UI display"""
+            try:
+                import socket
+                import subprocess
+                
+                # Get local IP addresses
+                ips = []
+                
+                # Method 1: Using socket to get common interface IPs
+                try:
+                    # Create a socket to get local IP
+                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    s.connect(("8.8.8.8", 80))
+                    local_ip = s.getsockname()[0]
+                    s.close()
+                    ips.append(local_ip)
+                except:
+                    pass
+                
+                # Method 2: Using ifconfig as backup
+                try:
+                    result = subprocess.run(['ifconfig'], capture_output=True, text=True)
+                    lines = result.stdout.split('\n')
+                    for line in lines:
+                        if 'inet ' in line and '127.0.0.1' not in line:
+                            ip = line.split('inet ')[1].split(' ')[0]
+                            if ip not in ips:
+                                ips.append(ip)
+                except:
+                    pass
+                
+                return jsonify({
+                    'status': 'success',
+                    'ips': ips,
+                    'port': 8080
+                })
+            except Exception as e:
+                return jsonify({
+                    'status': 'error',
+                    'message': f'Failed to get network info: {str(e)}'
+                }), 500
+
     def setup_websocket_routes(self):
         """Setup WebSocket event handlers"""
         
