@@ -67,6 +67,117 @@
             </div>
             {% endif %}
 
+            <!-- MEDIA METADATA -->
+            {% if rating or runtime or genres or tmdb_id or budget or revenue or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id %}
+            <div style="">
+                <details name="metadata">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">
+                        Media Info
+                    </summary>
+                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                        {% if tmdb_id %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">TMDB ID:</span>
+                            <a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[{{tmdb_id}}↗]</a>
+                        </div>
+                        {% endif %}
+
+                        {% if rating %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Rating:</span>
+                            <span>{{rating}}/10</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if runtime %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Runtime:</span>
+                            <span>{{runtime}} {% if is_series %}min{% else %}minutes{% endif %}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if genres and genres|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Genres:</span>
+                            <span>{{genres|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if not is_series and (budget or revenue or tagline or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id) %}
+                        <!-- Production Details (movie-specific) -->
+                        {% if budget %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Budget:</span>
+                            <span>${{ "{:,}".format(budget) }} USD</span>
+                        </div>
+                        {% else %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Budget:</span>
+                            <span>NOT_AVAILABLE</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if revenue %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Revenue:</span>
+                            <span>${{ "{:,}".format(revenue) }} USD</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if homepage %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Homepage:</span>
+                            <a href="{{homepage}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[Visit]</a>
+                        </div>
+                        {% endif %}
+                        
+                        {% if status %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Status:</span>
+                            <span>{{status}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if release_date %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Release Date:</span>
+                            <span>{{release_date}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if spoken_languages and spoken_languages|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Spoken Languages:</span>
+                            <span>{{spoken_languages|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if production_companies and production_companies|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Production Companies:</span>
+                            <span>{{production_companies|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if production_countries and production_countries|length > 0 %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">Production Countries:</span>
+                            <span>{{production_countries|join(', ')}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if imdb_id %}
+                        <div style="margin-bottom: 0.5rem;">
+                            <span class="detail-label">IMDB ID:</span>
+                            <a href="https://www.imdb.com/title/{{imdb_id}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[{{imdb_id}}]</a>
+                        </div>
+                        {% endif %}
+                        {% endif %}
+                    </div>
+                </details>
+            </div>
+            {% endif %}
+
             <!-- MEDIA FILE INFO - Video File Technical Specifications -->
             {% if video_files and video_files|length > 0 %}
             <div style="">
@@ -196,114 +307,4 @@
                 </details>
             </div>
             {% endif %}
-                        
-            <!-- MEDIA METADATA -->
-            {% if rating or runtime or genres or tmdb_id or budget or revenue or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id %}
-            <div style="">
-                <details name="metadata">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">
-                        Media Info
-                    </summary>
-                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
-                        {% if tmdb_id %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">TMDB ID:</span>
-                            <a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[{{tmdb_id}}↗]</a>
-                        </div>
-                        {% endif %}
 
-                        {% if rating %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Rating:</span>
-                            <span>{{rating}}/10</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if runtime %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Runtime:</span>
-                            <span>{{runtime}} {% if is_series %}min{% else %}minutes{% endif %}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if genres and genres|length > 0 %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Genres:</span>
-                            <span>{{genres|join(', ')}}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if not is_series and (budget or revenue or tagline or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id) %}
-                        <!-- Production Details (movie-specific) -->
-                        {% if budget %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Budget:</span>
-                            <span>${{ "{:,}".format(budget) }} USD</span>
-                        </div>
-                        {% else %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Budget:</span>
-                            <span>NOT_AVAILABLE</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if revenue %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Revenue:</span>
-                            <span>${{ "{:,}".format(revenue) }} USD</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if homepage %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Homepage:</span>
-                            <a href="{{homepage}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[Visit]</a>
-                        </div>
-                        {% endif %}
-                        
-                        {% if status %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Status:</span>
-                            <span>{{status}}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if release_date %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Release Date:</span>
-                            <span>{{release_date}}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if spoken_languages and spoken_languages|length > 0 %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Spoken Languages:</span>
-                            <span>{{spoken_languages|join(', ')}}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if production_companies and production_companies|length > 0 %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Production Companies:</span>
-                            <span>{{production_companies|join(', ')}}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if production_countries and production_countries|length > 0 %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">Production Countries:</span>
-                            <span>{{production_countries|join(', ')}}</span>
-                        </div>
-                        {% endif %}
-                        
-                        {% if imdb_id %}
-                        <div style="margin-bottom: 0.5rem;">
-                            <span class="detail-label">IMDB ID:</span>
-                            <a href="https://www.imdb.com/title/{{imdb_id}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[{{imdb_id}}]</a>
-                        </div>
-                        {% endif %}
-                        {% endif %}
-                    </div>
-                </details>
-            </div>
-            {% endif %}
