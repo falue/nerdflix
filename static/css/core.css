@@ -603,5 +603,5 @@ footer p {
 }
 
 .progress-bar-item.watched {
-    background: #4CAF50; /* Green color when fully watched */
+    background: #4CAF50 !important; /* Green color when fully watched */
 }

@@ -7,7 +7,7 @@
 {% block content %}
 <div class="container" style="padding-bottom: 6em;">
     <h1 style="color: white; margin-bottom: 2rem; padding-top: 5rem;">
-        {% if is_episode_page and current_episode_title %}
+        {% if is_episode_page %}
             <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a> - S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }} - {{current_episode_title}}
         {% else %}
             <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a>
@@ -19,7 +19,7 @@
     {% if is_episode_page %}
 <!-- Set current media ID for episode pages -->
 <script>
-    window.currentMediaId = '{{media_id}}';
+    window.currentMediaId = '{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}';
 </script>
 
 <div class="video-container">
@@ -59,12 +59,12 @@
                 <h4 style="color: #aaa; margin-bottom: 0.5rem;">Season {{season}}</h4>
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
                     {% for episode in episodes %}
-                    <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white;">
+                    <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                         <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                         {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
-                        <script>
-                            window.currentMediaId = '{{media_id}}';
-                        </script>
+                        <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
+                            <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
+                        </div>
                     </a>
                     {% endfor %}
                 </div>
@@ -75,10 +75,13 @@
         {% elif is_season_page %}
         <!-- Season page - show episodes for current season -->
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
-            {% for episode in video_files %}
-            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white;">
+            {% for episode in episodes_by_season[season] %}
+            <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
+                <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
+                    <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
+                </div>
             </a>
             {% endfor %}
         </div>
@@ -201,9 +204,12 @@
         <h3 style="color: white; margin-bottom: 0.75rem;">More Episodes of Season {{current_season}}</h3>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
             {% for episode in current_season_episodes %}
-            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link {% if episode.get('episode') == current_episode %}current-episode{% endif %}" style="display: block; padding: 0.5rem; background: {% if episode.get('episode') == current_episode %}#555{% else %}#333{% endif %}; border-radius: 4px; text-decoration: none; color: white;">
+            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link {% if episode.get('episode') == current_episode %}current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: {% if episode.get('episode') == current_episode %}#555{% else %}#333{% endif %}; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
+                <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
+                    <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
+                </div>
             </a>
             {% endfor %}
         </div>
@@ -292,6 +298,7 @@ function toggleWatched() {
         } else {
             // Mark as watched
             markAsWatched(window.currentMediaId);
+            updateWatchButton(true);
         }
     }
     
@@ -445,6 +452,57 @@ function exitFullscreenIfNeeded() {
         }
     }
 }
+
+    function markAsWatched(mediaId) {
+        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
+        const currentProgress = progressData[mediaId];
+        const isCurrentlyWatched = currentProgress && currentProgress.watched;
+        
+        if (isCurrentlyWatched) {
+            // Unwatch the episode
+            progressData[mediaId] = {
+                percentage: 0,
+                timeWatched: 0,
+                watched: false,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('media_progress', JSON.stringify(progressData));
+            // Show confirmation
+            showNotification('Marked as unwatched');
+            // Update button state
+            if (typeof updateWatchButton === 'function') {
+                updateWatchButton(false);
+            }
+        } else {
+            // Mark as watched
+            progressData[mediaId] = {
+                percentage: 100,
+                timeWatched: currentProgress ? currentProgress.timeWatched : 0,
+                watched: true,
+                lastUpdated: new Date().toISOString()
+            };
+            localStorage.setItem('media_progress', JSON.stringify(progressData));
+            // Update button state
+            if (typeof updateWatchButton === 'function') {
+                updateWatchButton(true);
+            }
+            // Show confirmation
+            showNotification('Marked as watched');
+        }
+    }
+
+    function updateWatchButton(isWatched) {
+        const watchButton = document.getElementById('watch-button');
+        if (watchButton) {
+            if (isWatched) {
+                watchButton.textContent = 'Mark as Unwatched';
+                watchButton.style.background = '#f44336'; // Red color for unwatched
+            } else {
+                watchButton.textContent = 'Mark as Watched';
+                watchButton.style.background = '#4CAF50'; // Green color for watched
+            }
+        }
+    }
 
     // Make functions globally available for onclick handlers
     window.toggleWatched = toggleWatched;

@@ -486,7 +486,6 @@ class MediaLibrary {
     
     updateWatchedStatus(mediaId, isWatched) {
         const mediaItem = document.querySelector(`[data-media-id="${mediaId}"]`);
-        console.log("updateWatchedStatus:::", mediaId);
         if (mediaItem) {
             const progressBar = mediaItem.querySelector('.progress-bar-item');
             if (progressBar) {
@@ -505,6 +504,7 @@ class MediaLibrary {
             const progressBar = mediaItem.querySelector('.progress-bar-item');
             if (progressBar) {
                 progressBar.style.width = `${percent}%`;
+                console.log(`Updated progress for ${mediaId}: ${percent}%`);
             }
         }
     }
@@ -567,6 +567,44 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Load user progress for index pages
     window.mediaLibrary.loadUserProgress();
+    
+    // Add click handlers to episode links
+    document.querySelectorAll('.episode-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+            const mediaId = link.getAttribute('data-media-id');
+            if (mediaId) {
+                // Set current media ID for the episode page
+                window.currentMediaId = mediaId;
+            }
+        });
+        
+        // Add right-click handler for marking as watched/unwatched
+        link.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            const mediaId = link.getAttribute('data-media-id');
+            if (mediaId) {
+                const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
+                const currentProgress = progressData[mediaId];
+                const isCurrentlyWatched = currentProgress && currentProgress.watched;
+                
+                if (isCurrentlyWatched) {
+                    // Unwatch the episode
+                    progressData[mediaId] = {
+                        percentage: 0,
+                        timeWatched: 0,
+                        watched: false,
+                        lastUpdated: new Date().toISOString()
+                    };
+                    window.mediaLibrary.updateWatchedStatus(mediaId, false);
+                    window.mediaLibrary.showNotification('Marked as unwatched');
+                } else {
+                    // Mark as watched
+                    window.mediaLibrary.markAsWatched(mediaId);
+                }
+                localStorage.setItem('media_progress', JSON.stringify(progressData));
+            }
+        });
+    });
     
     // Make markAsWatched globally available for onclick handlers
     window.markAsWatched = (mediaId) => {
