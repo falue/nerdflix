@@ -368,9 +368,9 @@ class MediaLibrary {
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
             if (ok && watched === 'unwatched' && isWatched) ok = false;
             if (ok && watched === 'watched' && !isWatched) ok = false;
-            if (ok && watched === 'progress') {
+            if (ok && watched === 'in_progress') {
                 const progressPercent = parseInt(item.querySelector('.progress-bar-item')?.style.width?.replace('%', '') || '0');
-                if (progressPercent <= 0 || progressPercent >= 100) ok = false;
+                if (progressPercent <= 0 || progressPercent >= 95) ok = false;
             }
             if (ok && query) {
                 if (startsWith) {

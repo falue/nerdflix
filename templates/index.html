@@ -37,6 +37,8 @@
         <select name="watched" class="filter-select">
             <option value="">All</option>
             <option value="unwatched" {% if filters.watched == 'unwatched' %}selected{% endif %}>Unwatched</option>
+            <option value="watched" {% if filters.watched == 'watched' %}selected{% endif %}>Watched</option>
+            <option value="in_progress" {% if filters.watched == 'in_progress' %}selected{% endif %}>In Progress</option>
         </select>
 
         <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">Clear Filters</button>
