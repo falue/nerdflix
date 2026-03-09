@@ -135,7 +135,8 @@ class MediaLibrary {
         const type = document.querySelector('select[name="type"]')?.value || '';
         const genre = document.querySelector('select[name="genre"]')?.value || '';
         const year = document.querySelector('select[name="year"]')?.value || '';
-        this.applySearchAndFilters({ q: letter, type, genre, year, startsWith: true });
+        const watched = document.querySelector('select[name="watched"]')?.value || '';
+        this.applySearchAndFilters({ q: letter, type, genre, year, watched, startsWith: true });
     }
 
     handleSearch() {
@@ -143,8 +144,9 @@ class MediaLibrary {
         const type = document.querySelector('select[name="type"]')?.value || '';
         const genre = document.querySelector('select[name="genre"]')?.value || '';
         const year = document.querySelector('select[name="year"]')?.value || '';
-        this.updateUrlParams({ q, type, genre, year });
-        this.applySearchAndFilters({ q, type, genre, year });
+        const watched = document.querySelector('select[name="watched"]')?.value || '';
+        this.updateUrlParams({ q, type, genre, year, watched });
+        this.applySearchAndFilters({ q, type, genre, year, watched });
         this.updateClearSearchVisibility(q);
     }
 
@@ -154,8 +156,9 @@ class MediaLibrary {
         const type = document.querySelector('select[name="type"]')?.value || '';
         const genre = document.querySelector('select[name="genre"]')?.value || '';
         const year = document.querySelector('select[name="year"]')?.value || '';
-        this.updateUrlParams({ q: '', type, genre, year });
-        this.applySearchAndFilters({ q: '', type, genre, year });
+        const watched = document.querySelector('select[name="watched"]')?.value || '';
+        this.updateUrlParams({ q: '', type, genre, year, watched });
+        this.applySearchAndFilters({ q: '', type, genre, year, watched });
         this.updateClearSearchVisibility('');
     }
 
@@ -163,12 +166,14 @@ class MediaLibrary {
         const typeSelect = document.querySelector('select[name="type"]');
         const genreSelect = document.querySelector('select[name="genre"]');
         const yearSelect = document.querySelector('select[name="year"]');
+        const watchedSelect = document.querySelector('select[name="watched"]');
         if (typeSelect) typeSelect.value = '';
         if (genreSelect) genreSelect.value = '';
         if (yearSelect) yearSelect.value = '';
+        if (watchedSelect) watchedSelect.value = '';
         const q = (document.querySelector('.search-input')?.value || '').trim();
-        this.updateUrlParams({ q, type: '', genre: '', year: '' });
-        this.applySearchAndFilters({ q, type: '', genre: '', year: '' });
+        this.updateUrlParams({ q, type: '', genre: '', year: '', watched: '' });
+        this.applySearchAndFilters({ q, type: '', genre: '', year: '', watched: '' });
     }
 
     updateClearSearchVisibility(q) {
@@ -182,12 +187,14 @@ class MediaLibrary {
         const typeSelect = document.querySelector('select[name="type"]');
         const genreSelect = document.querySelector('select[name="genre"]');
         const yearSelect = document.querySelector('select[name="year"]');
+        const watchedSelect = document.querySelector('select[name="watched"]');
 
         const params = new URLSearchParams(window.location.search);
         const q = (params.get('q') || '').trim();
         const type = (params.get('type') || '').trim();
         const genre = (params.get('genre') || '').trim();
         const year = (params.get('year') || '').trim();
+        const watched = (params.get('watched') || '').trim();
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
 
@@ -195,6 +202,7 @@ class MediaLibrary {
         if (typeSelect) typeSelect.value = type;
         if (genreSelect) genreSelect.value = genre;
         if (yearSelect) yearSelect.value = year;
+        if (watchedSelect) watchedSelect.value = watched;
 
         this.updateClearSearchVisibility(q);
 
@@ -215,12 +223,13 @@ class MediaLibrary {
                     const type = document.querySelector('select[name="type"]')?.value || '';
                     const genre = document.querySelector('select[name="genre"]')?.value || '';
                     const year = document.querySelector('select[name="year"]')?.value || '';
-                    this.updateUrlParams({ q: '', type, genre, year });
-                    this.applySearchAndFilters({ q: '', type, genre, year });
+                    const watched = document.querySelector('select[name="watched"]')?.value || '';
+                    this.updateUrlParams({ q: '', type, genre, year, watched });
+                    this.applySearchAndFilters({ q: '', type, genre, year, watched });
                 }
             });
         }
-        [typeSelect, genreSelect, yearSelect].forEach((el) => {
+        [typeSelect, genreSelect, yearSelect, watchedSelect].forEach((el) => {
             if (!el) return;
             el.addEventListener('change', () => this.handleSearch());
         });
@@ -233,9 +242,9 @@ class MediaLibrary {
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
-        } else if (q || type || genre || year) {
+        } else if (q || type || genre || year || watched) {
             if(type) document.getElementById(type+'-link').classList.add('active');
-            this.applySearchAndFilters({ q, type, genre, year });
+            this.applySearchAndFilters({ q, type, genre, year, watched });
         } else {
             document.getElementById('library-link').classList.add('active');
         }
@@ -277,7 +286,7 @@ class MediaLibrary {
         }
     }
 
-    updateUrlParams({ q, type, genre, year }) {
+    updateUrlParams({ q, type, genre, year, watched }) {
         const params = new URLSearchParams(window.location.search);
         const setOrDelete = (k, v) => {
             if (v) params.set(k, v);
@@ -287,12 +296,13 @@ class MediaLibrary {
         setOrDelete('type', type);
         setOrDelete('genre', genre);
         setOrDelete('year', year);
+        setOrDelete('watched', watched);
 
         const newUrl = `${window.location.pathname}?${params.toString()}`;
         window.history.replaceState({}, '', newUrl);
     }
 
-    applySearchAndFilters({ q, type, genre, year, startsWith }) {
+    applySearchAndFilters({ q, type, genre, year, watched, startsWith }) {
         const query = (q || '').toLowerCase();
         const mediaItems = document.querySelectorAll('.media-item');
         let found = 0;
@@ -303,6 +313,7 @@ class MediaLibrary {
             const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
             const itemSearch = (item.dataset.search || '').toLowerCase();
             const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
+            const isWatched = item.classList.contains('watched');
 
             let ok = true;
             if (type && itemType !== type) ok = false;
@@ -318,6 +329,7 @@ class MediaLibrary {
                 }
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
+            if (ok && watched === 'unwatched' && isWatched) ok = false;
             if (ok && query) {
                 if (startsWith) {
                     // For letter filtering, check if title starts with the letter
@@ -487,13 +499,10 @@ class MediaLibrary {
     updateWatchedStatus(mediaId, isWatched) {
         const mediaItem = document.querySelector(`[data-media-id="${mediaId}"]`);
         if (mediaItem) {
-            const progressBar = mediaItem.querySelector('.progress-bar-item');
-            if (progressBar) {
-                if (isWatched) {
-                    progressBar.classList.add('watched');
-                } else {
-                    progressBar.classList.remove('watched');
-                }
+            if (isWatched) {
+                mediaItem.classList.add('watched');
+            } else {
+                mediaItem.classList.remove('watched');
             }
         }
     }

@@ -156,6 +156,11 @@
             <option value="1960s" >1960s</option>
             
         </select>
+        
+        <select name="watched" class="filter-select">
+            <option value="">All</option>
+            <option value="unwatched" >Unwatched</option>
+        </select>
 
         <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">Clear Filters</button>
     </div>
@@ -193,9 +198,6 @@
 
 
 
-
-
-
 <section>
     
     <div class="media-grid">
@@ -208,7 +210,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">101 Dalmatians</div>
+                <div class="media-title" title="101 Dalmatians">101 Dalmatians</div>
                 <div class="media-year">1961, 1:19h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Wolfgang%20Reitherman" class="person-link">Wolfgang Reitherman</a></div>
@@ -227,7 +229,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Amour</div>
+                <div class="media-title" title="Amour">Amour</div>
                 <div class="media-year">2012, 2:07h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Michael%20Haneke" class="person-link">Michael Haneke</a></div>
@@ -246,7 +248,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Aniara</div>
+                <div class="media-title" title="Aniara">Aniara</div>
                 <div class="media-year">2018, 1:46h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Hugo%20Lilja" class="person-link">Hugo Lilja</a></div>
@@ -265,7 +267,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Bardo, Falsa Crônica de Algumas Verdades</div>
+                <div class="media-title" title="Bardo, Falsa Crônica de Algumas Verdades">Bardo, Falsa Crônica de Algumas Verdades</div>
                 <div class="media-year">2022</div>
                 
                 
@@ -280,7 +282,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Battle in Heaven</div>
+                <div class="media-title" title="Battle in Heaven">Battle in Heaven</div>
                 <div class="media-year">2005, 1:36h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Carlos%20Reygadas" class="person-link">Carlos Reygadas</a></div>
@@ -297,7 +299,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Blue is the warmest Color</div>
+                <div class="media-title" title="Blue is the warmest Color">Blue is the warmest Color</div>
                 <div class="media-year">2013, 3:00h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Abdellatif%20Kechiche" class="person-link">Abdellatif Kechiche</a></div>
@@ -316,7 +318,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">De Uskyldige</div>
+                <div class="media-title" title="De Uskyldige">De Uskyldige</div>
                 <div class="media-year">2021, 1:57h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Eskil%20Vogt" class="person-link">Eskil Vogt</a></div>
@@ -335,7 +337,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Elephant</div>
+                <div class="media-title" title="Elephant">Elephant</div>
                 <div class="media-year">2003, 1:21h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Gus%20Van%20Sant" class="person-link">Gus Van Sant</a></div>
@@ -352,7 +354,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Emmanuelle</div>
+                <div class="media-title" title="Emmanuelle">Emmanuelle</div>
                 <div class="media-year">1974, 1:35h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Just%20Jaeckin" class="person-link">Just Jaeckin</a></div>
@@ -369,7 +371,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Enemy</div>
+                <div class="media-title" title="Enemy">Enemy</div>
                 <div class="media-year">2013, 1:31h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Denis%20Villeneuve" class="person-link">Denis Villeneuve</a></div>
@@ -388,7 +390,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Enter the Void</div>
+                <div class="media-title" title="Enter the Void">Enter the Void</div>
                 <div class="media-year">2009, 2:41h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Gaspar%20No%C3%A9" class="person-link">Gaspar Noé</a></div>
@@ -407,7 +409,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Eyes Wide Shut</div>
+                <div class="media-title" title="Eyes Wide Shut">Eyes Wide Shut</div>
                 <div class="media-year">1999, 2:39h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Stanley%20Kubrick" class="person-link">Stanley Kubrick</a></div>
@@ -426,7 +428,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Flesh Gordon</div>
+                <div class="media-title" title="Flesh Gordon">Flesh Gordon</div>
                 <div class="media-year">1974, 1:30h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Howard%20Ziehm" class="person-link">Howard Ziehm</a></div>
@@ -443,7 +445,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Fögi isch en Souhund – F est un salaud</div>
+                <div class="media-title" title="Fögi isch en Souhund – F est un salaud">Fögi isch en Souhund – F est un salaud</div>
                 <div class="media-year">1998, 1:31h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Marcel%20Gisler" class="person-link">Marcel Gisler</a></div>
@@ -462,7 +464,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Garth Marenghis Darkplace</div>
+                <div class="media-title" title="Garth Marenghis Darkplace">Garth Marenghis Darkplace</div>
                 <div class="media-year">2004</div>
                 
                 
@@ -477,7 +479,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Ghost in the Shell</div>
+                <div class="media-title" title="Ghost in the Shell">Ghost in the Shell</div>
                 <div class="media-year">1995, 1:23h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Mamoru%20Oshii" class="person-link">Mamoru Oshii</a></div>
@@ -494,7 +496,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Men In Black</div>
+                <div class="media-title" title="Men In Black">Men In Black</div>
                 <div class="media-year">1997, 1:38h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Barry%20Sonnenfeld" class="person-link">Barry Sonnenfeld</a></div>
@@ -513,7 +515,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Men In Black II</div>
+                <div class="media-title" title="Men In Black II">Men In Black II</div>
                 <div class="media-year">2002, 1:28h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Barry%20Sonnenfeld" class="person-link">Barry Sonnenfeld</a></div>
@@ -532,7 +534,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Nimic</div>
+                <div class="media-title" title="Nimic">Nimic</div>
                 <div class="media-year">2019, 12m</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Yorgos%20Lanthimos" class="person-link">Yorgos Lanthimos</a></div>
@@ -551,7 +553,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Only Lovers Left Alive</div>
+                <div class="media-title" title="Only Lovers Left Alive">Only Lovers Left Alive</div>
                 <div class="media-year">2013, 2:03h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Jim%20Jarmusch" class="person-link">Jim Jarmusch</a></div>
@@ -570,7 +572,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Palm Springs</div>
+                <div class="media-title" title="Palm Springs">Palm Springs</div>
                 <div class="media-year">2020, 1:30h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Max%20Barbakow" class="person-link">Max Barbakow</a></div>
@@ -589,7 +591,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Paterson</div>
+                <div class="media-title" title="Paterson">Paterson</div>
                 <div class="media-year">2016, 1:58h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Jim%20Jarmusch" class="person-link">Jim Jarmusch</a></div>
@@ -608,7 +610,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Sex And Zen</div>
+                <div class="media-title" title="Sex And Zen">Sex And Zen</div>
                 <div class="media-year">1991, 1:39h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Michael%20Mak%20Tong-Kit" class="person-link">Michael Mak Tong-Kit</a></div>
@@ -625,7 +627,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Songs From the Second Floor</div>
+                <div class="media-title" title="Songs From the Second Floor">Songs From the Second Floor</div>
                 <div class="media-year">2000, 1:39h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Roy%20Andersson" class="person-link">Roy Andersson</a></div>
@@ -642,7 +644,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Spirited Away</div>
+                <div class="media-title" title="Spirited Away">Spirited Away</div>
                 <div class="media-year">2001, 2:05h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Hayao%20Miyazaki" class="person-link">Hayao Miyazaki</a></div>
@@ -659,7 +661,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Synecdoche New York</div>
+                <div class="media-title" title="Synecdoche New York">Synecdoche New York</div>
                 <div class="media-year">2008, 2:04h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Charlie%20Kaufman" class="person-link">Charlie Kaufman</a></div>
@@ -678,7 +680,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">The Naked Gun</div>
+                <div class="media-title" title="The Naked Gun">The Naked Gun</div>
                 <div class="media-year">2025, 1:25h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Akiva%20Schaffer" class="person-link">Akiva Schaffer</a></div>
@@ -697,7 +699,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">The Naked Gun From the Files of Police Squad</div>
+                <div class="media-title" title="The Naked Gun From the Files of Police Squad">The Naked Gun From the Files of Police Squad</div>
                 <div class="media-year">1988, 1:26h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=David%20Zucker" class="person-link">David Zucker</a></div>
@@ -716,7 +718,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Titane</div>
+                <div class="media-title" title="Titane">Titane</div>
                 <div class="media-year">2021, 1:48h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Julia%20Ducournau" class="person-link">Julia Ducournau</a></div>
@@ -735,7 +737,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Under the Skin</div>
+                <div class="media-title" title="Under the Skin">Under the Skin</div>
                 <div class="media-year">2013, 1:48h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Jonathan%20Glazer" class="person-link">Jonathan Glazer</a></div>
@@ -754,7 +756,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">You The Living</div>
+                <div class="media-title" title="You The Living">You The Living</div>
                 <div class="media-year">2007, 1:29h</div>
                 
                 <div class="media-director">Directed:<br><a href="/index.html?q=Roy%20Andersson" class="person-link">Roy Andersson</a></div>

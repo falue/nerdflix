@@ -33,6 +33,11 @@
             <option value="{{year}}" {% if filters.year == year|string %}selected{% endif %}>{{year}}</option>
             {% endfor %}
         </select>
+        
+        <select name="watched" class="filter-select">
+            <option value="">All</option>
+            <option value="unwatched" {% if filters.watched == 'unwatched' %}selected{% endif %}>Unwatched</option>
+        </select>
 
         <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">Clear Filters</button>
     </div>
@@ -67,110 +72,14 @@
     </div>
 </div>
 
-{% if featured %}
-<section class="mb-3">
-    <h2 style="color: white; margin-bottom: 1rem;">Featured</h2>
-    <div class="media-grid">
-        {% for item in featured %}
-        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
-            {% if item.type == 'series' %}
-            <div class="series-badge">Series</div>
-            {% endif %}
-            {% if item.watched %}
-            <div class="watched-badge">Watched</div>
-            {% endif %}
-            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
-            <div class="progress-indicator">
-                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
-            </div>
-            <div class="media-info">
-                <div class="media-title">{{item.title}}</div>
-                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
-                {% if item.director %}
-                <div class="media-director">Directed by<br><a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
-                {% endif %}
-                {% if item.production_designers %}
-                <div class="media-director">Production Design by<br>{% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
-                {% endif %}
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-</section>
-{% endif %}
 
-{% if recent %}
-<section class="mb-3">
-    <h2 style="color: white; margin-bottom: 1rem;">Recently Added</h2>
-    <div class="media-grid">
-        {% for item in recent %}
-        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
-            {% if item.type == 'series' %}
-            <div class="series-badge">Series</div>
-            {% endif %}
-            {% if item.watched %}
-            <div class="watched-badge">Watched</div>
-            {% endif %}
-            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
-            <div class="progress-indicator">
-                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
-            </div>
-            <div class="media-info">
-                <div class="media-title">{{item.title}}</div>
-                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
-                {% if item.director %}
-                <div class="media-director">Directed by <a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
-                {% endif %}
-                {% if item.production_designers %}
-                <div class="media-director">Production Design by {% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
-                {% endif %}
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-</section>
-{% endif %}
 
-{% if continue_watching %}
-<section class="mb-3">
-    <h2 style="color: white; margin-bottom: 1rem;">Continue Watching</h2>
-    <div class="media-grid">
-        {% for item in continue_watching %}
-        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
-            {% if item.type == 'series' %}
-            <div class="series-badge">Series</div>
-            {% endif %}
-            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
-            <div class="progress-indicator">
-                <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
-            </div>
-            <div class="media-info">
-                <div class="media-title">{{item.title}}</div>
-                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
-                {% if item.rating > 0 %}
-                <div class="media-rating">★ {{item.rating|round(1)}}</div>
-                {% endif %}
-                {% if item.director %}
-                <div class="media-director">Directed by <a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
-                {% endif %}
-                {% if item.production_designers %}
-                <div class="media-director">Production Design by {% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
-                {% endif %}
-                <div class="text-muted" style="font-size: 0.8rem; margin-top: 0.25rem;">
-                    Resume at {{item.resume_position|format_time}}
-                </div>
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-</section>
-{% endif %}
 
 <section>
     {% if media_items %}
     <div class="media-grid">
         {% for item in media_items %}
-        <div class="media-item" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
+        <div class="media-item{% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
             {% if item.type == 'series' %}
             <div class="series-badge">Series</div>
             {% endif %}
@@ -182,7 +91,7 @@
                 <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">{{item.title}}</div>
+                <div class="media-title" title="{{item.title}}">{{item.title}}</div>
                 <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
                 {% if item.director %}
                 <div class="media-director">Directed:<br><a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>

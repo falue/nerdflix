@@ -602,6 +602,12 @@ footer p {
     transition: width 0.3s ease, background-color 0.3s ease;
 }
 
-.progress-bar-item.watched {
+/* Watched media items */
+.media-item.watched {
+    /* opacity: 0.7; */
+}
+
+.media-item.watched .progress-bar-item,
+.episode-link.watched  .progress-bar-item {
     background: #4CAF50 !important; /* Green color when fully watched */
 }

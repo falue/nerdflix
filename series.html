@@ -156,6 +156,11 @@
             <option value="1960s" >1960s</option>
             
         </select>
+        
+        <select name="watched" class="filter-select">
+            <option value="">All</option>
+            <option value="unwatched" >Unwatched</option>
+        </select>
 
         <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">Clear Filters</button>
     </div>
@@ -193,9 +198,6 @@
 
 
 
-
-
-
 <section>
     
     <div class="media-grid">
@@ -210,7 +212,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Hilda</div>
+                <div class="media-title" title="Hilda">Hilda</div>
                 <div class="media-year">None</div>
                 
                 
@@ -227,7 +229,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Over the Garden Wall</div>
+                <div class="media-title" title="Over the Garden Wall">Over the Garden Wall</div>
                 <div class="media-year">2014</div>
                 
                 
@@ -244,7 +246,7 @@
                 <div class="progress-bar-item" style="width: 0%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title">Severance</div>
+                <div class="media-title" title="Severance">Severance</div>
                 <div class="media-year">2022</div>
                 
                 
