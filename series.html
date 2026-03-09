@@ -75,6 +75,9 @@
                                     <button onclick="window.location.href='/settings.html'" class="settings-btn-action">
                                         More settings..
                                     </button>
+                                    <button onclick="toggleKeypressDebug()" class="settings-btn-action" id="debug-toggle-btn">
+                                        🎯 Show Keypress Debug
+                                    </button>
                                 </div>
                                 <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
                                 <div id="media-actions" style="display: none;">
@@ -85,6 +88,16 @@
                                 </div>
                             </div>
                             <button onclick="toggleSettings()" class="settings-close">×</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Keypress Debug Popover -->
+                <div class="keypress-debug-popover" id="keypress-debug-popover">
+                    <div class="debug-content">
+                        <h4 style="margin: 0 0 10px 0; color: white; font-size: 14px;">🎯 Keypress Debug</h4>
+                        <div id="keypress-log" class="keypress-log">
+                            <div style="color: #666; font-style: italic;">Press any key to see debug info...</div>
                         </div>
                     </div>
                 </div>
@@ -298,6 +311,72 @@
         function toggleSettings() {
             const popover = document.getElementById('settings-popover');
             popover.classList.toggle('show');
+        }
+        
+        function toggleKeypressDebug() {
+            const popover = document.getElementById('keypress-debug-popover');
+            const toggleBtn = document.getElementById('debug-toggle-btn');
+            
+            if (popover.style.display === 'block') {
+                popover.style.display = 'none';
+                toggleBtn.textContent = '🎯 Toggle Keypress Debug';
+                // Remove event listener when disabled
+                document.removeEventListener('keydown', handleKeypress);
+            } else {
+                popover.style.display = 'block';
+                toggleBtn.textContent = '🎯 Hide Keypress Debug';
+                // Add event listener when enabled
+                document.addEventListener('keydown', handleKeypress);
+                // Clear the log when opening
+                const log = document.getElementById('keypress-log');
+                log.innerHTML = '<div style="color: #666; font-style: italic;">Press any key to see debug info...</div>';
+            }
+        }
+        
+        function handleKeypress(event) {
+            const log = document.getElementById('keypress-log');
+            const timestamp = new Date().toLocaleTimeString();
+            
+            // Create debug info
+            const debugInfo = {
+                key: event.key,
+                keyCode: event.keyCode,
+                code: event.code,
+                location: event.location,
+                ctrlKey: event.ctrlKey,
+                shiftKey: event.shiftKey,
+                altKey: event.altKey,
+                metaKey: event.metaKey,
+                repeat: event.repeat,
+                timestamp: timestamp
+            };
+            
+            // Create log entry
+            const logEntry = document.createElement('div');
+            logEntry.style.cssText = 'margin-bottom: 8px; padding: 6px; background: rgba(255,255,255,0.05); border-radius: 4px; font-family: monospace; font-size: 11px; color: #fff; border-left: 3px solid #007bff;';
+            logEntry.innerHTML = `
+                <div style="color: #007bff; font-weight: bold;">${timestamp} - Key: "${debugInfo.key}" (${debugInfo.code})</div>
+                <div style="color: #ccc; font-size: 10px;">
+                    keyCode: ${debugInfo.keyCode} | location: ${debugInfo.location} | 
+                    ctrl: ${debugInfo.ctrlKey} | shift: ${debugInfo.shiftKey} | 
+                    alt: ${debugInfo.altKey} | meta: ${debugInfo.metaKey} | 
+                    repeat: ${debugInfo.repeat}
+                </div>
+            `;
+            
+            // Keep only last 10 entries
+            if (log.children.length > 10) {
+                log.removeChild(log.lastChild);
+            }
+            
+            // Add new entry at the top
+            log.insertBefore(logEntry, log.firstChild);
+            
+            // Remove the placeholder text if it exists
+            const placeholder = log.querySelector('[style*="font-style: italic"]');
+            if (placeholder) {
+                placeholder.remove();
+            }
         }
         
         function rebootSystem() {
