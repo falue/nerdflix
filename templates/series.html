@@ -349,6 +349,10 @@ function toggleWatched() {
     // Auto-load episode / subtitles
 document.addEventListener('DOMContentLoaded', function() {
     player = videojs('video-player');
+    
+    // Initialize button states regardless of subtitle loading
+    initializeWatchButton();
+    initializeWatchlistButton();
 
     const errBox = document.getElementById('player-error');
     
