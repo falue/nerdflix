@@ -538,8 +538,15 @@ class MediaLibrary {
     }
     
     showNotification(message) {
+        // Remove existing notification if any
+        const existingNotification = document.getElementById('notification');
+        if (existingNotification) {
+            existingNotification.remove();
+        }
+        
         const notification = document.createElement('div');
         notification.className = 'notification';
+        notification.id = 'notification';
         notification.textContent = message;       
         document.body.appendChild(notification);
         
