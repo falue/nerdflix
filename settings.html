@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - Media Library</title>
+    <link rel="stylesheet" href="/static/css/core.css">
+    <style>
+        @font-face {
+            font-family: 'Inter';
+            font-style: normal;
+            font-weight: 400;
+            src: url('/static/fonts/inter-regular.woff2') format('woff2');
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Inter';
+            font-style: normal;
+            font-weight: 500;
+            src: url('/static/fonts/inter-medium.woff2') format('woff2');
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Inter';
+            font-style: normal;
+            font-weight: 700;
+            src: url('/static/fonts/inter-bold.woff2') format('woff2');
+            font-display: swap;
+        }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 35%, #0f6049 70%, #533483 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+        
+        .settings-container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        
+        .settings-header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        
+        .settings-header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .settings-header p {
+            color: #aaa;
+            font-size: 1.1rem;
+        }
+        
+        .settings-section {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .settings-section h2 {
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            color: #fff;
+        }
+        
+        .settings-section p {
+            color: #ccc;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #0056b3;
+            transform: translateY(-2px);
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-success:hover {
+            background: #1e7e34;
+            transform: translateY(-2px);
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+            transform: translateY(-2px);
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background: #545b62;
+            transform: translateY(-2px);
+        }
+        
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+        
+        .file-input-wrapper input[type="file"] {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        
+        .storage-info {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        
+        .storage-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .storage-item:last-child {
+            border-bottom: none;
+        }
+        
+        .storage-item-name {
+            font-weight: 500;
+        }
+        
+        .storage-item-count {
+            color: #aaa;
+            font-size: 0.9rem;
+        }
+        
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 20px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        }
+        
+        .notification.success {
+            background: #28a745;
+        }
+        
+        .notification.error {
+            background: #dc3545;
+        }
+        
+        .notification.info {
+            background: #17a2b8;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        .back-nav {
+            margin-bottom: 30px;
+        }
+        
+        .back-nav a {
+            color: #aaa;
+            text-decoration: none;
+            font-size: 1rem;
+            transition: color 0.3s ease;
+        }
+        
+        .back-nav a:hover {
+            color: #fff;
+        }
+        
+        .danger-zone {
+            border: 1px solid rgba(220, 53, 69, 0.3);
+            background: rgba(220, 53, 69, 0.1);
+        }
+        
+        .danger-zone h2 {
+            color: #dc3545;
+        }
+    </style>
+</head>
+<body>
+    <div class="settings-container">
+        <div class="back-nav">
+            <a href="/index.html">← Back to Library</a>
+        </div>
+        
+        <div class="settings-header">
+            <h1>Settings</h1>
+            <p>Manage your media library data and preferences</p>
+        </div>
+        
+        <div class="settings-section">
+            <h2>📤 Export Data</h2>
+            <p>Download all your localStorage data including watch progress, watchlist, and other preferences as a JSON file.</p>
+            <div class="btn-group">
+                <button onclick="exportData()" class="btn btn-primary">Export All Data</button>
+            </div>
+        </div>
+        
+        <div class="settings-section">
+            <h2>📥 Import Data</h2>
+            <p>Import previously exported data. This will overwrite your current localStorage data.</p>
+            <div class="btn-group">
+                <div class="file-input-wrapper">
+                    <button class="btn btn-success">Choose File to Import</button>
+                    <input type="file" id="importFile" accept=".json" onchange="importData()">
+                </div>
+            </div>
+        </div>
+        
+        <div class="settings-section">
+            <h2>📊 Current Storage</h2>
+            <p>Overview of your current localStorage data:</p>
+            <div class="storage-info" id="storageInfo">
+                <!-- Storage info will be populated by JavaScript -->
+            </div>
+        </div>
+        
+        <div class="settings-section danger-zone">
+            <h2>⚠️ Danger Zone</h2>
+            <p>These actions cannot be undone. Please be careful.</p>
+            <div class="btn-group">
+                <button onclick="clearAllData()" class="btn btn-danger">Clear All Data</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Get all localStorage keys related to the media library
+        function getMediaLibraryData() {
+            const data = {};
+            const mediaKeys = [
+                'media_progress',
+                'media_watchlist'
+            ];
+            
+            // Only get current media keys
+            mediaKeys.forEach(key => {
+                const value = localStorage.getItem(key);
+                if (value) {
+                    try {
+                        data[key] = JSON.parse(value);
+                    } catch (e) {
+                        data[key] = value;
+                    }
+                }
+            });
+            
+            return data;
+        }
+        
+        // Export data as JSON file
+        function exportData() {
+            const data = getMediaLibraryData();
+            const exportObj = {
+                version: '1.0',
+                exportDate: new Date().toISOString(),
+                url: window.location.origin,
+                data: data
+            };
+            
+            const jsonString = JSON.stringify(exportObj, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `media-library-backup-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            showNotification('Data exported successfully!', 'success');
+        }
+        
+        // Import data from JSON file
+        function importData() {
+            const fileInput = document.getElementById('importFile');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                showNotification('Please select a file to import', 'error');
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const content = e.target.result;
+                    const importObj = JSON.parse(content);
+                    
+                    // Validate the import structure
+                    if (!importObj.data) {
+                        showNotification('Invalid backup file format', 'error');
+                        return;
+                    }
+                    
+                    // Confirm import
+                    const itemCount = Object.keys(importObj.data).length;
+                    if (!confirm(`Import ${itemCount} data items? This will overwrite your current data.`)) {
+                        return;
+                    }
+                    
+                    // Clear existing media-related data
+                    const mediaKeys = ['media_progress', 'media_watchlist'];
+                    mediaKeys.forEach(key => localStorage.removeItem(key));
+                    
+                    // Import new data
+                    Object.keys(importObj.data).forEach(key => {
+                        const value = importObj.data[key];
+                        localStorage.setItem(key, typeof value === 'object' ? JSON.stringify(value) : value);
+                    });
+                    
+                    showNotification(`Successfully imported ${itemCount} data items!`, 'success');
+                    updateStorageInfo();
+                    
+                    // Refresh the page after a short delay to reflect changes
+                    setTimeout(() => {
+                        if (confirm('Data imported! Refresh the page to see changes?')) {
+                            window.location.reload();
+                        }
+                    }, 1000);
+                    
+                } catch (error) {
+                    console.error('Import error:', error);
+                    showNotification('Failed to import file. Please check the file format.', 'error');
+                }
+            };
+            
+            reader.readAsText(file);
+            fileInput.value = ''; // Reset file input
+        }
+        
+        // Clear all media-related data
+        function clearAllData() {
+            if (!confirm('Are you sure you want to clear ALL media library data? This includes watch progress, watchlist, and all other preferences. This action cannot be undone.')) {
+                return;
+            }
+            
+            if (!confirm('This is your final warning. All data will be permanently deleted. Continue?')) {
+                return;
+            }
+            
+            const mediaKeys = ['media_progress', 'media_watchlist'];
+            let removedCount = 0;
+            
+            mediaKeys.forEach(key => {
+                if (localStorage.getItem(key)) {
+                    localStorage.removeItem(key);
+                    removedCount++;
+                }
+            });
+            
+            showNotification(`Cleared ${removedCount} data items`, 'info');
+            updateStorageInfo();
+        }
+        
+        // Show notification
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+        
+        // Update storage info display
+        function updateStorageInfo() {
+            const storageInfo = document.getElementById('storageInfo');
+            const data = getMediaLibraryData();
+            
+            if (Object.keys(data).length === 0) {
+                storageInfo.innerHTML = '<p style="color: #aaa;">No media library data found</p>';
+                return;
+            }
+            
+            let html = '';
+            Object.keys(data).forEach(key => {
+                const value = data[key];
+                let count = 'N/A';
+                
+                if (typeof value === 'object') {
+                    count = Object.keys(value).length + ' items';
+                } else if (typeof value === 'string') {
+                    count = value.length + ' chars';
+                }
+                
+                html += `
+                    <div class="storage-item">
+                        <span class="storage-item-name">${key}</span>
+                        <span class="storage-item-count">${count}</span>
+                    </div>
+                `;
+            });
+            
+            storageInfo.innerHTML = html;
+        }
+        
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', () => {
+            updateStorageInfo();
+        });
+    </script>
+</body>
+</html>
