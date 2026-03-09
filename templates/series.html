@@ -427,7 +427,7 @@ document.addEventListener('keydown', function(e) {
     } else if (key === 'ArrowDown') {
         e.preventDefault();
         seekBy(-30);
-    } else if (key === ' ' || key === 'Spacebar') {
+    } else if (key === ' ' || key === 'Spacebar' || key === 'Enter') {
         e.preventDefault();
         if (player.paused()) player.play();
         else player.pause();
