@@ -7,20 +7,6 @@
     padding: 40px 20px;
 }
 
-.settings-header {
-    text-align: center;
-    margin-bottom: 40px;
-}
-
-.settings-header h1 {
-    font-size: 2.5rem;
-    margin-bottom: 10px;
-}
-
-.settings-header p {
-    color: #aaa;
-}
-
 .back-nav {
     margin-bottom: 30px;
 }
@@ -74,7 +60,9 @@
     background: rgba(0, 0, 0, 0.15);
     border-radius: 8px;
     padding: 20px;
-    /* border: 1px solid rgba(255, 255, 255, 0.1); */
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+    border-right-color: rgba(255, 255, 255, 0.1);
 }
 
 .setting-item h3 {
@@ -280,10 +268,6 @@
 
 .storage-item:last-child {
     border-bottom: none;
-}
-
-.storage-item-name {
-    font-weight: 500;
 }
 
 .storage-item-count {

@@ -13,12 +13,6 @@
             <a href="/index.html">← Back to Library</a>
         </div>
         
-        <div class="settings-header">
-            <h1>Settings</h1>
-            <p>Manage your media library data and preferences</p>
-        </div>
-
-
         <div class="settings-section">
             <h2>General</h2>
             <p>Global media library:</p>
@@ -32,7 +26,7 @@
                     <input type="text" id="tvDetection" value="smarttv" class="setting-input text-input">
                     <small class="setting-help">String to detect in user agent for applying TV styles</small>
                     <div class="current-user-agent">
-                        <strong>Current User Agent:</strong>
+                        Current User Agent:
                         <code id="currentUserAgent" class="user-agent-text"></code>
                     </div>
                 </div>
@@ -278,11 +272,12 @@
                 let html = '';
                 
                 if (ips && ips.length > 0) {
-                    ips.forEach(ip => {
-                        const url = `${window.location.protocol}//${ip}:${port}`;
-                        html += `
-                            <div class="storage-item">
-                                <span class="storage-item-name">
+                    // add only first one to display
+                    const firstIp = ips[0];
+                    const url = `${window.location.protocol}//${firstIp}:${port}`;
+                    html += `
+                        <div class="storage-item">
+                            <span class="storage-item-name">
                                     <a href="${url}" target="_blank" style="color: #007bff; text-decoration: none;">
                                         ${url}
                                     </a>
@@ -294,11 +289,23 @@
                                 </span>
                             </div>
                         `;
-                    });
                     
                     html += `
-                        <div style="margin-top: 15px; padding: 10px; background: rgba(0, 123, 255, 0.1); border-radius: 6px; font-size: 0.9rem; color: #aaa;">
-                            💡 Use these URLs from other devices on the same network to access your media library
+                    <div style="margin-top: 15px; padding: 10px; background: rgba(0, 123, 255, 0.1); border-radius: 6px; font-size: 0.9rem; color: #aaa;">
+                        💡 Use this URL from other devices on the same network to access your media library.
+                        <br>
+                        <span style="font-size: 0.8rem; color: #777;">
+                            Other IPs: 
+                            `
+                    ips.slice(1).forEach(ip => {
+                        html += `
+                            <button onclick="copyToClipboard('${ip}:${port}')" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">
+                                ${ip}:${port}
+                            </button>
+                        `;
+                    });
+                    html += `
+                            </span>
                         </div>
                     `;
                 } else {
