@@ -39,8 +39,7 @@ class MediaLibrary {
         // Video player controls
         this.video = document.querySelector('video');
         if (this.video) {
-            console.log('Video element found, setting up controls');
-            this.setupVideoControls();
+            console.log('Video element found');
         }
         
         // Set current media ID if on media page
@@ -81,9 +80,6 @@ class MediaLibrary {
                     
                     // Load progress for this media
                     this.loadProgress(mediaId);
-                    
-                    // Setup video.js progress tracking if video is available
-                    this.setupVideoJsTracking();
                 }
             }
         }
@@ -91,7 +87,7 @@ class MediaLibrary {
     
     setupVideoJsTracking() {
         // Wait for video.js to be ready
-        setTimeout(() => {
+        const checkPlayer = () => {
             if (typeof player !== 'undefined' && player) {
                 console.log('Setting up video.js progress tracking');
                 
@@ -117,8 +113,13 @@ class MediaLibrary {
                         this.showNotification('Marked as completed');
                     }
                 });
+            } else {
+                // Try again after a short delay
+                setTimeout(checkPlayer, 500);
             }
-        }, 1000); // Give video.js time to initialize
+        };
+        
+        setTimeout(checkPlayer, 1000); // Give video.js time to initialize
     }
     
     handleMediaClick(mediaId, mediaType, folder) {
@@ -405,53 +406,6 @@ class MediaLibrary {
         }
     }
     
-    setupVideoControls() {
-        const playPauseBtn = document.querySelector('.play-pause-btn');
-        const progressBar = document.querySelector('.progress-bar');
-        const volumeSlider = document.querySelector('.volume-slider');
-        const fullscreenBtn = document.querySelector('.fullscreen-btn');
-        
-        if (playPauseBtn) {
-            playPauseBtn.addEventListener('click', () => {
-                if (this.video.paused) {
-                    this.video.play();
-                    playPauseBtn.textContent = '⏸';
-                } else {
-                    this.video.pause();
-                    playPauseBtn.textContent = '▶';
-                }
-            });
-        }
-        
-        if (progressBar) {
-            this.video.addEventListener('timeupdate', () => {
-                const percent = (this.video.currentTime / this.video.duration) * 100;
-                progressBar.value = percent;
-                this.saveProgress(this.currentMedia, this.video.currentTime, this.video.duration);
-            });
-            
-            progressBar.addEventListener('input', () => {
-                const time = (progressBar.value / 100) * this.video.duration;
-                this.video.currentTime = time;
-            });
-        }
-        
-        if (volumeSlider) {
-            volumeSlider.addEventListener('input', () => {
-                this.video.volume = volumeSlider.value;
-            });
-        }
-        
-        if (fullscreenBtn) {
-            fullscreenBtn.addEventListener('click', () => {
-                if (document.fullscreenElement) {
-                    document.exitFullscreen();
-                } else {
-                    this.video.requestFullscreen();
-                }
-            });
-        }
-    }
     
     saveProgress(mediaId, currentTime, duration) {
         // Get existing progress data or create new object
