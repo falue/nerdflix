@@ -4,19 +4,19 @@ class MediaLibrary {
     constructor() {
         this.currentMedia = null;
         this.video = null;
-        console.log('MediaLibrary initialized');
+        // console.log('MediaLibrary initialized');
         this.init();
     }
     
     init() {
-        console.log('Setting up event listeners');
+        // console.log('Setting up event listeners');
         this.setupEventListeners();
         this.loadUserProgress();
         this.initSearchAndFiltersFromUrl();
     }
     
     setupEventListeners() {
-        console.log('Looking for media items...');
+        // console.log('Looking for media items...');
         // Media item clicks
         const mediaItems = document.querySelectorAll('.media-item');
         console.log(`Found ${mediaItems.length} media items`);
@@ -198,7 +198,7 @@ class MediaLibrary {
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
         
-        console.log('URL params:', { q, type, genre, year, watched, recent, watchlist });
+        // console.log('URL params:', { q, type, genre, year, watched, recent, watchlist });
 
         if (searchInput) searchInput.value = q;
         if (typeSelect) typeSelect.value = type;
@@ -612,7 +612,7 @@ class MediaLibrary {
             const progressBar = mediaItem.querySelector('.progress-bar-item');
             if (progressBar) {
                 progressBar.style.width = `${percent}%`;
-                console.log(`Updated progress for ${mediaId}: ${percent}%`);
+                // console.log(`Updated progress for ${mediaId}: ${percent}%`);
             }
         }
     }
