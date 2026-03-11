@@ -111,6 +111,7 @@
                     <p>System and service management</p>
                     <div class="btn-group">
                         <button onclick="rebootSystem()" class="btn btn-warning">Reboot System</button>
+                        <button onclick="shutdownSystem()" class="btn btn-danger">Shutdown System</button>
                     </div>
                 </div>
             </div>
@@ -518,6 +519,56 @@
                     break;
                 default:
                     showNotification('Unknown command', 'error');
+            }
+        }
+        
+        // ===== SYSTEM FUNCTIONS =====
+        
+        function rebootSystem() {
+            if (confirm('Are you sure you want to reboot the system? This will stop and restart all services.')) {
+                fetch('/api/reboot', {method: 'POST'})
+                    .then(response => response.json())
+                    .then(data => {
+                        console.log('Reboot initiated:', data);
+                        if (window.statusClient) {
+                            window.statusClient.updateStatus({status: 'scanning', message: 'System rebooting...'});
+                        }
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 5000);
+                    })
+                    .catch(error => {
+                        console.error('Reboot failed:', error);
+                        alert('Reboot failed. Please run ./stop.sh && ./start.sh manually.');
+                    });
+            }
+        }
+        
+        function shutdownSystem() {
+            if (confirm('Are you sure you want to shutdown the system? This will stop all services and power off the server.')) {
+                fetch('/api/shutdown', {method: 'POST'})
+                    .then(response => response.json())
+                    .then(data => {
+                        console.log('Shutdown initiated:', data);
+                        showNotification('System shutting down...', 'warning');
+                        
+                        if (window.statusClient) {
+                            window.statusClient.updateStatus({status: 'shutting', message: 'System shutting down...'});
+                        }
+                        
+                        // Show shutdown message
+                        document.body.innerHTML = `
+                            <div style="display: flex; justify-content: center; align-items: center; height: 100vh; background: #000;">
+                                <div style="text-align: center;">
+                                    <img src="static/images/shutdown.webp" alt="Shutdown" style="width: 666px;">
+                                </div>
+                            </div>
+                        `;
+                    })
+                    .catch(error => {
+                        console.error('Shutdown failed:', error);
+                        alert('Shutdown failed. Please run ./stop.sh manually.');
+                    });
             }
         }
         

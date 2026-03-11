@@ -106,6 +106,30 @@ class MediaLibraryApp:
                     'status': 'error',
                     'message': f'Reboot failed: {str(e)}'
                 }), 500
+        
+        @self.app.route('/api/shutdown', methods=['POST'])
+        def shutdown_system():
+            """Shutdown the system by stopping services"""
+            try:
+                import subprocess
+                import threading
+                
+                def shutdown_in_background():
+                    # Stop services
+                    subprocess.run(['./stop.sh'], cwd='.', capture_output=True, text=True)
+                
+                # Run in background thread
+                threading.Thread(target=shutdown_in_background, daemon=True).start()
+                
+                return jsonify({
+                    'status': 'success',
+                    'message': 'System shutdown initiated'
+                })
+            except Exception as e:
+                return jsonify({
+                    'status': 'error',
+                    'message': f'Shutdown failed: {str(e)}'
+                }), 500
 
         @self.app.route('/health')
         def health():
@@ -366,32 +390,38 @@ class MediaLibraryApp:
         """Start in server mode with watching"""
         print("Starting server mode...")
         
-        # Do initial scan for change detection priming in server mode
-        print("Performing initial scan for change detection...")
-        self.crawler.get_media_library()
-        
-        # Initial scan and generation
-        media_items = self.initial_scan()
-        
-        if media_items:
-            # Start transcoding if needed
-            if self.transcoder.enabled:
-                print("Starting transcoding manager...")
-                self.transcoder.start()
-                self.transcoder.process_media_library(media_items)
-            
-            print("Generating HTML pages...")
-            self.generator.generate_all()
-        
-        # Start WebSocket server in background thread
-        print("Starting WebSocket server for status updates...")
+        # Start media processing in background thread
+        print("Starting media processing in background...")
         import threading
-        websocket_thread = threading.Thread(target=self.start_websocket_server, daemon=True)
-        websocket_thread.start()
         
-        # Start watcher
-        print("Starting filesystem watcher...")
-        self.watcher.start()
+        def media_processing():
+            # Do initial scan for change detection priming in server mode
+            print("Performing initial scan for change detection...")
+            self.crawler.get_media_library()
+            
+            # Initial scan and generation
+            media_items = self.initial_scan()
+            
+            if media_items:
+                # Start transcoding if needed
+                if self.transcoder.enabled:
+                    print("Starting transcoding manager...")
+                    self.transcoder.start()
+                    self.transcoder.process_media_library(media_items)
+                
+                print("Generating HTML pages...")
+                self.generator.generate_all()
+            
+            # Start watcher
+            print("Starting filesystem watcher...")
+            self.watcher.start()
+        
+        media_thread = threading.Thread(target=media_processing, daemon=True)
+        media_thread.start()
+        
+        # Give media processing time to start
+        import time
+        time.sleep(1)
         
         self.running = True
         print("Media library is now running!")
@@ -400,9 +430,8 @@ class MediaLibraryApp:
         print("Press Ctrl+C to stop")
         
         try:
-            # Keep the main thread alive
-            while self.running:
-                time.sleep(1)
+            # Start Flask server as main process
+            self.socketio.run(self.app, host='0.0.0.0', port=5001, debug=False, allow_unsafe_werkzeug=True)
         except KeyboardInterrupt:
             pass
         finally:

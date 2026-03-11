@@ -16,6 +16,10 @@
     font-display: swap;
 }
 
+html {
+    background-color: #1a1a2e;
+}
+
 body {
     font-family: 'Brandon Text', sans-serif;
     color: #fff;
