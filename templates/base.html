@@ -99,9 +99,28 @@
     <script src="/static/js/app.js?v={{version}}"></script>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script>
+        // Update library name from settings
+        function updateLibraryName() {
+            const settings = getPlayerSettings();
+            const libraryName = settings ? settings.libraryName : 'Media Library';
+            
+            // Update page title if it's the default
+            const currentTitle = document.title;
+            if (currentTitle === 'Media Library' || currentTitle === '{{title or "Media Library"}}') {
+                document.title = libraryName;
+            }
+            
+            // Update header logo
+            const logo = document.querySelector('.logo');
+            if (logo) {
+                logo.textContent = libraryName;
+            }
+        }
+        
         // Initialize app when DOM is ready
         document.addEventListener('DOMContentLoaded', () => {
             // App initialization is handled in app.js
+            updateLibraryName();
         });
     </script>
     {% block extra_js %}{% endblock %}

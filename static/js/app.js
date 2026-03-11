@@ -6,6 +6,25 @@ let currentMediaInfo = null;
 
 // ===== SETTINGS & UI MANAGEMENT =====
 
+function getPlayerSettings() {
+    const defaults = {
+        shortSeek: 5,
+        longSeek: 30,
+        libraryName: 'media library',
+        tvDetection: 'smarttv'
+    };
+    
+    const saved = localStorage.getItem('player_settings');
+    if (saved) {
+        try {
+            return { ...defaults, ...JSON.parse(saved) };
+        } catch (e) {
+            console.warn('Invalid player settings, using defaults');
+        }
+    }
+    return defaults;
+}
+
 function toggleSettings() {
     const popover = document.getElementById('settings-popover');
     if (popover) {
@@ -278,8 +297,10 @@ function initializeApp() {
     setupClickOutsideHandler();
     setupMobileNavigation();
     
-    // Detect SmartTV and add class to body
-    if (navigator.userAgent.toLowerCase().includes('smarttv')) {
+    // Detect TV based on user settings
+    const settings = getPlayerSettings();
+    const tvDetectionString = settings ? settings.tvDetection : 'smarttv';
+    if (navigator.userAgent.toLowerCase().includes(tvDetectionString.toLowerCase())) {
         document.body.classList.add('smart-tv');
     }
     
@@ -305,3 +326,4 @@ window.toggleWatched = toggleWatched;
 window.updateWatchButton = updateWatchButton;
 window.initializeWatchButton = initializeWatchButton;
 window.initializeWatchlistButton = initializeWatchlistButton;
+window.getPlayerSettings = getPlayerSettings;

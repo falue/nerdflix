@@ -3,6 +3,27 @@
 // Global player variable
 let player = null;
 
+// ===== SETTINGS FUNCTIONS =====
+
+function getPlayerSettings() {
+    const defaults = {
+        shortSeek: 5,
+        longSeek: 30,
+        libraryName: 'media library',
+        tvDetection: 'smarttv'
+    };
+    
+    const saved = localStorage.getItem('player_settings');
+    if (saved) {
+        try {
+            return { ...defaults, ...JSON.parse(saved) };
+        } catch (e) {
+            console.warn('Invalid player settings, using defaults');
+        }
+    }
+    return defaults;
+}
+
 // ===== VIDEO PLAYER FUNCTIONS =====
 
 function disableSubtitles() {
@@ -87,19 +108,24 @@ function setupVideoKeyboardShortcuts() {
         if (isTypingContext(e.target)) return;
         if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+        // Get player settings
+        const settings = getPlayerSettings();
+        const shortSeek = settings ? settings.shortSeek : 5;
+        const longSeek = settings ? settings.longSeek : 30;
+
         const key = e.key;
         if (key === 'ArrowLeft') {
             e.preventDefault();
-            seekBy(-5);
+            seekBy(-shortSeek);
         } else if (key === 'ArrowRight') {
             e.preventDefault();
-            seekBy(5);
+            seekBy(shortSeek);
         } else if (key === 'ArrowUp') {
             e.preventDefault();
-            seekBy(30);
+            seekBy(longSeek);
         } else if (key === 'ArrowDown') {
             e.preventDefault();
-            seekBy(-30);
+            seekBy(-longSeek);
         } else if (key === ' ' || key === 'Spacebar' || key === 'Enter') {
             e.preventDefault();
             if (player.paused()) player.play();
