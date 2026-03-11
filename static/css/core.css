@@ -562,6 +562,39 @@ video {
     gap: 0.125rem;
 }
 
+/* Sticky vertical letters when scrolled */
+.filters.letters.sticky-vertical {
+    position: fixed;
+    top: 80px;
+    bottom: 0;
+    overflow-y: auto;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    z-index: 100;
+}
+
+.filters.letters.sticky-vertical .letter {
+    /* 1-25 of available height */
+    height: calc((100vh - 120px) / 8) !important;
+    min-height: 10px;
+    font-size: calc((100vh - 120px) / 48);
+    overflow: hidden;
+    padding: 0;
+    margin-bottom: 0.125rem; 
+    display: block;
+    min-width: 40px;
+    text-align: center;
+}
+
+/* Placeholder to maintain layout when letters become sticky */
+.filters.letters.sticky-vertical::after {
+    content: '';
+    display: block;
+    height: 50px; /* Approximate height of the letters row */
+}
+
 .filters .letter {
     background-color: rgba(0,0,0,.125) !important;
     padding: 0.25rem .4rem;
@@ -866,6 +899,11 @@ body:not(.smart-tv) #player-smarttv {
         gap: 0.25rem;
         justify-content: center;
         max-width: 100%;
+    }
+    
+    /* Hide sticky version on mobile */
+    .filters.letters.sticky-vertical {
+        display: none !important;
     }
     
     .filters.letters .letter {
