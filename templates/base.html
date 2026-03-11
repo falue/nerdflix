@@ -5,39 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{title or "Media Library"}}</title>
     <link rel="stylesheet" href="/static/css/core.css?v={{version}}">
-    <style>
-        @font-face {
-            font-family: 'Inter';
-            font-style: normal;
-            font-weight: 400;
-            src: url('/static/fonts/inter-regular.woff2') format('woff2');
-            font-display: swap;
-        }
-        @font-face {
-            font-family: 'Inter';
-            font-style: normal;
-            font-weight: 500;
-            src: url('/static/fonts/inter-medium.woff2') format('woff2');
-            font-display: swap;
-        }
-        @font-face {
-            font-family: 'Inter';
-            font-style: normal;
-            font-weight: 700;
-            src: url('/static/fonts/inter-bold.woff2') format('woff2');
-            font-display: swap;
-        }
-    </style>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
     <header>
         <div class="container">
             <div class="header-content" style="padding: 0 20px">
-                <h1 class="logo">{{title or "Media Library"}}</h1>
+                <h1 class="logo">Media Library</h1>
                 <nav>
                     <ul class="desktop-nav">
-                        <li><a href="/index.html" id="library-link">Library</a></li>
+                        <li><a href="/index.html" id="library-link">Everything</a></li>
                         <li><a href="/index.html?type=movie" id="movie-link">Movies</a></li>
                         <li><a href="/index.html?type=series" id="series-link">Series</a></li>
                         <li><a href="/index.html?recent=1" id="recent-link">Recent</a></li>
@@ -45,7 +22,7 @@
                     </ul>
                     <select class="mobile-nav" onchange="window.location.href=this.value">
                         <option value="">Navigate...</option>
-                        <option value="/index.html">Library</option>
+                        <option value="/index.html">Everything</option>
                         <option value="/index.html?type=movie">Movies</option>
                         <option value="/index.html?type=series">Series</option>
                         <option value="/index.html?recent=1">Recent</option>

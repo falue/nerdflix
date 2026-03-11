@@ -22,6 +22,8 @@
                             <div style="text-align: center;">
                                 {% if actor.thumb %}
                                 <img src="{{actor.thumb}}" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                {% else %}
+                                <img src="../../../static/images/no_image.png" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
                                 {% endif %}
                                 <div style="font-size: 0.85rem; color: #aaa;">{{actor.name}}</div>
                                 {% if actor.role %}
@@ -44,6 +46,8 @@
                             <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: 8px; background: rgba(255,255,255,0.05);">
                                 {% if crew_member.thumb %}
                                 <img src="{{crew_member.thumb}}" alt="{{crew_member.name}}" style="width: 50px; height: 50px; border-radius: 4px; object-fit: cover;">
+                                {% else %}
+                                <img src="../../../static/images/no_image.png" alt="{{crew_member.name}}" style="width: 50px; height: 50px; border-radius: 4px; object-fit: cover;">
                                 {% endif %}
                                 <div style="flex: 1;">
                                     <div style="font-size: 0.85rem; color: #aaa; font-weight: 500;">{{crew_member.name}}</div>

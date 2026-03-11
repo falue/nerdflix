@@ -6,6 +6,28 @@
     box-sizing: border-box;
 }
 
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 400;
+    src: url('/static/fonts/inter-regular.woff2') format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 500;
+    src: url('/static/fonts/inter-medium.woff2') format('woff2');
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 700;
+    src: url('/static/fonts/inter-bold.woff2') format('woff2');
+    font-display: swap;
+}
+
 body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: #fff;
@@ -13,6 +35,8 @@ body {
     background: linear-gradient(135deg, #1a1a2e 0%, #16213e 35%, #0f6049 70%, #533483 100%);
     min-height: 100vh;
 }
+
+
 
 .container {
     max-width: 1200px;

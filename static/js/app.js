@@ -23,7 +23,7 @@ function toggleKeypressDebug() {
     
     if (popover.style.display === 'block') {
         popover.style.display = 'none';
-        toggleBtn.textContent = '🎯 Toggle Keypress Debug';
+        toggleBtn.textContent = '🎯 Show Keypress Debug';
         document.removeEventListener('keydown', handleKeypress);
     } else {
         popover.style.display = 'block';
