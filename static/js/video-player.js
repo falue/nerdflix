@@ -9,7 +9,7 @@ function getPlayerSettings() {
     const defaults = {
         shortSeek: 5,
         longSeek: 30,
-        libraryName: 'media library',
+        libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv'
     };
     
