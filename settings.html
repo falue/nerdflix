@@ -59,40 +59,34 @@
         <div class="settings-section">
             <h2>User Data Management</h2>
             <div class="settings-grid">
-                <div class="">
+                <div class="setting-item">
                     <h3>Export Data</h3>
                     <p>Download all your localStorage data including watch progress, watchlist, and other preferences as a JSON file.</p>
                     <button onclick="exportData()" class="btn btn-primary">Export All Data</button>
                 </div>
                 
-                <div class="">
+                <div class="setting-item">
                     <h3>Import Data</h3>
                     <p>Import previously exported data. This will overwrite your current localStorage data.</p>
                     <div class="file-input-wrapper">
-                        <button class="btn btn-success">Choose File to Import</button>
+                        <button class="btn btn-success">Choose File to Import..</button>
                         <input type="file" id="importFile" accept=".json" onchange="importData()">
                     </div>
                 </div>
                 
-                <div class="">
+                <div class="setting-item">
                     <h3>Current Storage</h3>
                     <p>Overview of your current localStorage data:</p>
-                    <div class="storage-info" id="storageInfo">
+                    <div class="setting-item storage-info" id="storageInfo">
                         <!-- Storage info will be populated by JavaScript -->
                     </div>
                 </div>
                 
-                <div class="danger-zone">
+                <div class="setting-item danger-zone">
                     <h3>⚠️ Danger Zone</h3>
-                    <p>
-                        Clear your user data (watch progress, watchlist, etc.)
-                        <br>
-                        Media files stored and their metadata will not be affected.
-                    </p>
+                    <p>Clear your user data (watch progress, watchlist, etc.). Media files stored and their metadata will not be affected.</p>
                     <p>These actions cannot be undone. Please be careful.</p>
-                    <button onclick="clearAllData()" class="btn btn-danger">
-                        Clear your user data
-                    </button>
+                    <button onclick="clearAllData()" class="btn btn-danger">Clear your user data</button>
                 </div>
             </div>
         </div>
@@ -100,16 +94,16 @@
         <div class="settings-section">
             <h2>Network Access</h2>
             <p>Access your media library from other devices on your local network:</p>
-            <div class="storage-info" id="networkInfo">
+            <div class="setting-item storage-info" id="networkInfo">
                 <p style="color: #aaa;">Loading network information...</p>
             </div>
         </div>
 
         <div class="settings-section">
             <h2>Library Control</h2>
-            <p>Send commands to the backend via WebSocket:</p>
+            <p>Send commands to backend via WebSocket:</p>
             <div class="settings-grid">
-                <div class="">
+                <div class="setting-item">
                     <h3>Library Operations</h3>
                     <p>Scan and regenerate your media library</p>
                     <div class="btn-group">
@@ -118,7 +112,7 @@
                     </div>
                 </div>
                 
-                <div class="">
+                <div class="setting-item">
                     <h3>System Operations</h3>
                     <p>System and service management</p>
                     <div class="btn-group">
