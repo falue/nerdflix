@@ -1,8 +1,6 @@
-// Media Library App JavaScript - Consolidated functionality
-// This file contains all shared JavaScript functionality across the application
-
-// Global variables
-let currentMediaInfo = null;
+// Media Library App JavaScript - UI and App-specific functionality
+// This file contains UI settings, navigation, and app-specific features
+// Core media library functionality is in core.js
 
 // ===== SETTINGS & UI MANAGEMENT =====
 
@@ -143,12 +141,16 @@ function rebootSystem() {
 function regenerateAll() {
     toggleSettings();
     if (confirm('Generate entire library? This may take a while.')) {
+        // TODO: Implement regeneration
+        console.log('Regeneration not implemented yet');
     }
 }
 
 function rescanLibrary() {
     toggleSettings();
     if (confirm('Rescan entire library? This may take a while.')) {
+        // TODO: Implement rescan
+        console.log('Rescan not implemented yet');
     }
 }
 
@@ -199,26 +201,15 @@ function searchOnTmdb() {
 function toggleWatched() {
     if (!window.currentMediaId) return;
     
-    const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-    const currentProgress = progressData[window.currentMediaId];
-    const isCurrentlyWatched = currentProgress && currentProgress.watched;
-    
-    if (isCurrentlyWatched) {
-        progressData[window.currentMediaId] = {
-            percentage: 0,
-            timeWatched: 0,
-            watched: false,
-            lastUpdated: new Date().toISOString()
-        };
-        localStorage.setItem('media_progress', JSON.stringify(progressData));
-        showNotification('Marked as unwatched');
-        updateWatchButton(false);
-    } else {
-        if (typeof window.mediaLibrary !== 'undefined') {
-            window.mediaLibrary.markAsWatched(window.currentMediaId);
-        }
-        updateWatchButton(true);
+    if (typeof window.mediaLibrary !== 'undefined') {
+        window.mediaLibrary.markAsWatched(window.currentMediaId);
     }
+}
+
+function toggleWatchedFromButton() {
+    // This function can be called directly from button onclick
+    // It handles the toggle logic and updates the button state
+    toggleWatched();
 }
 
 function updateWatchButton(isWatched) {
@@ -237,27 +228,26 @@ function updateWatchButton(isWatched) {
 function initializeWatchButton() {
     if (!window.currentMediaId) return;
     
-    const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-    const progress = progressData[window.currentMediaId];
-    const isWatched = progress && progress.watched;
-    
-    updateWatchButton(isWatched);
+    if (typeof window.mediaLibrary !== 'undefined') {
+        const isWatched = window.mediaLibrary.isWatched(window.currentMediaId);
+        updateWatchButton(isWatched);
+    }
 }
 
 function initializeWatchlistButton() {
     if (!window.currentMediaId) return;
     
-    const watchlistData = JSON.parse(localStorage.getItem('media_watchlist') || '{}');
-    const isInWatchlist = watchlistData[window.currentMediaId] === true;
-    
-    const watchlistBtn = document.getElementById('watchlist-button');
-    if (watchlistBtn) {
-        if (isInWatchlist) {
-            watchlistBtn.textContent = 'Remove from Watchlist';
-            watchlistBtn.style.background = '#f44336';
-        } else {
-            watchlistBtn.textContent = 'Add to Watchlist';
-            watchlistBtn.style.background = '#2196F3';
+    if (typeof window.mediaLibrary !== 'undefined') {
+        const isInWatchlist = window.mediaLibrary.isWatchlisted(window.currentMediaId);
+        const watchlistBtn = document.getElementById('watchlist-button');
+        if (watchlistBtn) {
+            if (isInWatchlist) {
+                watchlistBtn.textContent = 'Remove from Watchlist';
+                watchlistBtn.style.background = '#f44336';
+            } else {
+                watchlistBtn.textContent = 'Add to Watchlist';
+                watchlistBtn.style.background = '#2196F3';
+            }
         }
     }
 }
@@ -309,6 +299,10 @@ function initializeApp() {
     if (typeof initializeVideoPlayer !== 'undefined') {
         initializeVideoPlayer();
     }
+    
+    // Initialize watch buttons if on media page
+    initializeWatchButton();
+    initializeWatchlistButton();
 }
 
 // Initialize when DOM is ready
@@ -324,6 +318,7 @@ window.toggleKeypressDebug = toggleKeypressDebug;
 window.rebootSystem = rebootSystem;
 window.searchOnTmdb = searchOnTmdb;
 window.toggleWatched = toggleWatched;
+window.toggleWatchedFromButton = toggleWatchedFromButton;
 window.updateWatchButton = updateWatchButton;
 window.initializeWatchButton = initializeWatchButton;
 window.initializeWatchlistButton = initializeWatchlistButton;

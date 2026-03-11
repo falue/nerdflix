@@ -20,7 +20,6 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 # Import media components
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager, CastMember
-from scripts.user_manager import UserManager
 from scripts.subtitles import SubtitleManager
 
 class CastMemberEncoder(json.JSONEncoder):
@@ -46,7 +45,6 @@ class HTMLGenerator:
         
         # Initialize components
         self.metadata_manager = MetadataManager("config.yaml")
-        self.user_manager = UserManager("config.yaml")
         self.crawler = MediaCrawler("config.yaml")
         self.subtitle_manager = SubtitleManager("config.yaml")
 
@@ -450,8 +448,8 @@ class HTMLGenerator:
         all_decades = set()
         processed_items = []
         
-        # Load user progress
-        progress_data = self.user_manager.get_all_progress()
+        # User progress is handled in localStorage (frontend)
+        progress_data = {}
         
         warned_missing_os_key = False
 
@@ -570,8 +568,8 @@ class HTMLGenerator:
         }
     
     def load_user_progress(self) -> Dict[str, Any]:
-        """Load user progress data"""
-        return self.user_manager.load_all_progress()
+        """Load user progress data from localStorage (frontend-only)"""
+        return {}
     
     def process_media_item(self, item: MediaItem, metadata, progress_data: Dict) -> Dict[str, Any]:
         """Process a media item into template data"""

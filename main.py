@@ -26,7 +26,6 @@ from scripts.metadata import MetadataManager
 from scripts.generator import HTMLGenerator
 from scripts.subtitles import SubtitleManager
 from scripts.transcoder import TranscodeManager
-from scripts.user_manager import UserManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts.thumbnails import ThumbnailGenerator
 
@@ -58,7 +57,6 @@ class MediaLibraryApp:
         self.generator.set_status_callback(self.emit_status)  # Set status callback
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
-        self.user_manager = UserManager(config_path)
         self.thumbnail_generator = ThumbnailGenerator(config_path)
         
         # Initialize watcher and media manager
@@ -508,13 +506,9 @@ class MediaLibraryApp:
         print(f"  Movies: {len(movies)}")
         print(f"  Series: {len(series)}")
         
-        # User statistics
-        stats = self.user_manager.get_statistics()
-        print(f"\nUser Statistics:")
-        print(f"  Watched: {stats['watched_items']}/{stats['total_items']}")
-        print(f"  Watch time: {stats['total_watch_time_hours']:.1f} hours")
-        print(f"  Ratings: {stats['rated_items']}")
-        print(f"  Watchlist: {stats['watchlist_items']}")
+        # User statistics from localStorage would be handled by frontend
+        print("\nUser Statistics:")
+        print("  User progress is tracked in localStorage (frontend)")
         
         # Transcoding status
         if self.transcoder.enabled:

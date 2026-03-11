@@ -1,4 +1,9 @@
 // Media Library Core JavaScript
+// This file contains the core media library functionality including:
+// - Media item management and navigation
+// - Search and filtering
+// - Progress tracking (localStorage)
+// - Watchlist management
 
 class MediaLibrary {
     constructor() {
@@ -89,7 +94,7 @@ class MediaLibrary {
         // Wait for video.js to be ready
         const checkPlayer = () => {
             if (typeof player !== 'undefined' && player) {
-                console.log('Setting up video.js progress tracking');
+                // console.log('Setting up video.js progress tracking');
                 
                 // Track progress updates
                 player.on('timeupdate', () => {
@@ -111,6 +116,11 @@ class MediaLibrary {
                         localStorage.setItem('media_progress', JSON.stringify(progressData));
                         this.updateWatchedStatus(this.currentMedia, true);
                         this.showNotification('Marked as completed');
+                        
+                        // Update watch button if it exists
+                        if (typeof updateWatchButton === 'function') {
+                            updateWatchButton(true);
+                        }
                     }
                 });
             } else {
@@ -575,23 +585,41 @@ class MediaLibrary {
         // Get existing progress data
         const progressData = this.getProgressData();
         
-        // Mark as watched
-        progressData[mediaId] = {
-            percentage: 100,
-            timeWatched: 0, // Will be updated when video plays
-            watched: true,
-            lastUpdated: new Date().toISOString()
-        };
+        // Check if already watched to toggle
+        const currentProgress = progressData[mediaId];
+        const isCurrentlyWatched = currentProgress && currentProgress.watched;
+        
+        if (isCurrentlyWatched) {
+            // Mark as unwatched
+            progressData[mediaId] = {
+                percentage: 0,
+                timeWatched: 0,
+                watched: false,
+                lastUpdated: new Date().toISOString()
+            };
+            this.showNotification('Marked as unwatched');
+        } else {
+            // Mark as watched
+            progressData[mediaId] = {
+                percentage: 100,
+                timeWatched: 0, // Will be updated when video plays
+                watched: true,
+                lastUpdated: new Date().toISOString()
+            };
+            this.showNotification('Marked as watched');
+        }
         
         // Save to localStorage
         localStorage.setItem('media_progress', JSON.stringify(progressData));
         
         // Update visual indicators
-        this.updateProgressIndicator(mediaId, 100);
-        this.updateWatchedStatus(mediaId, true);
+        this.updateProgressIndicator(mediaId, progressData[mediaId].percentage);
+        this.updateWatchedStatus(mediaId, progressData[mediaId].watched);
         
-        // Show confirmation
-        this.showNotification('Marked as watched');
+        // Update watch button if it exists
+        if (typeof updateWatchButton === 'function') {
+            updateWatchButton(progressData[mediaId].watched);
+        }
     }
     
     isWatched(mediaId) {
