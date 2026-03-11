@@ -283,58 +283,6 @@ function setupMobileNavigation() {
     });
 }
 
-// ===== STICKY LETTERS NAVIGATION =====
-
-function setupStickyLetters() {
-    const lettersContainer = document.querySelector('.filters.letters');
-    if (!lettersContainer) return;
-    
-    let originalHeight = 0;
-    let isSticky = false;
-    
-    function updateStickyLetters() {
-        const currentScrollY = window.scrollY;
-        const searchSection = document.querySelector('.search-section');
-        
-        if (!originalHeight) {
-            originalHeight = lettersContainer.offsetHeight;
-        }
-        
-        // Show sticky letters when scrolled past the search section
-        if (currentScrollY > 200) {
-            if (!isSticky) {
-                isSticky = true;
-                lettersContainer.classList.add('sticky-vertical');
-                // Create a spacer to maintain layout
-                const spacer = document.createElement('div');
-                spacer.style.height = originalHeight + 'px';
-                spacer.className = 'letters-spacer';
-                lettersContainer.parentNode.insertBefore(spacer, lettersContainer.nextSibling);
-            }
-        } else {
-            if (isSticky) {
-                isSticky = false;
-                lettersContainer.classList.remove('sticky-vertical');
-                // Remove the spacer
-                const spacer = document.querySelector('.letters-spacer');
-                if (spacer) spacer.remove();
-            }
-        }
-    }
-    
-    // Throttle scroll events
-    let ticking = false;
-    function requestTick() {
-        if (!ticking) {
-            window.requestAnimationFrame(updateStickyLetters);
-            ticking = true;
-            setTimeout(() => { ticking = false; }, 100);
-        }
-    }
-    
-    window.addEventListener('scroll', requestTick);
-    updateStickyLetters(); // Initial check
-}
 
 // ===== INITIALIZATION =====
 
@@ -349,7 +297,6 @@ function initializeApp() {
     detectCurrentMedia();
     setupClickOutsideHandler();
     setupMobileNavigation();
-    setupStickyLetters();
     
     // Detect TV based on user settings
     const settings = getPlayerSettings();
