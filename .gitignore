@@ -53,6 +53,9 @@ thumbnails/
 .windsurf/
 
 # Temporary files
+index.html
+movies.html
+series.html
 *.tmp
 *.temp
 *.log
