@@ -8,6 +8,8 @@ import os
 import re
 import json
 import subprocess
+import time
+import yaml
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Union
 from datetime import datetime
@@ -84,6 +86,11 @@ class HTMLGenerator:
                 
             print(f'📡 Generator emitting status: {message}')
             self.status_callback('generating', message)
+
+    def get_version(self) -> str:
+        """Generate a version string for cache busting"""
+        # Use current timestamp for simple versioning
+        return str(int(time.time()))
 
     def _refresh_subtitle_files(self, item: MediaItem) -> None:
         try:
@@ -835,7 +842,8 @@ class HTMLGenerator:
             years=media_data['years'],
             filters={'type': '', 'genre': '', 'year': ''},
             query='',
-            page_title="Media Library"
+            page_title="Media Library",
+            version=self.get_version()
         )
         
         with open(self.output_root / 'index.html', 'w', encoding='utf-8') as f:
@@ -855,7 +863,8 @@ class HTMLGenerator:
             filters={'type': 'movie', 'genre': '', 'year': ''},
             query='',
             page_title="Movies",
-            page_type="movies"
+            page_type="movies",
+            version=self.get_version()
         )
         
         with open(self.output_root / 'movies.html', 'w', encoding='utf-8') as f:
@@ -875,7 +884,8 @@ class HTMLGenerator:
             filters={'type': 'series', 'genre': '', 'year': ''},
             query='',
             page_title="TV Series",
-            page_type="series"
+            page_type="series",
+            version=self.get_version()
         )
         
         with open(self.output_root / 'series.html', 'w', encoding='utf-8') as f:
@@ -949,7 +959,8 @@ class HTMLGenerator:
             release_date=item.get('release_date'),
             spoken_languages=item.get('spoken_languages', []),
             production_companies=item.get('production_companies', []),
-            production_countries=item.get('production_countries', [])
+            production_countries=item.get('production_countries', []),
+            version=self.get_version()
         )
         
         with open(page_path, 'w', encoding='utf-8') as f:
@@ -1045,7 +1056,8 @@ class HTMLGenerator:
             fanart_url=item.get('fanart_url'),
             episodes=item.get('episodes', []),
             episodes_by_season=episodes_by_season,
-            is_series_index=True
+            is_series_index=True,
+            version=self.get_version()
         )
         
         with open(page_path, 'w', encoding='utf-8') as f:
@@ -1096,7 +1108,8 @@ class HTMLGenerator:
             fanart_url=item.get('fanart_url'),
             episodes=item.get('episodes', []),
             current_season=season,
-            is_season_page=True
+            is_season_page=True,
+            version=self.get_version()
         )
         
         # DEBUG: Check values before template render
@@ -1153,7 +1166,8 @@ class HTMLGenerator:
                 # Add missing video and subtitle data
                 video_files=episode_video_files,
                 subtitle_files=episode_subtitle_files,
-                subtitle_tracks=episode_subtitle_tracks
+                subtitle_tracks=episode_subtitle_tracks,
+                version=self.get_version()
             )
             
             with open(episode_file, 'w', encoding='utf-8') as f:
