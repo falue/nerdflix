@@ -14,7 +14,7 @@ function getPlayerSettings() {
         tvDetection: 'smarttv'
     };
     
-    const saved = localStorage.getItem('player_settings');
+    const saved = localStorage.getItem('general_settings');
     if (saved) {
         try {
             return { ...defaults, ...JSON.parse(saved) };

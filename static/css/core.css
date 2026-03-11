@@ -72,17 +72,22 @@ header {
 }
 
 /* Status indicator styles */
+.status-indicator:hover {
+    opacity: 1;
+}
 .status-indicator {
+    opacity: .2;
     display: flex;
     font-size: 0.8rem;
     position: fixed;
-    right: 12px;
-    top: 60px;
+    left: 12px;
+    bottom: 12px;
     gap: 4px;
     align-items: center;
     padding: 4px 8px;
     backdrop-filter: blur(10px);
     border-radius: 666px;
+    transition: opacity 0.3s ease;
 }
 
 .status-dot {

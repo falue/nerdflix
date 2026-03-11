@@ -123,7 +123,8 @@
             const data = {};
             const mediaKeys = [
                 'media_progress',
-                'media_watchlist'
+                'media_watchlist',
+                'general_settings'
             ];
             
             // Only get current media keys
@@ -195,7 +196,7 @@
                     }
                     
                     // Clear existing media-related data
-                    const mediaKeys = ['media_progress', 'media_watchlist'];
+                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings'];
                     mediaKeys.forEach(key => localStorage.removeItem(key));
                     
                     // Import new data
@@ -234,7 +235,7 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
@@ -444,7 +445,7 @@
                 tvDetection: 'smarttv'
             };
             
-            const saved = localStorage.getItem('player_settings');
+            const saved = localStorage.getItem('general_settings');
             if (saved) {
                 try {
                     return { ...defaults, ...JSON.parse(saved) };
@@ -463,7 +464,7 @@
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
             };
             
-            localStorage.setItem('player_settings', JSON.stringify(settings));
+            localStorage.setItem('general_settings', JSON.stringify(settings));
             showNotification('Player settings saved successfully!', 'success');
         }
         
@@ -472,7 +473,7 @@
                 return;
             }
             
-            localStorage.removeItem('player_settings');
+            localStorage.removeItem('general_settings');
             loadPlayerSettings();
             showNotification('Player settings reset to defaults', 'info');
         }
