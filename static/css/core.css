@@ -542,22 +542,22 @@ video {
 }
 
 .filters .letter {
-    background-color: transparent;
+    background-color: rgba(0,0,0,.125) !important;
     padding: 0.25rem .4rem;
     color: #aaa;
     transition: background 0.3s;
     border: 1px solid transparent;
 }
 .filters .letter:hover {
-    background: #333;
+    background-color: rgba(0,0,0,.33) !important;
 }
 .filters .letter:focus {
-    background: #333;
+    background-color: rgba(0,0,0,.33) !important;
     border: 1px solid #2196F3;
 }
 
 .filter-select {
-    padding: 0.5rem;
+    padding: 8.5px;
     border: 1px solid #444;
     background: #333;
     color: #fff;
@@ -788,6 +788,13 @@ body:not(.smart-tv) #player-smarttv {
     padding-top: 62px;
 }
 
+/* ONLY DESKTOP */
+@media (min-width: 769px) {
+    #clear-filters-btn span:first-of-type {
+        display: none;
+    }
+}
+
 /* MOBILE */
 @media (max-width: 768px) {
     .media-grid {
@@ -814,7 +821,21 @@ body:not(.smart-tv) #player-smarttv {
     .mobile-nav {
         display: block;
         flex: 2;
-        min-width: 150px;
+        min-width: 100px;
+        padding: 7.25px 12px;
+    }
+    
+    #settings-btn {
+        padding: 8.25px 10.25px;
+    }
+
+    .settings-popover {
+        position: fixed;
+        top: 0;
+        right: 0;
+        margin: 0;
+        width: 100%;
+        border-radius: 0 0 12px 12px;
     }
     
     /* Compact letter navigation on mobile */
@@ -838,7 +859,7 @@ body:not(.smart-tv) #player-smarttv {
     }
     
     .search-bar {
-        flex-direction: column;
+        /* flex-direction: column; */
     }
     
     .filters {
@@ -872,5 +893,18 @@ body:not(.smart-tv) #player-smarttv {
     
     .filters:not(.letters) .btn {
         flex-shrink: 0;
+    }
+
+    .search-section .btn {
+        padding:10.25px;
+    }
+
+    #clear-filters-btn {
+        min-width: 36px;
+        border-radius: 666px;
+    }
+
+    #clear-filters-btn span:nth-of-type(2) {
+        display: none;
     }
 }
