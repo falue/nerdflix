@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{title or "Media Library"}}</title>
-    <link rel="stylesheet" href="/static/css/core.css">
+    <link rel="stylesheet" href="/static/css/core.css?v={{version}}">
     <style>
         @font-face {
             font-family: 'Inter';
@@ -27,11 +27,6 @@
             src: url('/static/fonts/inter-bold.woff2') format('woff2');
             font-display: swap;
         }
-        body {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 35%, #0f6049 70%, #533483 100%);
-            min-height: 100vh;
-        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -39,7 +34,7 @@
     <header>
         <div class="container">
             <div class="header-content" style="padding: 0 20px">
-                <h1 class="logo">Media Library</h1>
+                <h1 class="logo">{{title or "Media Library"}}</h1>
                 <nav>
                     <ul class="desktop-nav">
                         <li><a href="/index.html" id="library-link">Library</a></li>
@@ -121,7 +116,7 @@
         </div>
     </footer> -->
 
-    <script src="/static/js/core.js"></script>
+    <script src="/static/js/core.js?v={{version}}"></script>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script>
         // Global variables
