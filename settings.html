@@ -496,7 +496,6 @@
             updateStorageInfo();
             updateNetworkInfo();
             loadPlayerSettings();
-            updateCurrentMediaInfo();
         });
         
         // ===== WEBSOCKET COMMAND FUNCTIONS =====
@@ -521,17 +520,17 @@
             }
         }
         
-        function updateCurrentMediaInfo() {
-            const mediaInfo = document.getElementById('currentMediaInfo');
-            const mediaActions = document.getElementById('currentMediaActions');
+        // ===== NOTIFICATION FUNCTIONS =====
+        
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
             
-            if (window.currentMediaInfo) {
-                mediaInfo.textContent = `Current: ${window.currentMediaInfo.title} (${window.currentMediaInfo.type})`;
-                mediaActions.style.display = 'flex';
-            } else {
-                mediaInfo.textContent = 'No media currently loaded';
-                mediaActions.style.display = 'none';
-            }
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
         }
     </script>
 </body>

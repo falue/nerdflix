@@ -80,7 +80,6 @@
 
 /* ===== FORM CONTROLS ===== */
 .setting-item label {
-    font-weight: 500;
     color: #fff;
     font-size: 0.9rem;
     display: block;
@@ -172,7 +171,6 @@
     border-radius: 6px;
     cursor: pointer;
     font-size: 0.9rem;
-    font-weight: 500;
     transition: all 0.3s ease;
     text-decoration: none;
     display: inline-block;
@@ -283,7 +281,6 @@
     padding: 12px 16px;
     border-radius: 6px;
     color: white;
-    font-weight: 500;
     z-index: 1000;
     animation: slideIn 0.3s ease;
 }

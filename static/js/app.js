@@ -84,7 +84,7 @@ function handleKeypress(event) {
     const logEntry = document.createElement('div');
     logEntry.style.cssText = 'margin-bottom: 8px; padding: 6px; background: rgba(255,255,255,0.05); border-radius: 4px; font-family: monospace; font-size: 11px; color: #fff; border-left: 3px solid #007bff;';
     logEntry.innerHTML = `
-        <div style="color: #007bff; font-weight: bold;">${timestamp} - Key: "${debugInfo.key}" (${debugInfo.code})</div>
+        <div style="color: #007bff;">${timestamp} - Key: "${debugInfo.key}" (${debugInfo.code})</div>
         <div style="color: #ccc; font-size: 10px;">
             keyCode: ${debugInfo.keyCode} | location: ${debugInfo.location} | 
             ctrl: ${debugInfo.ctrlKey} | shift: ${debugInfo.shiftKey} | 
