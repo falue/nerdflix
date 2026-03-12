@@ -110,8 +110,9 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if(element.tagName === 'INPUT') {
                 // For inputs, trigger focus
                 element.blur();  // Good for tv
-            } else if (element.classList.contains('media-item') || element.tagName === 'SUMMARY') {
+            } else if (element.classList.contains('media-item') || element.tagName === 'DETAILS') {
                 // For media items, trigger click
+                console.log("clicked??")
                 element.click();
             } else {
                 console.log('Something else: ', element.tagName, element.className);

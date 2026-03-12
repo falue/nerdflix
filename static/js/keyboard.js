@@ -71,7 +71,11 @@ function createKeyLookup(keymap) {
 // Create unique string representation of key combination
 function createKeyString(key, modifiers) {
     const sortedModifiers = [...modifiers].sort();
-    return `${sortedModifiers.join('+')}+${key}`;
+    if (sortedModifiers.length > 0) {
+        return `${sortedModifiers.join('+')}+${key}`;  // Only add + if there are modifiers
+    } else {
+        return key;  // Return just the key without + prefix
+    }
 }
 
 // ===== UTILITY FUNCTIONS =====
@@ -205,7 +209,7 @@ function setupGlobalKeyboardShortcuts() {
         } else if (code === 'Space') {
             actualKey = ' ';
         } else if (code && code.startsWith('Arrow')) {
-            actualKey = code;
+            actualKey = code.toLowerCase();
         } else if (code === 'Enter') {
             actualKey = 'enter';
         } else if (code === 'Escape') {
@@ -217,14 +221,48 @@ function setupGlobalKeyboardShortcuts() {
         
         // Get actions for this key combination
         const actions = keyLookup[keyString] || [];
-        
-        // Process each action for this key
-        actions.forEach(action => {
+
+        // Check if there is a videoplayer..
+        let hasVideoPlayer = typeof window.player !== 'undefined' && window.player;
+        // ..and is it in focus?
+        let isVideoPlayerFocused = hasVideoPlayer && document.activeElement === document.getElementById('video-player');
+        // ..and is it currently playing video?
+        let isVideoPlayerPlaying = hasVideoPlayer && !window.player.paused();
+        // Has anything spatial navigation focus? or has user clicked anywhere?
+        let nothingHasFocus = !document.activeElement || document.activeElement === document.body;
+
+        // If arrow keys where used but the video is playing,
+        // or its paused and focused and i pressed space to play:
+        // Prevent further spatial navigation
+        if(
+            hasVideoPlayer
+            && (isVideoPlayerPlaying || (isVideoPlayerFocused && actualKey === ' '))
+            && (actualKey.startsWith("arrow") || actualKey === ' ' || actualKey === 'enter')
+        ) {
+            // console.log("Prevent spatial nav to navigate when video is playing");
             e.preventDefault();
             e.stopPropagation();
+        }
 
-            let hasVideoPlayer = typeof window.player !== 'undefined' && window.player;
-            
+        // If video is pasued, user presses arrow up or down,
+        // dont skip but use spatial navigation to get out of the video container
+        if((actualKey === 'arrowup' || actualKey === 'arrowdown') && !isVideoPlayerPlaying) {
+            // console.log("Video not playing but up/down was pressed - commence with spatial navigation");
+            return
+        }
+
+        // If nothing focusable is focused, space and enter should NOT trigger spatial but trigger video function
+        if(nothingHasFocus && (actualKey === ' ' || actualKey === 'enter')) {
+            // console.log("if nothing focusable is focused, space and enter triggers video functions");
+            e.preventDefault();
+            e.stopPropagation();
+        } else if(!isVideoPlayerFocused && !isVideoPlayerPlaying) {
+            //console.log("Video not focused and not playing - comence with spatial navigation");
+            return
+        }
+
+        // Process each action for this key
+        actions.forEach(action => {
             switch(action) {
                 // ===== GLOBAL ACTIONS =====
                 case 'test':

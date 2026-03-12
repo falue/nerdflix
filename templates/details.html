@@ -1,12 +1,12 @@
 <!-- SYNOPSIS -->
             {% if is_episode_page and current_episode_description %}
-            <details name="data">
-                <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Episode Synopsis</summary>
+            <details name="data" class="focusable">
+                <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Episode Synopsis</summary>
                 <p class="description" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
             </details>
             {% elif description %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Synopsis</summary>
+                <details name="data" class="focusable">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Synopsis</summary>
                     <p class="description" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
                 </details>
             {% endif %}
@@ -14,8 +14,8 @@
             
             <!-- CAST -->
             {% if cast and cast|length > 0 and (not is_series or is_episode_page) %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Cast</summary>
+                <details name="data" class="focusable">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Cast</summary>
                     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem;  margin-bottom: 1.5rem;">
                         {% for actor in cast %}
                         <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
@@ -38,8 +38,8 @@
 
             <!-- CREW -->
             {% if crew and crew|length > 0 and (not is_series or is_episode_page) %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Crew</summary>
+                <details name="data" class="focusable">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Crew</summary>
                     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
                         {% for crew_member in crew %}
                         <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
@@ -65,8 +65,8 @@
 
             <!-- MEDIA METADATA -->
             {% if rating or runtime or genres or tmdb_id or budget or revenue or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">
+                <details name="data" class="focusable">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">
                         Info
                     </summary>
                     <div style="line-height: 1.6; margin-bottom: 1.5rem;">
@@ -178,8 +178,8 @@
 
             <!-- MEDIA FILE INFO - Video File Technical Specifications -->
             {% if video_files and video_files|length > 0 %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Media File Info</summary>
+                <details name="data" class="focusable">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;">Media File Info</summary>
                     <div style="line-height: 1.6; margin-bottom: 1.5rem;">
                         {% set main_file = video_files[0] %}
                         <div>
@@ -303,4 +303,3 @@
                     </div>
                 </details>
             {% endif %}
-
