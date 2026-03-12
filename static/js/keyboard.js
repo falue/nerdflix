@@ -4,24 +4,24 @@
 
 const defaultKeymap = {
     // Global shortcuts (work on all pages)
-    'test': {value: 'w', comment: 'Test key - logs console message'},
-    'navigate_library': {value: '1', comment: 'Navigate to Library'},
-    'navigate_movies': {value: '2', comment: 'Navigate to Movies'},
-    'navigate_series': {value: '3', comment: 'Navigate to Series'},
-    'navigate_recent': {value: '4', comment: 'Navigate to Recent'},
-    'navigate_watchlist': {value: '5', comment: 'Navigate to Watchlist'},
-    'navigate_settings': {value: 's', comment: 'Navigate to Settings'},
-    'toggle_settings': {value: 'Escape', comment: 'Toggle settings menu'},
+    'test': {value: 'w', modifiers: [], comment: 'Test key - logs console message'},
+    'navigate_library': {value: '1', modifiers: [], comment: 'Navigate to Library'},
+    'navigate_movies': {value: '2', modifiers: [], comment: 'Navigate to Movies'},
+    'navigate_series': {value: '3', modifiers: [], comment: 'Navigate to Series'},
+    'navigate_recent': {value: '4', modifiers: [], comment: 'Navigate to Recent'},
+    'navigate_watchlist': {value: '5', modifiers: [], comment: 'Navigate to Watchlist'},
+    'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
+    'toggle_settings': {value: 'Escape', modifiers: [], comment: 'Toggle settings menu'},
     
     // Video player shortcuts (only work when player exists)
-    'seek_backward_short': {value: 'ArrowLeft', comment: 'Seek backward (short)'},
-    'seek_forward_short': {value: 'ArrowRight', comment: 'Seek forward (short)'},
-    'seek_backward_long': {value: 'ArrowUp', comment: 'Seek backward (long)'},
-    'seek_forward_long': {value: 'ArrowDown', comment: 'Seek forward (long)'},
-    'toggle_playpause': {value: ' ', comment: 'Toggle play/pause'},
-    'toggle_playpause_alt': {value: 'Enter', comment: 'Alt. toggle play/pause'},
-    'toggle_fullscreen': {value: 'f', comment: 'Toggle fullscreen'},
-    'cycle_captions': {value: 'c', comment: 'Cycle through captions'}
+    'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
+    'seek_forward_short': {value: 'ArrowRight', modifiers: [], comment: 'Seek forward (short)'},
+    'seek_backward_long': {value: 'ArrowUp', modifiers: [], comment: 'Seek backward (long)'},
+    'seek_forward_long': {value: 'ArrowDown', modifiers: [], comment: 'Seek forward (long)'},
+    'toggle_playpause': {value: ' ', modifiers: [], comment: 'Toggle play/pause'},
+    'toggle_playpause_alt': {value: 'Enter', modifiers: [], comment: 'Alt. toggle play/pause'},
+    'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen'},
+    'cycle_captions': {value: 'c', modifiers: [], comment: 'Cycle through captions'}
 };
 
 const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions'];
@@ -54,13 +54,25 @@ function resetKeymap() {
 function createKeyLookup(keymap) {
     const lookup = {};
     Object.keys(keymap).forEach(action => {
-        const key = keymap[action].value;
-        if (!lookup[key]) {
-            lookup[key] = [];
+        const keyData = keymap[action];
+        const key = (keyData.value || '').toLowerCase();
+        const modifiers = keyData.modifiers || [];
+        
+        // Create a unique key string that includes modifiers
+        const keyString = createKeyString(key, modifiers);
+        
+        if (!lookup[keyString]) {
+            lookup[keyString] = [];
         }
-        lookup[key].push(action);
+        lookup[keyString].push(action);
     });
     return lookup;
+}
+
+// Create unique string representation of key combination
+function createKeyString(key, modifiers) {
+    const sortedModifiers = [...modifiers].sort();
+    return `${sortedModifiers.join('+')}+${key}`;
 }
 
 // ===== UTILITY FUNCTIONS =====
@@ -172,25 +184,50 @@ function setupGlobalKeyboardShortcuts() {
     document.addEventListener('keydown', function(e) {
         // Ignore if typing in input fields
         if (isTypingContext(e.target)) return;
-        
-        // Ignore modifier keys
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+        const code = e.code;
         const key = e.key;
         const keymap = getKeymap();
         const keyLookup = createKeyLookup(keymap);
         
-        // Get actions for this key
-        const actions = keyLookup[key] || [];
+        // Collect active modifiers
+        const modifiers = [];
+        if (e.ctrlKey) modifiers.push('Ctrl');
+        if (e.altKey) modifiers.push('Alt');
+        if (e.shiftKey) modifiers.push('Shift');
+        if (e.metaKey) modifiers.push('Meta');
+        
+        // Get the actual key value (use code for consistency, fallback to key)
+        let actualKey = key;
+        if (code && code.startsWith('Key')) {
+            actualKey = code.replace('Key', '').toLowerCase();
+        } else if (code && code.startsWith('Digit')) {
+            actualKey = code.replace('Digit', '');
+        } else if (code === 'Space') {
+            actualKey = ' ';
+        } else if (code && code.startsWith('Arrow')) {
+            actualKey = code;
+        } else if (code === 'Enter') {
+            actualKey = 'Enter';
+        } else if (code === 'Escape') {
+            actualKey = 'Escape';
+        }
+        
+        // Create key string for lookup
+        const keyString = createKeyString(actualKey, modifiers);
+        
+        // Get actions for this key combination
+        const actions = keyLookup[keyString] || [];
         
         // Process each action for this key
         actions.forEach(action => {
             e.preventDefault();
+            e.stopPropagation();
             
             switch(action) {
                 // ===== GLOBAL ACTIONS =====
                 case 'test':
-                    console.log('🎯 Global keyboard controller is working! Key pressed:', key);
+                    console.log('🎯 Global keyboard controller is working! Key pressed:', keyString);
                     break;
                     
                 case 'navigate_library':

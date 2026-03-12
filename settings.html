@@ -555,14 +555,20 @@
         
         function generateKeyboardField(action, keyData) {
             const key = keyData.value;
+            const modifiers = keyData.modifiers || [];
             const comment = keyData.comment;
+            
+            // Create display-friendly format
+            const displayKey = key === ' ' ? '[Space]' : key;
+            const displayModifiers = modifiers.length > 0 ? modifiers.join('+') + '+' : '';
+            const displayValue = displayModifiers + displayKey;
             
             return `
                 <div class="keyboard-setting">
                     <label for="key_${action}">${comment}:</label>
                     <input type="text" 
                            id="key_${action}" 
-                           value="${key}" 
+                           value="${displayValue}" 
                            class="setting-input keyboard-input"
                            placeholder="Press any key..."
                            onkeydown="handleKeyCapture(event, '${action}')"
@@ -576,20 +582,51 @@
             event.preventDefault();
             event.stopPropagation();
             
+            // Use code for consistent key identification
+            const code = event.code;
             const key = event.key;
             const input = event.target;
             
+            // Collect active modifiers
+            const modifiers = [];
+            if (event.ctrlKey) modifiers.push('Ctrl');
+            if (event.altKey) modifiers.push('Alt');
+            if (event.shiftKey) modifiers.push('Shift');
+            if (event.metaKey) modifiers.push('Meta');
+            
             // Don't allow modifier keys alone
-            if (key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta') {
+            if (modifiers.length === 0 && (key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta')) {
                 return;
             }
             
+            // Get the actual key value (use code for consistency, fallback to key)
+            let actualKey = key;
+            if (code && code.startsWith('Key')) {
+                actualKey = code.replace('Key', '').toLowerCase();
+            } else if (code && code.startsWith('Digit')) {
+                actualKey = code.replace('Digit', '');
+            } else if (code === 'Space') {
+                actualKey = ' ';
+            } else if (code && code.startsWith('Arrow')) {
+                actualKey = code;
+            } else if (code === 'Enter') {
+                actualKey = 'Enter';
+            } else if (code === 'Escape') {
+                actualKey = 'Escape';
+            }
+            
+            // Create display-friendly format
+            const displayKey = actualKey === ' ' ? '[Space]' : actualKey;
+            const displayModifiers = modifiers.length > 0 ? modifiers.join('+') + '+' : '';
+            const displayValue = displayModifiers + displayKey;
+            
             // Update input field
-            input.value = key;
+            input.value = displayValue;
             
             // Save to localStorage
             const keymap = getKeymap();
-            keymap[action].value = key;
+            keymap[action].value = actualKey;
+            keymap[action].modifiers = modifiers;
             saveKeymap(keymap);
             
             // Show success feedback
@@ -600,7 +637,7 @@
                 input.style.color = '';
             }, 500);
             
-            console.log(`Keyboard shortcut updated: ${action} = ${key}`);
+            console.log(`Keyboard shortcut updated: ${action} = ${displayValue}`);
         }
         
         function resetKeyboardSettings() {
