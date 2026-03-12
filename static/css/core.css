@@ -110,6 +110,10 @@ header {
     animation: none;
 }
 
+.large {
+    font-size: 1.5em;
+}
+
 /* Settings popover styles */
 .settings-container {
     position: relative;
@@ -125,6 +129,10 @@ header {
     cursor: pointer;
     color: white;
     transition: all 0.2s ease;
+}
+
+.settings-btn.large {
+    padding: 0 10px;
 }
 
 .settings-btn:hover,
@@ -560,8 +568,8 @@ button {
 }
 
 .search-input:focus {
-    outline: none;
-    border-color: #4CAF50;
+    outline: 2px solid #007bff;
+    outline-offset: 2px;
 }
 
 .found-count {
@@ -652,11 +660,6 @@ body:not(.smart-tv) .filters.letters {
     background: #333;
     color: #fff;
     border-radius: 4px;
-}
-
-select:focus {
-    outline: none;
-    border-color: #4CAF50;
 }
 
 /* Movie Details */
