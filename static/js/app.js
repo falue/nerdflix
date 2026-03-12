@@ -26,7 +26,19 @@ function getPlayerSettings() {
 function toggleSettings() {
     const popover = document.getElementById('settings-popover');
     if (popover) {
+        const isClosing = popover.classList.contains('show');
         popover.classList.toggle('show');
+        
+        // If closing settings, return focus to main content
+        if (isClosing && window.SpatialNavigation) {
+            // Force focus to first media item to escape settings section
+            setTimeout(() => {
+                const firstMediaItem = document.querySelector('.media-item');
+                if (firstMediaItem) {
+                    firstMediaItem.focus();
+                }
+            }, 100); // Small delay to ensure DOM is ready
+        }
     }
 }
 

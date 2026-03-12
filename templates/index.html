@@ -5,92 +5,89 @@
     <div class="search-bar">
         <div style="display: flex; gap: 0.5rem; width: 100%; align-items: center;">
             <div style="position: relative; width: 100%;">
-                <input type="text" class="search-input" placeholder="Search movies and series..." value="{{query or ''}}" style="flex: 1;">
+                <input type="text" class="search-input focusable" placeholder="Search movies and series..." value="{{query or ''}}" style="flex: 1;">
                 <span class="found-count"></span>
             </div>
-            <button class="btn" type="button" id="clear-search-btn" onclick="mediaLibrary.clearSearch()"
+            <button class="btn focusable" type="button" id="clear-search-btn" onclick="mediaLibrary.clearSearch()"
                 style="padding: 14.5px 18.35937px; border-radius: 666px;"
             >
                 &times;
             </button>
         </div>
-        <button class="btn btn-primary" onclick="mediaLibrary.handleSearch()">
+        <button class="btn btn-primary search-btn focusable" onclick="mediaLibrary.handleSearch()">
             Search
         </button>
     </div>
     
     <div class="filters">
-        <select name="type" class="filter-select">
+        <select name="type" class="filter-select focusable">
             <option value="">All Types</option>
             <option value="movie" {% if filters.type == 'movie' %}selected{% endif %}>Movies</option>
             <option value="series" {% if filters.type == 'series' %}selected{% endif %}>Series</option>
         </select>
         
-        <select name="genre" class="filter-select">
+        <select name="genre" class="filter-select focusable">
             <option value="">All Genres</option>
             {% for genre in genres %}
             <option value="{{genre}}" {% if filters.genre == genre %}selected{% endif %}>{{genre}}</option>
             {% endfor %}
         </select>
         
-        <select name="year" class="filter-select">
+        <select name="year" class="filter-select focusable">
             <option value="">All Decades</option>
             {% for year in years %}
             <option value="{{year}}" {% if filters.year == year|string %}selected{% endif %}>{{year}}</option>
             {% endfor %}
         </select>
         
-        <select name="watched" class="filter-select">
-            <option value="">Watch status</option>
-            <option value="unwatched" {% if filters.watched == 'unwatched' %}selected{% endif %}>Unwatched</option>
-            <option value="watched" {% if filters.watched == 'watched' %}selected{% endif %}>Watched</option>
-            <option value="in_progress" {% if filters.watched == 'in_progress' %}selected{% endif %}>In Progress</option>
+        <select name="watched" class="filter-select focusable">
+            <option class="focusable" value="">Watch status</option>
+            <option class="focusable" value="unwatched" {% if filters.watched == 'unwatched' %}selected{% endif %}>Unwatched</option>
+            <option class="focusable" value="watched" {% if filters.watched == 'watched' %}selected{% endif %}>Watched</option>
+            <option class="focusable" value="in_progress" {% if filters.watched == 'in_progress' %}selected{% endif %}>In Progress</option>
         </select>
 
-        <button class="btn" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">
+        <button class="btn focusable" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">
             <span>&times;</span>
             <span>Clear Filters</span>
         </button>
     </div>
 
     <div class="filters letters">
-        <button class="btn letter" onclick="mediaLibrary.startsWith('a')">A</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('b')">B</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('c')">C</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('d')">D</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('e')">E</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('f')">F</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('g')">G</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('h')">H</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('i')">I</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('j')">J</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('k')">K</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('l')">L</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('m')">M</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('n')">N</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('o')">O</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('p')">P</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('q')">Q</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('r')">R</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('s')">S</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('t')">T</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('u')">U</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('v')">V</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('w')">W</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('x')">X</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('y')">Y</button>
-        <button class="btn letter" onclick="mediaLibrary.startsWith('z')">Z</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('a')">A</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('b')">B</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('c')">C</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('d')">D</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('e')">E</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('f')">F</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('g')">G</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('h')">H</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('i')">I</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('j')">J</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('k')">K</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('l')">L</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('m')">M</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('n')">N</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('o')">O</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('p')">P</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('q')">Q</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('r')">R</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('s')">S</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('t')">T</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('u')">U</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('v')">V</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('w')">W</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('x')">X</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('y')">Y</button>
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('z')">Z</button>
     </div>
 </div>
-
-
-
 
 <section>
     {% if media_items %}
     <div class="media-grid">
         {% for item in media_items %}
-        <div class="media-item{% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
+        <div class="media-item focusable {% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}">
             {% if item.type == 'series' %}
             <div class="series-badge">Series</div>
             {% endif %}

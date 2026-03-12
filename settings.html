@@ -6,6 +6,10 @@
     <title>Settings - Media Library</title>
     <link rel="stylesheet" href="/static/css/core.css">
     <link rel="stylesheet" href="/static/css/settings.css">
+
+    <script src="/static/js/spatial_navigation-core.js"></script>
+    <script src="/static/js/spatial-nav.js"></script>
+    <script src="/static/js/keyboard.js"></script>
 </head>
 <body>
     <div class="status-indicator muted" id="status-indicator">
@@ -23,11 +27,11 @@
             <div class="settings-grid">
                 <div class="setting-item">
                     <label for="libraryName">Library Name:</label>
-                    <input type="text" id="libraryName" value="MEDIA LIBRARY" class="setting-input text-input" onchange="savePlayerSettings()">
+                    <input type="text" id="libraryName" value="MEDIA LIBRARY" class="setting-input text-input focusable" onchange="savePlayerSettings()">
                 </div>
                 <div class="setting-item">
                     <label for="tvDetection">TV Detection String:</label>
-                    <input type="text" id="tvDetection" value="smarttv" class="setting-input text-input" onchange="savePlayerSettings()">
+                    <input type="text" id="tvDetection" value="smarttv" class="setting-input text-input focusable" onchange="savePlayerSettings()">
                     <small class="setting-help">String to detect in user agent for applying TV styles</small>
                     <div class="current-user-agent">
                         Current User Agent:
@@ -39,18 +43,18 @@
             <div class="settings-grid">
                 <div class="setting-item">
                     <label for="shortSeek">Short Seek (left/right arrows):</label>
-                    <input type="number" id="shortSeek" min="1" max="60" value="5" class="setting-input" onchange="savePlayerSettings()">
+                    <input type="number" id="shortSeek" min="1" max="60" value="5" class="setting-input focusable" onchange="savePlayerSettings()">
                     <span class="setting-unit">seconds</span>
                 </div>
                 <div class="setting-item">
                     <label for="longSeek">Long Seek (up/down arrows):</label>
-                    <input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input" onchange="savePlayerSettings()">
+                    <input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
                     <span class="setting-unit">seconds</span>
                 </div>
             </div>
             <div class="btn-group">
                 <!-- <button onclick="savePlayerSettings()" class="btn btn-primary">Save Settings</button> -->
-                <button onclick="resetPlayerSettings()" class="btn btn-secondary">Reset to Defaults</button>
+                <button onclick="resetPlayerSettings()" class="btn btn-secondary focusable">Reset to Defaults</button>
             </div>
         </div>
         
@@ -61,7 +65,7 @@
                 <!-- Keyboard shortcuts will be generated automatically -->
             </div>
             <div class="btn-group">
-                <button onclick="resetKeyboardSettings()" class="btn btn-secondary">Reset Keyboard Shortcuts</button>
+                <button onclick="resetKeyboardSettings()" class="btn btn-secondary focusable">Reset Keyboard Shortcuts</button>
             </div>
         </div>
         
@@ -71,14 +75,14 @@
                 <div class="setting-item">
                     <h3>Export Data</h3>
                     <p>Download all your localStorage data including watch progress, watchlist, and other preferences as a JSON file.</p>
-                    <button onclick="exportData()" class="btn btn-primary">Export All Data</button>
+                    <button onclick="exportData()" class="btn btn-primary focusable">Export All Data</button>
                 </div>
                 
                 <div class="setting-item">
                     <h3>Import Data</h3>
                     <p>Import previously exported data. This will overwrite your current localStorage data.</p>
                     <div class="file-input-wrapper">
-                        <button class="btn btn-success">Choose File to Import..</button>
+                        <button class="btn btn-success focusable">Choose File to Import..</button>
                         <input type="file" id="importFile" accept=".json" onchange="importData()">
                     </div>
                 </div>
@@ -95,7 +99,7 @@
                     <h3>⚠️ Danger Zone</h3>
                     <p>Clear your user data (watch progress, watchlist, etc.). Media files stored and their metadata will not be affected.</p>
                     <p>These actions cannot be undone. Please be careful.</p>
-                    <button onclick="clearAllData()" class="btn btn-danger">Clear your user data</button>
+                    <button onclick="clearAllData()" class="btn btn-danger focusable">Clear your user data</button>
                 </div>
             </div>
         </div>
@@ -116,8 +120,8 @@
                     <h3>Library Operations</h3>
                     <p>Scan and regenerate your media library</p>
                     <div class="btn-group">
-                        <button onclick="sendWebSocketCommand('rescan')" class="btn btn-primary">Rescan Library</button>
-                        <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-success">Regenerate All Pages</button>
+                        <button onclick="sendWebSocketCommand('rescan')" class="btn btn-primary focusable">Rescan Library</button>
+                        <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-success focusable">Regenerate All Pages</button>
                     </div>
                 </div>
                 
@@ -125,8 +129,8 @@
                     <h3>System Operations</h3>
                     <p>System and service management</p>
                     <div class="btn-group">
-                        <button onclick="rebootSystem()" class="btn btn-warning">Reboot System</button>
-                        <button onclick="shutdownSystem()" class="btn btn-danger">Shutdown System</button>
+                        <button onclick="rebootSystem()" class="btn btn-warning focusable">Reboot System</button>
+                        <button onclick="shutdownSystem()" class="btn btn-danger focusable">Shutdown System</button>
                     </div>
                 </div>
             </div>
@@ -299,12 +303,12 @@
                     html += `
                         <div class="storage-item">
                             <span class="storage-item-name">
-                                    <a href="${url}" target="_blank" style="color: #007bff; text-decoration: none;">
+                                    <a href="${url}" class="focusable" target="_blank" style="color: #007bff; text-decoration: none;">
                                         ${url}
                                     </a>
                                 </span>
                                 <span class="storage-item-count">
-                                    <button onclick="copyToClipboard('${url}')" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">
+                                    <button onclick="copyToClipboard('${url}')" class="btn btn-secondary focusable" style="padding: 6px 12px; font-size: 0.8rem;">
                                         Copy
                                     </button>
                                 </span>
@@ -320,7 +324,7 @@
                             `
                     ips.slice(1).forEach(ip => {
                         html += `
-                            <button onclick="copyToClipboard('${ip}:${port}')" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.8rem;">
+                            <button onclick="copyToClipboard('${ip}:${port}')" class="btn btn-secondary focusable" style="padding: 6px 12px; font-size: 0.8rem;">
                                 ${ip}:${port}
                             </button>
                         `;
@@ -530,7 +534,7 @@
             
             // Global shortcuts section
             html += '<div class="keyboard-group">';
-            html += '<h4>🌐 Global Shortcuts</h4>';
+            html += '<h4>Global Shortcuts</h4>';
             globalActions.forEach(action => {
                 if (keymap.hasOwnProperty(action)) {
                     html += generateKeyboardField(action, keymap[action]);
@@ -540,7 +544,7 @@
             
             // Video player shortcuts section
             html += '<div class="keyboard-group">';
-            html += '<h4>🎬 Video Player Shortcuts</h4>';
+            html += '<h4>Video Player Shortcuts</h4>';
             playerActions.forEach(action => {
                 if (keymap.hasOwnProperty(action)) {
                     html += generateKeyboardField(action, keymap[action]);
@@ -566,8 +570,9 @@
             return `
                 <div class="keyboard-setting">
                     <label for="key_${action}">${comment}:</label>
-                    <input type="text" 
-                           id="key_${action}" 
+                    <button type="button" class="focusable" onclick="document.getElementById('key_${action}').focus()">Set</button>
+                    <input type="text"
+                           id="key_${action}"
                            value="${displayValue}" 
                            class="setting-input keyboard-input"
                            placeholder="Press any key..."
@@ -635,7 +640,8 @@
             setTimeout(() => {
                 input.style.backgroundColor = '';
                 input.style.color = '';
-            }, 500);
+                input.blur();  // lose focus after imnput - helps with TV
+            }, 666);
             
             console.log(`Keyboard shortcut updated: ${action} = ${displayValue}`);
         }

@@ -318,8 +318,8 @@ function setupGlobalKeyboardShortcuts() {
 document.addEventListener('DOMContentLoaded', function() {
     setupGlobalKeyboardShortcuts();
     const keymap = getKeymap();
-    console.log('🎹 Global keyboard controller initialized');
-    console.log('📋 Current keymap:', keymap);
+    // console.log('🎹 Global keyboard controller initialized');
+    // console.log('📋 Current keymap:', keymap);
 });
 
 // Export functions for global access

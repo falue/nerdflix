@@ -17,12 +17,12 @@
             <div class="header-content" style="padding: 0 20px">
                 <h1 class="logo">Media Library</h1>
                 <nav>
-                    <ul class="desktop-nav">
-                        <li><a href="/index.html" id="library-link">Everything</a></li>
-                        <li><a href="/index.html?type=movie" id="movie-link">Movies</a></li>
-                        <li><a href="/index.html?type=series" id="series-link">Series</a></li>
-                        <li><a href="/index.html?recent=1" id="recent-link">Recent</a></li>
-                        <li><a href="/index.html?watchlist=1" id="watchlist-link">Watchlist</a></li>
+                    <ul>
+                        <li><a href="/index.html" id="library-link" class="focusable">Everything</a></li>
+                        <li><a href="/index.html?type=movie" id="movie-link" class="focusable">Movies</a></li>
+                        <li><a href="/index.html?type=series" id="series-link" class="focusable">Series</a></li>
+                        <li><a href="/index.html?recent=1" id="recent-link" class="focusable">Recent</a></li>
+                        <li><a href="/index.html?watchlist=1" id="watchlist-link" class="focusable">Watchlist</a></li>
                     </ul>
                     <select class="mobile-nav" onchange="window.location.href=this.value">
                         <option value="">Navigate...</option>
@@ -34,32 +34,32 @@
                     </select>
                 </nav>
                 <div class="settings-container">
-                    <button class="settings-btn" id="settings-btn" onclick="toggleSettings()">
-                        ⚙️
+                    <button class="settings-btn focusable" id="settings-btn" onclick="toggleSettings()">
+                        ⚙
                     </button>
                     <div class="settings-popover" id="settings-popover">
                         <div class="settings-content">
                             <h3 style="margin-bottom: .6em;">Settings</h3>
                             <div class="settings-actions">
-                                <button onclick="regenerateAll()" class="settings-btn-action">Update whole library</button>
-                                <button onclick="rebootSystem()" class="settings-btn-action">Reboot System</button>
+                                <button onclick="regenerateAll()" class="settings-btn-action focusable">Update whole library</button>
+                                <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
                                 <div class="settings-actions">
-                                    <button onclick="window.location.href='/settings.html'" class="settings-btn-action">
+                                    <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">
                                         More settings..
                                     </button>
-                                    <button onclick="toggleKeypressDebug()" class="settings-btn-action" id="debug-toggle-btn">
+                                    <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">
                                         🎯 Show Keypress Debug
                                     </button>
                                 </div>
                                 <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
                                 <div id="media-actions" style="display: none;">
                                     <p style="margin: 5px 0; color: #666;">Actions for this media</p>
-                                    <button onclick="generateThisMedia()" class="settings-btn-action">Re-generate this page</button>
-                                    <button onclick="showTmdbIdDialog()" class="settings-btn-action">Set specific TMDB ID</button>
-                                    <button onclick="searchOnTmdb(); event.stopPropagation()" class="settings-btn-action">Search this title on TMDB</button>
+                                    <button onclick="generateThisMedia()" class="settings-btn-action focusable">Re-generate this page</button>
+                                    <button onclick="showTmdbIdDialog()" class="settings-btn-action focusable">Set specific TMDB ID</button>
+                                    <button onclick="searchOnTmdb(); event.stopPropagation()" class="settings-btn-action focusable">Search this title on TMDB</button>
                                 </div>
                             </div>
-                            <button onclick="toggleSettings()" class="settings-close">×</button>
+                            <button onclick="toggleSettings()" class="settings-close focusable">×</button>
                         </div>
                     </div>
                 </div>
@@ -87,14 +87,10 @@
         </div>
     </main>
 
-    <!-- <footer>
-        <div class="container text-center mt-3 mb-2">
-            <p class="text-muted">Media Library © 2024 | Local Network Media Server</p>
-        </div>
-    </footer> -->
-
     <script src="/static/js/core.js?v={{version}}"></script>
     <script src="/static/js/websocket-client.js?v={{version}}"></script>
+    <script src="/static/js/spatial_navigation-core.js?v={{version}}"></script>
+    <script src="/static/js/spatial-nav.js?v={{version}}"></script>
     <script src="/static/js/keyboard.js?v={{version}}"></script>
     <script src="/static/js/video-player.js?v={{version}}"></script>
     <script src="/static/js/app.js?v={{version}}"></script>

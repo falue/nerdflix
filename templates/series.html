@@ -24,7 +24,7 @@
 
 <div class="video-container">
         <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
-        <video id="video-player" class="video-js vjs-default-skin vjs-fluid vjs-16-9" controls preload="metadata" style="width: 100%;" disablepictureinpicture poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
+        <video id="video-player" class="video-js vjs-default-skin vjs-fluid vjs-16-9 focusable" controls preload="metadata" style="width: 100%;" disablepictureinpicture poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% if video_files and video_files|length > 0 %}
             {% for video in video_files %}
             <source src="{{video.path}}" type="video/{{video.format}}">
@@ -59,7 +59,7 @@
                 <h4 style="color: #aaa; margin-bottom: 0.5rem;">Season {{season}}</h4>
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
                     {% for episode in episodes %}
-                    <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
+                    <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                         <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                         {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
                         <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
@@ -76,7 +76,7 @@
         <!-- Season page - show episodes for current season -->
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
             {% for episode in episodes_by_season[season] %}
-            <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
+            <a href="s{{ "%02d"|format(season) }}/s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
                 <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
@@ -86,7 +86,7 @@
             {% endfor %}
         </div>
         <div style="margin-top: 1rem;">
-            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
+            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
         </div>
         {% endif %}
     </div>
@@ -94,28 +94,28 @@
     
     {% if is_episode_page %}
     <!-- Next/Previous navigation -->
-    <div style="margin: 1.5rem 0; display: flex; gap: 1rem; justify-content: space-between;">
+    <div class="nextPrevNavigation" style="margin: 1.5rem 0; display: flex; gap: 1rem; justify-content: space-between;">
         {% set prev_episode = current_episode - 1 %}
         {% set next_episode = current_episode + 1 %}
         {% set prev_exists = true %}
         {% set next_exists = true %}
         
         {% if prev_episode > 0 and prev_exists %}
-        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(prev_episode) }}.html" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
+        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(prev_episode) }}.html" class="focusable" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
             ← Previous Episode
         </a>
         {% else %}
-        <div style="display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
+        <div style="opacity:.5; display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
             ← Previous Episode
         </div>
         {% endif %}
         
         {% if next_exists %}
-        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(next_episode) }}.html" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
+        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(next_episode) }}.html" class="focusable" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
             Next Episode →
         </a>
         {% else %}
-        <div style="display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
+        <div style="opacity:.5; display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
             Next Episode →
         </div>
         {% endif %}
@@ -190,10 +190,10 @@
             {% include 'details.html' %}
              
             <div style="display: flex; gap: 1em; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #444;">
-                <button id="watch-button" class="btn btn-primary" onclick="toggleWatched()" style="width: 100%;">
+                <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()" style="width: 100%;">
                     Mark as Watched
                 </button>
-                <button id="watchlist-button" class="btn btn-primary" onclick="toggleWatchlist(window.currentMediaId)" style="width: 100%;">
+                <button id="watchlist-button" class="btn btn-primary focusable" onclick="toggleWatchlist(window.currentMediaId)" style="width: 100%;">
                     Add to Watchlist
                 </button>
             </div>
@@ -207,7 +207,7 @@
         <h3 style="color: white; margin-bottom: 0.75rem;">More Episodes of Season {{current_season}}</h3>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
             {% for episode in current_season_episodes %}
-            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link {% if episode.get('episode') == current_episode %}current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: {% if episode.get('episode') == current_episode %}#555{% else %}#333{% endif %}; border-radius: 4px; text-decoration: none; color: white; position: relative;">
+            <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable {% if episode.get('episode') == current_episode %}current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: {% if episode.get('episode') == current_episode %}#555{% else %}#333{% endif %}; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
                 <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
@@ -217,7 +217,7 @@
             {% endfor %}
         </div>
         <div style="margin-top: 1rem;">
-            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
+            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
         </div>
     </div>
     {% endif %}

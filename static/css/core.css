@@ -117,7 +117,7 @@ header {
     background: rgba(255, 255, 255, 0.1);
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 8px;
-    padding: 4px 8px;
+    padding: 4.5px 10px;
     cursor: pointer;
     color: white;
     transition: all 0.2s ease;
@@ -337,9 +337,25 @@ nav a:hover, nav a.active {
     position: relative;
 }
 
+/* Spatial navigation focus styles */
+.media-item:focus {
+    outline: 3px solid #007bff;
+    outline-offset: 2px;
+    transform: translateY(-5px);
+    box-shadow: 0 10px 30px rgba(0, 123, 255, 0.3);
+}
+
 .media-item:hover {
     transform: translateY(-5px);
     box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+
+/* General focusable elements */
+.focusable:focus,
+button:focus,
+a:focus {
+    outline: 2px solid #007bff;
+    outline-offset: 2px;
 }
 
 .media-poster {
@@ -583,6 +599,7 @@ body:not(.smart-tv) .filters.letters {
     bottom: 0;
     overflow-y: auto;
     right: 20px;
+    padding: 5px;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
@@ -620,8 +637,9 @@ body:not(.smart-tv) .filters.letters {
     background-color: rgba(0,0,0,.33) !important;
 }
 .filters .letter:focus {
-    background-color: rgba(0,0,0,.33) !important;
+    background-color: rgba(255,255,255,.5) !important;
     border: 1px solid #2196F3;
+    color:black;
 }
 
 .filter-select {
@@ -711,6 +729,7 @@ details summary {
     position: relative;
     padding-left: 1.5rem;
     transition: all 0.3s ease;
+    border-radius: 6px;
 }
 
 details summary::-webkit-details-marker {
@@ -813,9 +832,16 @@ details[open] > p {
 
 /* Responsive */
 /* TV-specific styles */
-body.smart-tv  {
+body.smart-tv {
     margin-top:62px; /* To avoid header overlap of that shit tv bar */
     font-size:1.2em;
+}
+
+body.smart-tv .tv-only {
+    display: initial;
+}
+body:not(.smart-tv) .tv-only {
+    display: none;
 }
 
 .smart-tv .settings-btn {
@@ -913,10 +939,6 @@ body:not(.smart-tv) #player-smarttv {
         gap: 0.25rem;
         justify-content: center;
         max-width: 100%;
-    }
-    
-    /* Hide sticky version on mobile */
-    .filters.letters {
         display: none !important;
     }
     
