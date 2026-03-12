@@ -86,13 +86,50 @@ class MediaLibraryApp:
                 import threading
                 
                 def reboot_in_background():
-                    # Stop services
-                    subprocess.run(['./stop.sh'], cwd='.', capture_output=True, text=True)
-                    time.sleep(2)
-                    # Start services
-                    subprocess.run(['./start.sh'], cwd='.', capture_output=True, text=True)
-                    # Emit completion message
-                    self.emit_status('generating', {'message': 'Done - refresh to see updates'})
+                    import os
+                    import subprocess
+                    
+                    # Create a detached script that will run after this process dies
+                    reboot_script = '''
+import time
+import subprocess
+import sys
+
+print("🔄 Starting reboot process...")
+
+# Stop services
+result = subprocess.run(['./stop.sh'], cwd='.', capture_output=True, text=True)
+print(f"🛑 Stop script output: {result.stdout}")
+if result.stderr:
+    print(f"🛑 Stop script errors: {result.stderr}")
+
+time.sleep(3)
+
+# Start services
+print("🚀 Starting services...")
+result = subprocess.run(['./start.sh'], cwd='.', capture_output=True, text=True)
+print(f"🚀 Start script output: {result.stdout}")
+if result.stderr:
+    print(f"🚀 Start script errors: {result.stderr}")
+
+print("✅ Reboot process completed")
+'''
+                    
+                    # Write the reboot script to a temporary file
+                    with open('/tmp/reboot_helper.py', 'w') as f:
+                        f.write(reboot_script)
+                    
+                    # Make it executable
+                    os.chmod('/tmp/reboot_helper.py', 0o755)
+                    
+                    # Start the detached reboot process
+                    subprocess.Popen([sys.executable, '/tmp/reboot_helper.py'], 
+                                 cwd='.', 
+                                 start_new_session=True,
+                                 stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE)
+                    
+                    print("🔄 Reboot process started in detached mode")
                 
                 # Run in background thread
                 threading.Thread(target=reboot_in_background, daemon=True).start()
