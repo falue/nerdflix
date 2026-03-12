@@ -44,9 +44,6 @@ class MediaLibrary {
         
         // Video player controls
         this.video = document.querySelector('video');
-        if (this.video) {
-            console.log('Video element found');
-        }
         
         // Set current media ID if on media page
         this.setCurrentMediaFromPage();

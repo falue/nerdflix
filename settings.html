@@ -75,7 +75,10 @@
                 <div class="setting-item">
                     <h3>Export Data</h3>
                     <p>Download all your localStorage data including watch progress, watchlist, and other preferences as a JSON file.</p>
-                    <button onclick="exportData()" class="btn btn-primary focusable">Export All Data</button>
+                    <div class="btn-group">
+                        <button onclick="exportData()" class="btn btn-primary focusable">Export All Data</button>
+                        <button onclick="shareData()" class="btn btn-success focusable">Share</button>
+                    </div>
                 </div>
                 
                 <div class="setting-item">
@@ -166,16 +169,20 @@
             return data;
         }
         
-        // Export data as JSON file
-        function exportData() {
+        // Generate export data object (shared between export and share functions)
+        function generateExportData() {
             const data = getMediaLibraryData();
-            const exportObj = {
+            return {
                 version: '1.0',
                 exportDate: new Date().toISOString(),
                 url: window.location.origin,
                 data: data
             };
-            
+        }
+        
+        // Export data as JSON file
+        function exportData() {
+            const exportObj = generateExportData();
             const jsonString = JSON.stringify(exportObj, null, 2);
             const blob = new Blob([jsonString], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -189,6 +196,60 @@
             URL.revokeObjectURL(url);
             
             showNotification('Data exported successfully!', 'success');
+        }
+        
+        // Share data using Web Share API
+        function shareData() {
+            const exportObj = generateExportData();
+            const jsonString = JSON.stringify(exportObj, null, 2);
+            
+            // Try Web Share API first (shows native share dialog)
+            if (navigator.share) {
+                // Try sharing text first (more widely supported)
+                navigator.share({
+                    title: 'Media Library Backup',
+                    text: `Media library backup from ${new Date().toLocaleDateString()}\n\n${jsonString}`,
+                    url: window.location.origin
+                }).then(() => {
+                    showNotification('Data shared successfully!', 'success');
+                }).catch((error) => {
+                    console.log('Share cancelled or failed:', error);
+                    // Don't show error for user cancellation
+                    if (error.name !== 'AbortError') {
+                        shareToClipboard(jsonString);
+                    }
+                });
+            } else {
+                // Fallback to clipboard if Web Share API not available
+                shareToClipboard(jsonString);
+            }
+        }
+        
+        // Share to clipboard with fallback
+        function shareToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showNotification('Data copied to clipboard! You can paste it anywhere.', 'success');
+            }).catch(() => {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = text;
+                textArea.style.position = 'fixed';
+                textArea.style.left = '-999999px';
+                textArea.style.top = '-999999px';
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                
+                try {
+                    document.execCommand('copy');
+                    showNotification('Data copied to clipboard! You can paste it anywhere.', 'success');
+                } catch (err) {
+                    console.error('Failed to copy text: ', err);
+                    showNotification('Failed to copy data. Please use Export instead.', 'error');
+                }
+                
+                document.body.removeChild(textArea);
+            });
         }
         
         // Import data from JSON file
