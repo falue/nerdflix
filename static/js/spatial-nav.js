@@ -110,12 +110,15 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if(element.tagName === 'INPUT') {
                 // For inputs, trigger focus
                 element.blur();  // Good for tv
-            } else if (element.classList.contains('media-item') || element.tagName === 'DETAILS') {
+            } else if (element.tagName === 'SUMMARY') {
+                // For summary elements, trigger open
+                console.log("open?");
+                element.open="true";
+            } else if (element.classList.contains('media-item')) {
                 // For media items, trigger click
-                console.log("clicked??")
                 element.click();
             } else {
-                console.log('Something else: ', element.tagName, element.className);
+                console.log('Something else: ', element, element.tagName, element.className);
             }
         });
         

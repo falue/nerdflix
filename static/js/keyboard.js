@@ -268,7 +268,7 @@ function setupGlobalKeyboardShortcuts() {
             e.preventDefault();
             e.stopPropagation();
         } else if(!isVideoPlayerFocused && !isVideoPlayerPlaying && videoCommands.includes(actions[0])) {
-            // If no video player present, and the function is onyl for video playback,
+            // If no video player present, and the function is only for video playback,
             // commence to use spatial navigation
             // console.log("Video not focused, not a video command and not playing - comence with only spatial navigation");
             return
