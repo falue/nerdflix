@@ -203,25 +203,18 @@
             const exportObj = generateExportData();
             const jsonString = JSON.stringify(exportObj, null, 2);
             
-            // Try Web Share API first (shows native share dialog)
+            // Use native share with plain text
             if (navigator.share) {
-                // Try sharing text first (more widely supported)
                 navigator.share({
                     title: 'Media Library Backup',
-                    text: `Media library backup from ${new Date().toLocaleDateString()}\n\n${jsonString}`,
-                    url: window.location.origin
+                    text: `Media library backup from ${new Date().toLocaleDateString()}\n\n${jsonString}`
                 }).then(() => {
                     showNotification('Data shared successfully!', 'success');
                 }).catch((error) => {
                     console.log('Share cancelled or failed:', error);
-                    // Don't show error for user cancellation
-                    if (error.name !== 'AbortError') {
-                        shareToClipboard(jsonString);
-                    }
                 });
             } else {
-                // Fallback to clipboard if Web Share API not available
-                shareToClipboard(jsonString);
+                showNotification('Web Share API not supported in this browser', 'error');
             }
         }
         
