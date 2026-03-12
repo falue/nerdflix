@@ -649,6 +649,85 @@ class MediaLibrary {
             notification.style.background = '#f44336';
         }
     }
+    
+    randomUnwatched() {
+        const mediaItems = document.querySelectorAll('.media-item');
+        const unwatchedItems = [];
+        
+        // Get current filter values
+        const searchInput = document.querySelector('.search-input');
+        const typeSelect = document.querySelector('select[name="type"]');
+        const genreSelect = document.querySelector('select[name="genre"]');
+        const yearSelect = document.querySelector('select[name="year"]');
+        const watchedSelect = document.querySelector('select[name="watched"]');
+        
+        const query = (searchInput?.value || '').trim().toLowerCase();
+        const type = typeSelect?.value || '';
+        const genre = genreSelect?.value || '';
+        const year = yearSelect?.value || '';
+        const watched = watchedSelect?.value || '';
+        
+        // Collect all unwatched items that match current filters
+        mediaItems.forEach(item => {
+            const itemType = item.dataset.mediaType || '';
+            const itemYear = item.dataset.year || '';
+            const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
+            const itemSearch = (item.dataset.search || '').toLowerCase();
+            const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
+            const isWatched = item.classList.contains('watched');
+            const progressBar = item.querySelector('.progress-bar-item');
+            const hasProgress = progressBar && progressBar.style.width && 
+                               parseInt(progressBar.style.width.replace('%', '')) > 0;
+            
+            // Apply same filter logic as applySearchAndFilters
+            let ok = true;
+            if (type && itemType !== type) ok = false;
+            if (ok && year && itemYear) {
+                const itemYearNum = parseInt(itemYear);
+                if (!isNaN(itemYearNum)) {
+                    const decade = Math.floor(itemYearNum / 10) * 10;
+                    const decadeLabel = `${decade}s`;
+                    ok = decadeLabel === year;
+                } else {
+                    ok = false;
+                }
+            }
+            if (ok && genre && !itemGenres.includes(genre)) ok = false;
+            if (ok && watched === 'unwatched' && isWatched) ok = false;
+            if (ok && watched === 'watched' && !isWatched) ok = false;
+            if (ok && watched === 'in_progress') {
+                const progressPercent = parseInt(progressBar?.style.width?.replace('%', '') || '0');
+                if (progressPercent <= 0 || progressPercent >= 95) ok = false;
+            }
+            if (ok && query) {
+                ok = itemSearch.includes(query);
+            }
+            
+            if (ok && !isWatched && !hasProgress) {
+                unwatchedItems.push(item);
+            }
+        });
+        
+        if (unwatchedItems.length === 0) {
+            this.showNotification('No unwatched movies found in current view');
+            return;
+        }
+        
+        // Pick a random unwatched item
+        const randomIndex = Math.floor(Math.random() * unwatchedItems.length);
+        const selectedItem = unwatchedItems[randomIndex];
+        
+        // Hide all items except the selected one
+        mediaItems.forEach(item => {
+            item.style.display = item === selectedItem ? '' : 'none';
+        });
+        
+        // Update found count
+        const foundCount = document.querySelector('.found-count');
+        if (foundCount) {
+            foundCount.textContent = '1 random unwatched movie';
+        }
+    }
 }
 
 // Initialize when DOM is ready
