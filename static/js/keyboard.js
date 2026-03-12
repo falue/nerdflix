@@ -231,6 +231,17 @@ function setupGlobalKeyboardShortcuts() {
         // Has anything spatial navigation focus? or has user clicked anywhere?
         let nothingHasFocus = !document.activeElement || document.activeElement === document.body;
 
+        let videoCommands = [
+            'seek_backward_short',
+            'seek_forward_short',
+            'seek_backward_long',
+            'seek_forward_long',
+            'toggle_playpause',
+            'toggle_playpause_alt',
+            'toggle_fullscreen',
+            'cycle_captions'
+        ];
+
         // If arrow keys where used but the video is playing,
         // or its paused and focused and i pressed space to play:
         // Prevent further spatial navigation
@@ -256,8 +267,10 @@ function setupGlobalKeyboardShortcuts() {
             // console.log("if nothing focusable is focused, space and enter triggers video functions");
             e.preventDefault();
             e.stopPropagation();
-        } else if(!isVideoPlayerFocused && !isVideoPlayerPlaying) {
-            //console.log("Video not focused and not playing - comence with spatial navigation");
+        } else if(!isVideoPlayerFocused && !isVideoPlayerPlaying && videoCommands.includes(actions[0])) {
+            // If no video player present, and the function is onyl for video playback,
+            // commence to use spatial navigation
+            // console.log("Video not focused, not a video command and not playing - comence with only spatial navigation");
             return
         }
 
