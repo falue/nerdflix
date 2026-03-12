@@ -11,7 +11,6 @@ const defaultKeymap = {
     'navigate_recent': {value: '4', modifiers: [], comment: 'Navigate to Recent'},
     'navigate_watchlist': {value: '5', modifiers: [], comment: 'Navigate to Watchlist'},
     'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
-    'toggle_settings': {value: 'Escape', modifiers: [], comment: 'Toggle settings menu'},
     
     // Video player shortcuts (only work when player exists)
     'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
@@ -252,12 +251,6 @@ function setupGlobalKeyboardShortcuts() {
                     
                 case 'navigate_settings':
                     navigateToSection('settings');
-                    break;
-                    
-                case 'toggle_settings':
-                    if (typeof toggleSettings === 'function') {
-                        toggleSettings();
-                    }
                     break;
                 
                 // ===== VIDEO PLAYER ACTIONS =====
