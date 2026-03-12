@@ -9,6 +9,7 @@ class MediaLibrary {
     constructor() {
         this.currentMedia = null;
         this.video = null;
+        this.lastRandomUnwatched = null; // Track last random selection
         // console.log('MediaLibrary initialized');
         this.init();
     }
@@ -713,20 +714,32 @@ class MediaLibrary {
             return;
         }
         
-        // Pick a random unwatched item
-        const randomIndex = Math.floor(Math.random() * unwatchedItems.length);
-        const selectedItem = unwatchedItems[randomIndex];
+        // Pick a random unwatched item, avoiding the same one as last time
+        let selectedItem;
+        if (unwatchedItems.length === 1) {
+            // Only one item available, use it
+            selectedItem = unwatchedItems[0];
+        } else {
+            // Multiple items available, avoid the last selected one
+            let attempts = 0;
+            const maxAttempts = 10; // Prevent infinite loop
+            
+            do {
+                const randomIndex = Math.floor(Math.random() * unwatchedItems.length);
+                selectedItem = unwatchedItems[randomIndex];
+                attempts++;
+            } while (selectedItem === this.lastRandomUnwatched && attempts < maxAttempts);
+            
+            // If we somehow couldn't find a different item (very unlikely), just use the random one
+        }
+        
+        // Store the selected item for next time
+        this.lastRandomUnwatched = selectedItem;
         
         // Hide all items except the selected one
         mediaItems.forEach(item => {
             item.style.display = item === selectedItem ? '' : 'none';
         });
-        
-        // Update found count
-        const foundCount = document.querySelector('.found-count');
-        if (foundCount) {
-            foundCount.textContent = '1 random unwatched movie';
-        }
     }
 }
 
