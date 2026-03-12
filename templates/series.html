@@ -409,7 +409,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // Global keyboard shortcuts (works without video focus)
-document.addEventListener('keydown', function(e) {
+/* document.addEventListener('keydown', function(e) {
     if (!player) return;
     if (isTypingContext(e.target)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -443,7 +443,7 @@ document.addEventListener('keydown', function(e) {
         e.preventDefault();
         cycleCaptions();
     }
-});
+}); */
 
 function cycleCaptions() {
     if (!player) return;

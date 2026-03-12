@@ -719,6 +719,29 @@ footer p {
     background: #4CAF50 !important; /* Green color when fully watched */
 }
 
+/* VIDEO JS */
+.video-js::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, .25);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 666ms ease-in-out;
+    z-index: -1;
+}
+
+.video-js:focus::after,
+.video-js:focus-within::after {
+    opacity: 1;
+}
+
+.video-js:focus {
+    z-index: 6;
+}
+
 /* Details/Summary animations */
 details {
     transition: all 0.3s ease;

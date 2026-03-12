@@ -207,9 +207,9 @@ function setupGlobalKeyboardShortcuts() {
         } else if (code && code.startsWith('Arrow')) {
             actualKey = code;
         } else if (code === 'Enter') {
-            actualKey = 'Enter';
+            actualKey = 'enter';
         } else if (code === 'Escape') {
-            actualKey = 'Escape';
+            actualKey = 'escape';
         }
         
         // Create key string for lookup
@@ -222,6 +222,8 @@ function setupGlobalKeyboardShortcuts() {
         actions.forEach(action => {
             e.preventDefault();
             e.stopPropagation();
+
+            let hasVideoPlayer = typeof window.player !== 'undefined' && window.player;
             
             switch(action) {
                 // ===== GLOBAL ACTIONS =====
@@ -255,7 +257,7 @@ function setupGlobalKeyboardShortcuts() {
                 
                 // ===== VIDEO PLAYER ACTIONS =====
                 case 'seek_backward_short':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         const settings = getPlayerSettings();
                         const shortSeek = settings ? settings.shortSeek : 5;
                         seekBy(-shortSeek);
@@ -263,7 +265,7 @@ function setupGlobalKeyboardShortcuts() {
                     break;
                     
                 case 'seek_forward_short':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         const settings = getPlayerSettings();
                         const shortSeek = settings ? settings.shortSeek : 5;
                         seekBy(shortSeek);
@@ -271,7 +273,7 @@ function setupGlobalKeyboardShortcuts() {
                     break;
                     
                 case 'seek_backward_long':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         const settings = getPlayerSettings();
                         const longSeek = settings ? settings.longSeek : 30;
                         seekBy(-longSeek);
@@ -279,7 +281,7 @@ function setupGlobalKeyboardShortcuts() {
                     break;
                     
                 case 'seek_forward_long':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         const settings = getPlayerSettings();
                         const longSeek = settings ? settings.longSeek : 30;
                         seekBy(longSeek);
@@ -288,19 +290,19 @@ function setupGlobalKeyboardShortcuts() {
                     
                 case 'toggle_playpause':
                 case 'toggle_playpause_alt':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         togglePlayPause();
                     }
                     break;
                     
                 case 'toggle_fullscreen':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         toggleFullscreen();
                     }
                     break;
                     
                 case 'cycle_captions':
-                    if (typeof window.player !== 'undefined' && window.player) {
+                    if (hasVideoPlayer) {
                         cycleCaptions();
                     }
                     break;

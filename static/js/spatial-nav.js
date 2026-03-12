@@ -20,7 +20,6 @@ document.addEventListener('DOMContentLoaded', () => {
             selector: '.media-item.focusable, .movie-details .focusable, .nextPrevNavigation .focusable, .episode-link.focusable',
             straightOnly: false,
             restrict: 'self-first',
-            defaultElement: '.media-item.focusable:first-child'
         });
         
         // Define filters section (all focusable elements in filter area)
@@ -42,21 +41,14 @@ document.addEventListener('DOMContentLoaded', () => {
         SpatialNavigation.add('navigation', {
             selector: 'header .focusable, .settings-container .focusable',
             straightOnly: false,
-            restrict: 'self-first'
+            restrict: 'self-first',
         });
-        
-        // Define settings section
-        /* SpatialNavigation.add('settings', {
-            selector: '.settings-container .focusable',
-            straightOnly: false,
-            restrict: 'self-only'
-        }); */
         
         // Make elements focusable
         SpatialNavigation.makeFocusable();
         
         // Set default section to main content
-        SpatialNavigation.setDefaultSection('main-content');
+        SpatialNavigation.setDefaultSection('navigation');
         
         // Add smooth scrolling on focus
         document.addEventListener('sn:focused', (e) => {
@@ -115,10 +107,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log('Activating SELECT');
                 // send a space command to the element
                 console.log("doesnt work to open :(");
-                // element.size="30";
             } else if(element.tagName === 'INPUT') {
                 // For inputs, trigger focus
-                element.blur();  // could be focus(), but 
+                element.blur();  // Good for tv
             } else if (element.classList.contains('media-item') || element.tagName === 'SUMMARY') {
                 // For media items, trigger click
                 element.click();
