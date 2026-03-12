@@ -1,0 +1,302 @@
+// Global Keyboard Controller - Handles keyboard shortcuts on all pages
+
+// ===== DEFAULT KEYBOARD MAPPINGS =====
+
+const defaultKeymap = {
+    // Global shortcuts (work on all pages)
+    'test': {value: 'w', comment: 'Test key - logs console message'},
+    'navigate_library': {value: '1', comment: 'Navigate to Library'},
+    'navigate_movies': {value: '2', comment: 'Navigate to Movies'},
+    'navigate_series': {value: '3', comment: 'Navigate to Series'},
+    'navigate_recent': {value: '4', comment: 'Navigate to Recent'},
+    'navigate_watchlist': {value: '5', comment: 'Navigate to Watchlist'},
+    'navigate_settings': {value: 's', comment: 'Navigate to Settings'},
+    'toggle_settings': {value: 'Escape', comment: 'Toggle settings menu'},
+    
+    // Video player shortcuts (only work when player exists)
+    'seek_backward_short': {value: 'ArrowLeft', comment: 'Seek backward (short)'},
+    'seek_forward_short': {value: 'ArrowRight', comment: 'Seek forward (short)'},
+    'seek_backward_long': {value: 'ArrowUp', comment: 'Seek backward (long)'},
+    'seek_forward_long': {value: 'ArrowDown', comment: 'Seek forward (long)'},
+    'toggle_playpause': {value: ' ', comment: 'Toggle play/pause'},
+    'toggle_playpause_alt': {value: 'Enter', comment: 'Alt. toggle play/pause'},
+    'toggle_fullscreen': {value: 'f', comment: 'Toggle fullscreen'},
+    'cycle_captions': {value: 'c', comment: 'Cycle through captions'}
+};
+
+const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions'];
+
+// ===== KEYMAP MANAGEMENT =====
+
+function getKeymap() {
+    const savedKeymap = localStorage.getItem('keymap');
+    if (savedKeymap) {
+        try {
+            const customKeymap = JSON.parse(savedKeymap);
+            return { ...defaultKeymap, ...customKeymap };
+        } catch (e) {
+            console.warn('Invalid keymap in localStorage, using defaults');
+        }
+    }
+    return defaultKeymap;
+}
+
+function saveKeymap(keymap) {
+    localStorage.setItem('keymap', JSON.stringify(keymap));
+}
+
+function resetKeymap() {
+    localStorage.removeItem('keymap');
+    console.log('Keymap reset to defaults');
+}
+
+// Create reverse lookup for efficient key handling
+function createKeyLookup(keymap) {
+    const lookup = {};
+    Object.keys(keymap).forEach(action => {
+        const key = keymap[action].value;
+        if (!lookup[key]) {
+            lookup[key] = [];
+        }
+        lookup[key].push(action);
+    });
+    return lookup;
+}
+
+// ===== UTILITY FUNCTIONS =====
+
+function isTypingContext(element) {
+    const tagName = element.tagName.toLowerCase();
+    return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || 
+           element.contentEditable === 'true' || element.isContentEditable;
+}
+
+function getPlayerSettings() {
+    const defaults = {
+        shortSeek: 5,
+        longSeek: 30,
+        libraryName: 'MEDIA LIBRARY',
+        tvDetection: 'smarttv'
+    };
+    
+    const saved = localStorage.getItem('general_settings');
+    if (saved) {
+        try {
+            return { ...defaults, ...JSON.parse(saved) };
+        } catch (e) {
+            console.warn('Invalid player settings, using defaults');
+        }
+    }
+    return defaults;
+}
+
+// ===== VIDEO PLAYER SPECIFIC FUNCTIONS =====
+
+function seekBy(seconds) {
+    if (typeof window.player !== 'undefined' && window.player) {
+        const currentTime = window.player.currentTime();
+        window.player.currentTime(currentTime + seconds);
+    }
+}
+
+function cycleCaptions() {
+    if (typeof window.player !== 'undefined' && window.player) {
+        const tracks = window.player.textTracks();
+        const enabledTracks = Array.from(tracks).filter(t => t.mode === 'showing');
+        const disabledTracks = Array.from(tracks).filter(t => t.mode === 'disabled');
+        
+        if (enabledTracks.length > 0) {
+            enabledTracks[0].mode = 'disabled';
+            if (disabledTracks.length > 0) {
+                disabledTracks[0].mode = 'showing';
+            }
+        } else if (disabledTracks.length > 0) {
+            disabledTracks[0].mode = 'showing';
+        }
+    }
+}
+
+function toggleFullscreen() {
+    if (typeof window.player !== 'undefined' && window.player) {
+        try {
+            if (window.player.isFullscreen && window.player.isFullscreen()) {
+                window.player.exitFullscreen();
+            } else {
+                window.player.requestFullscreen();
+            }
+        } catch (e) {
+            console.error('Fullscreen error:', e);
+        }
+    }
+}
+
+function togglePlayPause() {
+    if (typeof window.player !== 'undefined' && window.player) {
+        if (window.player.paused()) {
+            window.player.play();
+        } else {
+            window.player.pause();
+        }
+    }
+}
+
+// ===== NAVIGATION FUNCTIONS =====
+
+function navigateToSection(section) {
+    const baseUrl = window.location.origin;
+    switch(section) {
+        case 'library':
+            window.location.href = `${baseUrl}/index.html`;
+            break;
+        case 'movies':
+            window.location.href = `${baseUrl}/index.html?type=movie`;
+            break;
+        case 'series':
+            window.location.href = `${baseUrl}/index.html?type=series`;
+            break;
+        case 'recent':
+            window.location.href = `${baseUrl}/index.html?recent=1`;
+            break;
+        case 'watchlist':
+            window.location.href = `${baseUrl}/index.html?watchlist=1`;
+            break;
+        case 'settings':
+            window.location.href = `${baseUrl}/settings.html`;
+            break;
+    }
+}
+
+// ===== GLOBAL KEYBOARD HANDLER =====
+
+function setupGlobalKeyboardShortcuts() {
+    document.addEventListener('keydown', function(e) {
+        // Ignore if typing in input fields
+        if (isTypingContext(e.target)) return;
+        
+        // Ignore modifier keys
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        const key = e.key;
+        const keymap = getKeymap();
+        const keyLookup = createKeyLookup(keymap);
+        
+        // Get actions for this key
+        const actions = keyLookup[key] || [];
+        
+        // Process each action for this key
+        actions.forEach(action => {
+            e.preventDefault();
+            
+            switch(action) {
+                // ===== GLOBAL ACTIONS =====
+                case 'test':
+                    console.log('🎯 Global keyboard controller is working! Key pressed:', key);
+                    break;
+                    
+                case 'navigate_library':
+                    navigateToSection('library');
+                    break;
+                    
+                case 'navigate_movies':
+                    navigateToSection('movies');
+                    break;
+                    
+                case 'navigate_series':
+                    navigateToSection('series');
+                    break;
+                    
+                case 'navigate_recent':
+                    navigateToSection('recent');
+                    break;
+                    
+                case 'navigate_watchlist':
+                    navigateToSection('watchlist');
+                    break;
+                    
+                case 'navigate_settings':
+                    navigateToSection('settings');
+                    break;
+                    
+                case 'toggle_settings':
+                    if (typeof toggleSettings === 'function') {
+                        toggleSettings();
+                    }
+                    break;
+                
+                // ===== VIDEO PLAYER ACTIONS =====
+                case 'seek_backward_short':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        const settings = getPlayerSettings();
+                        const shortSeek = settings ? settings.shortSeek : 5;
+                        seekBy(-shortSeek);
+                    }
+                    break;
+                    
+                case 'seek_forward_short':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        const settings = getPlayerSettings();
+                        const shortSeek = settings ? settings.shortSeek : 5;
+                        seekBy(shortSeek);
+                    }
+                    break;
+                    
+                case 'seek_backward_long':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        const settings = getPlayerSettings();
+                        const longSeek = settings ? settings.longSeek : 30;
+                        seekBy(-longSeek);
+                    }
+                    break;
+                    
+                case 'seek_forward_long':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        const settings = getPlayerSettings();
+                        const longSeek = settings ? settings.longSeek : 30;
+                        seekBy(longSeek);
+                    }
+                    break;
+                    
+                case 'toggle_playpause':
+                case 'toggle_playpause_alt':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        togglePlayPause();
+                    }
+                    break;
+                    
+                case 'toggle_fullscreen':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        toggleFullscreen();
+                    }
+                    break;
+                    
+                case 'cycle_captions':
+                    if (typeof window.player !== 'undefined' && window.player) {
+                        cycleCaptions();
+                    }
+                    break;
+                    
+                default:
+                    console.warn('Unknown keyboard action:', action);
+            }
+        });
+    });
+}
+
+// ===== INITIALIZATION =====
+
+// Initialize keyboard shortcuts when DOM is ready
+document.addEventListener('DOMContentLoaded', function() {
+    setupGlobalKeyboardShortcuts();
+    const keymap = getKeymap();
+    console.log('🎹 Global keyboard controller initialized');
+    console.log('📋 Current keymap:', keymap);
+});
+
+// Export functions for global access
+window.setupGlobalKeyboardShortcuts = setupGlobalKeyboardShortcuts;
+window.seekBy = seekBy;
+window.cycleCaptions = cycleCaptions;
+window.getKeymap = getKeymap;
+window.saveKeymap = saveKeymap;
+window.resetKeymap = resetKeymap;
+window.defaultKeymap = defaultKeymap;

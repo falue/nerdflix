@@ -35,7 +35,7 @@
                     </div>
                 </div>
             </div>
-            <p>Configure video player behavior and keyboard shortcuts:</p>
+            <p>Configure video player behavior:</p>
             <div class="settings-grid">
                 <div class="setting-item">
                     <label for="shortSeek">Short Seek (left/right arrows):</label>
@@ -51,6 +51,17 @@
             <div class="btn-group">
                 <!-- <button onclick="savePlayerSettings()" class="btn btn-primary">Save Settings</button> -->
                 <button onclick="resetPlayerSettings()" class="btn btn-secondary">Reset to Defaults</button>
+            </div>
+        </div>
+        
+        <div class="settings-section">
+            <h2>Keyboard Shortcuts</h2>
+            <p>Customize keyboard shortcuts for navigation and video control:</p>
+            <div class="settings-grid" id="keyboard-shortcuts-grid">
+                <!-- Keyboard shortcuts will be generated automatically -->
+            </div>
+            <div class="btn-group">
+                <button onclick="resetKeyboardSettings()" class="btn btn-secondary">Reset Keyboard Shortcuts</button>
             </div>
         </div>
         
@@ -124,6 +135,7 @@
 
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script src="/static/js/websocket-client.js"></script>
+    <script src="/static/js/keyboard.js"></script>
     <script>
         // Get all localStorage keys related to the media library
         function getMediaLibraryData() {
@@ -131,7 +143,8 @@
             const mediaKeys = [
                 'media_progress',
                 'media_watchlist',
-                'general_settings'
+                'general_settings',
+                'keymap'
             ];
             
             // Only get current media keys
@@ -198,12 +211,12 @@
                     
                     // Confirm import
                     const itemCount = Object.keys(importObj.data).length;
-                    if (!confirm(`Import ${itemCount} data items? This will overwrite your current data.`)) {
+                    if (!confirm(`Import ${itemCount} data items? This will overwrite your current data including keyboard mappings.`)) {
                         return;
                     }
                     
                     // Clear existing media-related data
-                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings'];
+                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap'];
                     mediaKeys.forEach(key => localStorage.removeItem(key));
                     
                     // Import new data
@@ -234,7 +247,7 @@
         
         // Clear all media-related data
         function clearAllData() {
-            if (!confirm('Are you sure you want to clear ALL media library data? This includes watch progress, watchlist, and all other preferences. This action cannot be undone.')) {
+            if (!confirm('Are you sure you want to clear ALL media library data? This includes watch progress, watchlist, keyboard mappings, and all other preferences. This action cannot be undone.')) {
                 return;
             }
             
@@ -242,7 +255,7 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
@@ -499,11 +512,113 @@
             document.title = `Settings - ${settings.libraryName}`;
         }
         
+        // ===== KEYBOARD SETTINGS FUNCTIONS =====
+        
+        function generateKeyboardFields() {
+            const grid = document.getElementById('keyboard-shortcuts-grid');
+            if (!grid) return;
+            
+            const keymap = getKeymap();
+            
+            let html = '';
+            
+            // Group by category
+            const globalActions = ['test', 'navigate_library', 'navigate_movies', 'navigate_series', 'navigate_recent', 'navigate_watchlist', 'navigate_settings', 'toggle_settings'];
+            const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions'];
+            
+            html += '<div class="keyboard-settings-list">';
+            
+            // Global shortcuts section
+            html += '<div class="keyboard-group">';
+            html += '<h4>🌐 Global Shortcuts</h4>';
+            globalActions.forEach(action => {
+                if (keymap.hasOwnProperty(action)) {
+                    html += generateKeyboardField(action, keymap[action]);
+                }
+            });
+            html += '</div>';
+            
+            // Video player shortcuts section
+            html += '<div class="keyboard-group">';
+            html += '<h4>🎬 Video Player Shortcuts</h4>';
+            playerActions.forEach(action => {
+                if (keymap.hasOwnProperty(action)) {
+                    html += generateKeyboardField(action, keymap[action]);
+                }
+            });
+            html += '</div>';
+            
+            html += '</div>';
+            
+            grid.innerHTML = html;
+        }
+        
+        function generateKeyboardField(action, keyData) {
+            const key = keyData.value;
+            const comment = keyData.comment;
+            
+            return `
+                <div class="keyboard-setting">
+                    <label for="key_${action}">${comment}:</label>
+                    <input type="text" 
+                           id="key_${action}" 
+                           value="${key}" 
+                           class="setting-input keyboard-input"
+                           placeholder="Press any key..."
+                           onkeydown="handleKeyCapture(event, '${action}')"
+                           onfocus="this.select()"
+                           title="Click here and press any key to set shortcut">
+                </div>
+            `;
+        }
+        
+        function handleKeyCapture(event, action) {
+            event.preventDefault();
+            event.stopPropagation();
+            
+            const key = event.key;
+            const input = event.target;
+            
+            // Don't allow modifier keys alone
+            if (key === 'Control' || key === 'Alt' || key === 'Shift' || key === 'Meta') {
+                return;
+            }
+            
+            // Update input field
+            input.value = key;
+            
+            // Save to localStorage
+            const keymap = getKeymap();
+            keymap[action].value = key;
+            saveKeymap(keymap);
+            
+            // Show success feedback
+            input.style.backgroundColor = '#28a745';
+            input.style.color = 'white';
+            setTimeout(() => {
+                input.style.backgroundColor = '';
+                input.style.color = '';
+            }, 500);
+            
+            console.log(`Keyboard shortcut updated: ${action} = ${key}`);
+        }
+        
+        function resetKeyboardSettings() {
+            if (!confirm('Reset all keyboard shortcuts to default values?')) {
+                return;
+            }
+            
+            resetKeymap();
+            generateKeyboardFields();
+            showNotification('Keyboard shortcuts reset to defaults', 'info');
+        }
+        
         // Initialize on page load
         document.addEventListener('DOMContentLoaded', () => {
             updateStorageInfo();
             updateNetworkInfo();
             loadPlayerSettings();
+            generateKeyboardFields();
             
             // Initialize WebSocket client
             if (typeof initializeWebSocketClient === 'function') {

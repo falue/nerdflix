@@ -100,51 +100,6 @@ function exitFullscreenIfNeeded() {
     }
 }
 
-// ===== KEYBOARD SHORTCUTS =====
-
-function setupVideoKeyboardShortcuts() {
-    document.addEventListener('keydown', function(e) {
-        if (!player) return;
-        if (isTypingContext(e.target)) return;
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-        // Get player settings
-        const settings = getPlayerSettings();
-        const shortSeek = settings ? settings.shortSeek : 5;
-        const longSeek = settings ? settings.longSeek : 30;
-
-        const key = e.key;
-        if (key === 'ArrowLeft') {
-            e.preventDefault();
-            seekBy(-shortSeek);
-        } else if (key === 'ArrowRight') {
-            e.preventDefault();
-            seekBy(shortSeek);
-        } else if (key === 'ArrowUp') {
-            e.preventDefault();
-            seekBy(longSeek);
-        } else if (key === 'ArrowDown') {
-            e.preventDefault();
-            seekBy(-longSeek);
-        } else if (key === ' ' || key === 'Spacebar' || key === 'Enter') {
-            e.preventDefault();
-            if (player.paused()) player.play();
-            else player.pause();
-        } else if (key === 'f' || key === 'F') {
-            e.preventDefault();
-            try {
-                if (player.isFullscreen && player.isFullscreen()) player.exitFullscreen();
-                else player.requestFullscreen();
-            } catch (e) {
-                console.error('Fullscreen error:', e);
-            }
-        } else if (key === 'c' || key === 'C') {
-            e.preventDefault();
-            cycleCaptions();
-        }
-    });
-}
-
 // ===== VIDEO PLAYER INITIALIZATION =====
 
 function initializeVideoPlayer() {
@@ -156,8 +111,6 @@ function initializeVideoPlayer() {
         if (typeof window.mediaLibrary !== 'undefined') {
             window.mediaLibrary.setupVideoJsTracking();
         }
-        
-        setupVideoKeyboardShortcuts();
         
         // Setup error handling
         const errBox = document.getElementById('player-error');
@@ -213,5 +166,4 @@ window.enableSubtitle = enableSubtitle;
 window.seekBy = seekBy;
 window.cycleCaptions = cycleCaptions;
 window.exitFullscreenIfNeeded = exitFullscreenIfNeeded;
-window.setupVideoKeyboardShortcuts = setupVideoKeyboardShortcuts;
 window.initializeVideoPlayer = initializeVideoPlayer;
