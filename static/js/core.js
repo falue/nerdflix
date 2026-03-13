@@ -823,7 +823,8 @@ class MediaLibrary {
 
         for(let dice = 0; dice < diceRolls; dice++) {
             let duration = 444/(diceRolls-(dice+1));
-            let currentPickMediaId = this.pickRandomMovie(unwatchedItems);
+            let isFinalRoll = (dice === diceRolls - 1);
+            let currentPickMediaId = this.pickRandomMovie(unwatchedItems, isFinalRoll);
             console.log("currentPickMediaId", currentPickMediaId);
             await new Promise(resolve => setTimeout(resolve, duration));
         }
@@ -843,7 +844,7 @@ class MediaLibrary {
         }
     }
     
-    pickRandomMovie(precomputedItems = null) {
+    pickRandomMovie(precomputedItems = null, updateLastRandom = true) {
         const unwatchedItems = precomputedItems || this.getFilteredUnwatchedItems();
         
         if (unwatchedItems.length === 0) {
@@ -870,8 +871,10 @@ class MediaLibrary {
             // If we somehow couldn't find a different item (very unlikely), just use the random one
         }
         
-        // Store the selected item for next time
-        this.lastRandomUnwatched = selectedItem;
+        // Only store the selected item for next time if this is the final roll
+        if (updateLastRandom) {
+            this.lastRandomUnwatched = selectedItem;
+        }
         
         // Hide all items except the selected one
         let winnerMediaId = '';
