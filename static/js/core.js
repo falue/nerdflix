@@ -264,6 +264,9 @@ class MediaLibrary {
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
         
+        // Remove any dice effects when filtering
+        mediaGrid.classList.remove('dice-shake', 'dice-confetti');
+        
         const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
         const watchlistData = this.getWatchlistData();
         let found = 0;
@@ -295,6 +298,9 @@ class MediaLibrary {
     applyRecentSorting() {
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
+        
+        // Remove any dice effects when sorting
+        mediaGrid.classList.remove('dice-shake', 'dice-confetti');
         
         const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
         
@@ -345,6 +351,12 @@ class MediaLibrary {
     }
 
     applySearchAndFilters({ q, type, genre, year, watched, startsWith }) {
+        // Remove any dice effects when filtering
+        const mediaGrid = document.querySelector('.media-grid');
+        if (mediaGrid) {
+            mediaGrid.classList.remove('dice-shake', 'dice-confetti');
+        }
+        
         const query = (q || '').toLowerCase();
         const mediaItems = document.querySelectorAll('.media-item');
         let found = 0;
@@ -648,63 +660,114 @@ class MediaLibrary {
         }
     }
     
-    randomUnwatched() {
-        const mediaItems = document.querySelectorAll('.media-item');
-        const unwatchedItems = [];
-        
-        // Get current filter values
+    getFilterValues() {
         const searchInput = document.querySelector('.search-input');
         const typeSelect = document.querySelector('select[name="type"]');
         const genreSelect = document.querySelector('select[name="genre"]');
         const yearSelect = document.querySelector('select[name="year"]');
         const watchedSelect = document.querySelector('select[name="watched"]');
         
-        const query = (searchInput?.value || '').trim().toLowerCase();
-        const type = typeSelect?.value || '';
-        const genre = genreSelect?.value || '';
-        const year = yearSelect?.value || '';
-        const watched = watchedSelect?.value || '';
+        return {
+            query: (searchInput?.value || '').trim().toLowerCase(),
+            type: typeSelect?.value || '',
+            genre: genreSelect?.value || '',
+            year: yearSelect?.value || '',
+            watched: watchedSelect?.value || ''
+        };
+    }
+    
+    itemMatchesFilters(item, filters) {
+        const itemType = item.dataset.mediaType || '';
+        const itemYear = item.dataset.year || '';
+        const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
+        const itemSearch = (item.dataset.search || '').toLowerCase();
+        const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
+        const isWatched = item.classList.contains('watched');
+        const progressBar = item.querySelector('.progress-bar-item');
+        const hasProgress = progressBar && progressBar.style.width && 
+                           parseInt(progressBar.style.width.replace('%', '')) > 0;
         
-        // Collect all unwatched items that match current filters
+        let ok = true;
+        if (filters.type && itemType !== filters.type) ok = false;
+        if (ok && filters.year && itemYear) {
+            const itemYearNum = parseInt(itemYear);
+            if (!isNaN(itemYearNum)) {
+                const decade = Math.floor(itemYearNum / 10) * 10;
+                const decadeLabel = `${decade}s`;
+                ok = decadeLabel === filters.year;
+            } else {
+                ok = false;
+            }
+        }
+        if (ok && filters.genre && !itemGenres.includes(filters.genre)) ok = false;
+        if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
+        if (ok && filters.watched === 'watched' && !isWatched) ok = false;
+        if (ok && filters.watched === 'in_progress') {
+            const progressPercent = parseInt(progressBar?.style.width?.replace('%', '') || '0');
+            if (progressPercent <= 0 || progressPercent >= 95) ok = false;
+        }
+        if (ok && filters.query) {
+            ok = itemSearch.includes(filters.query);
+        }
+        
+        return { ok, isWatched, hasProgress };
+    }
+    
+    getFilteredUnwatchedItems() {
+        const mediaItems = document.querySelectorAll('.media-item');
+        const filters = this.getFilterValues();
+        const unwatchedItems = [];
+        
         mediaItems.forEach(item => {
-            const itemType = item.dataset.mediaType || '';
-            const itemYear = item.dataset.year || '';
-            const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
-            const itemSearch = (item.dataset.search || '').toLowerCase();
-            const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
-            const isWatched = item.classList.contains('watched');
-            const progressBar = item.querySelector('.progress-bar-item');
-            const hasProgress = progressBar && progressBar.style.width && 
-                               parseInt(progressBar.style.width.replace('%', '')) > 0;
-            
-            // Apply same filter logic as applySearchAndFilters
-            let ok = true;
-            if (type && itemType !== type) ok = false;
-            if (ok && year && itemYear) {
-                const itemYearNum = parseInt(itemYear);
-                if (!isNaN(itemYearNum)) {
-                    const decade = Math.floor(itemYearNum / 10) * 10;
-                    const decadeLabel = `${decade}s`;
-                    ok = decadeLabel === year;
-                } else {
-                    ok = false;
-                }
-            }
-            if (ok && genre && !itemGenres.includes(genre)) ok = false;
-            if (ok && watched === 'unwatched' && isWatched) ok = false;
-            if (ok && watched === 'watched' && !isWatched) ok = false;
-            if (ok && watched === 'in_progress') {
-                const progressPercent = parseInt(progressBar?.style.width?.replace('%', '') || '0');
-                if (progressPercent <= 0 || progressPercent >= 95) ok = false;
-            }
-            if (ok && query) {
-                ok = itemSearch.includes(query);
-            }
-            
+            const { ok, isWatched, hasProgress } = this.itemMatchesFilters(item, filters);
             if (ok && !isWatched && !hasProgress) {
                 unwatchedItems.push(item);
             }
         });
+        
+        return unwatchedItems;
+    }
+    
+    async rollTheDice(amount) {
+        const unwatchedItems = this.getFilteredUnwatchedItems();
+        const availableItems = unwatchedItems.length;
+        let diceRolls = availableItems >= amount ? amount : availableItems;
+
+        if (availableItems === 0) {
+            this.showNotification('No unwatched movies found in current view');
+            return;
+        }
+
+        // Add shake effect to media grid
+        const mediaGrid = document.querySelector('.media-grid');
+        if (mediaGrid) {
+            mediaGrid.classList.add('dice-shake');
+        }
+
+        for(let dice = 0; dice < diceRolls; dice++) {
+            let duration = 444/(diceRolls-(dice+1));
+            let currentPickMediaId = this.pickRandomMovie(unwatchedItems);
+            console.log("currentPickMediaId", currentPickMediaId);
+            await new Promise(resolve => setTimeout(resolve, duration));
+        }
+        
+        // Remove shake effect and add confetti to winner
+        if (mediaGrid) {
+            mediaGrid.classList.remove('dice-shake');
+            // Restore original grid display
+            mediaGrid.style.display = '';
+        }
+        
+        // Find the winning media item and add confetti to it
+        const winnerItem = document.querySelector('.media-item:not([style*="display: none"])');
+        console.log("Winner item found:", winnerItem);
+        if (winnerItem) {
+            mediaGrid.classList.add('dice-confetti');
+        }
+    }
+    
+    pickRandomMovie(precomputedItems = null) {
+        const unwatchedItems = precomputedItems || this.getFilteredUnwatchedItems();
         
         if (unwatchedItems.length === 0) {
             this.showNotification('No unwatched movies found in current view');
@@ -734,9 +797,19 @@ class MediaLibrary {
         this.lastRandomUnwatched = selectedItem;
         
         // Hide all items except the selected one
-        mediaItems.forEach(item => {
-            item.style.display = item === selectedItem ? '' : 'none';
+        let winnerMediaId = '';
+        const allMediaItems = document.querySelectorAll('.media-item');
+        allMediaItems.forEach(item => {
+            if(item === selectedItem) {
+                item.style.display = '';
+                console.log("winner winner chicken dinner!", item.dataset.mediaId);
+                winnerMediaId = item.dataset.mediaId;
+            } else {
+                item.style.display = 'none';
+            }
         });
+
+        return winnerMediaId;
     }
 }
 

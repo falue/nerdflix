@@ -338,6 +338,7 @@ nav a:hover, nav a.active {
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 2rem;
     padding: 2rem 0;
+    transition: opacity 1s ease;
 }
 
 .media-item {
@@ -858,6 +859,74 @@ details[open] > p {
 .keypress-debug-popover.show {
     display: block;
     animation: popoverSlideIn 0.2s ease-out;
+}
+
+/* Dice roll animations */
+.media-grid.dice-shake {
+    animation: diceShake 1s ease-in-out;
+    transform-origin: center center;
+    opacity: .5;
+
+    grid-template-columns: repeat(auto-fit, 25%);
+    justify-content: center;
+    justify-items: center;
+}
+
+.media-grid.dice-confetti {
+    position: relative;
+    overflow: visible;
+
+    grid-template-columns: repeat(auto-fit, 25%);
+    justify-content: center;
+    justify-items: center;
+}
+
+.media-grid.dice-confetti:not(.dice-shake)::before {
+    content: '';
+    position: absolute;
+    top: 0%;
+    left: 50%;
+    /* transform: translate(-50%, -50%); */
+    width: 666px;
+    height: 666px;
+    background: radial-gradient(circle, rgba(255,215,0,0.8) 0%, transparent 70%);
+    border-radius: 50%;
+    animation: confettiBurst 500ms ease-out forwards;
+    pointer-events: none;
+    z-index: 0;
+}
+
+/* Confetti on the winning media item */
+.media-grid.dice-confetti:not(.dice-shake) .media-item {
+    outline: 4px solid gold;
+    outline-offset: 4px;
+    
+    z-index: 1;
+    box-shadow: 0 0 44px rgba(255, 252, 234, 0.3);
+
+    transform: scale(1.15);
+    transform-origin: center 111px;
+}
+
+@keyframes diceShake {
+    0%, 100% { transform: translateX(0) rotate(-8deg); }
+    10%, 30%, 50%, 70%, 90% { transform: translateX(-2px) rotate(-16deg); }
+    20%, 40%, 60%, 80% { transform: translateX(2px) rotate(0deg); }
+}
+
+@keyframes confettiBurst {
+    0% {
+        opacity: 1;
+        transform: translateX(-50%) scale(0) rotate(0deg);
+    }
+    50% {
+        opacity: 0.8;
+        transform: translateX(-50%) scale(1.5) rotate(180deg);
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(-50%) scale(2) rotate(360deg);
+    }
 }
 
 /* Responsive */
