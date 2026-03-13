@@ -42,12 +42,16 @@
             <p>Configure video player behavior:</p>
             <div class="settings-grid">
                 <div class="setting-item">
-                    <label for="shortSeek">Short Seek (left/right arrows):</label>
+                    <label for="shortSeek">
+                        Short Seek (<span id="seek_backward_short_hint"></span>/<span id="seek_forward_short_hint"></span>):
+                    </label>
                     <input type="number" id="shortSeek" min="1" max="60" value="5" class="setting-input focusable" onchange="savePlayerSettings()">
                     <span class="setting-unit">seconds</span>
                 </div>
                 <div class="setting-item">
-                    <label for="longSeek">Long Seek (up/down arrows):</label>
+                    <label for="longSeek">
+                        Long Seek (<span id="seek_backward_long_hint"></span>/<span id="seek_forward_long_hint"></span>):
+                    </label>
                     <input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
                     <span class="setting-unit">seconds</span>
                 </div>
@@ -157,7 +161,6 @@
 
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script src="/static/js/websocket-client.js"></script>
-    <script src="/static/js/keyboard.js"></script>
     <script>
         // Get all localStorage keys related to the media library
         function getMediaLibraryData() {
@@ -618,6 +621,11 @@
                 if (keymap.hasOwnProperty(action)) {
                     html += generateKeyboardField(action, keymap[action]);
                 }
+                // Update hints on top of page
+                if(['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long'].includes(action)) {
+                    // console.log(action, formatKeyDisplay(keymap[action].value, keymap[action].modifiers));
+                    document.getElementById(action + '_hint').textContent = formatKeyDisplay(keymap[action].value, keymap[action].modifiers).replace("Arrow", "");
+                }
             });
             html += '</div>';
             
@@ -626,15 +634,18 @@
             grid.innerHTML = html;
         }
         
+        function formatKeyDisplay(key, modifiers) {
+            const displayKey = key === ' ' ? '[Space]' : key;
+            const displayModifiers = modifiers.length > 0 ? modifiers.join('+') + '+' : '';
+            return displayModifiers + displayKey;
+        }
+        
         function generateKeyboardField(action, keyData) {
             const key = keyData.value;
             const modifiers = keyData.modifiers || [];
             const comment = keyData.comment;
             
-            // Create display-friendly format
-            const displayKey = key === ' ' ? '[Space]' : key;
-            const displayModifiers = modifiers.length > 0 ? modifiers.join('+') + '+' : '';
-            const displayValue = displayModifiers + displayKey;
+            const displayValue = formatKeyDisplay(key, modifiers);
             
             return `
                 <div class="keyboard-setting">
