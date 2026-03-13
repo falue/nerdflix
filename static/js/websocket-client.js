@@ -105,17 +105,45 @@ class StatusClient {
 // ===== SYSTEM FUNCTIONS USING WEBSOCKET =====
 
 function regenerateAll() {
-    if (confirm('Generate entire library? This may take a while.')) {
-        if (statusClient) {
-            statusClient.sendCommand('regenerate');
+    // Close settings popover first
+    if (typeof window.toggleSettings === 'function') {
+        window.toggleSettings();
+    }
+    
+    if (!confirm('Generate entire library? This may take a while.')) {
+        return;
+    }
+    
+    if (statusClient && statusClient.isConnected) {
+        statusClient.sendCommand('regenerate');
+        if (typeof window.showNotification === 'function') {
+            window.showNotification('Library regeneration initiated', 'success');
+        }
+    } else {
+        if (typeof window.showNotification === 'function') {
+            window.showNotification('WebSocket not connected. Cannot send command.', 'error');
         }
     }
 }
 
 function rescanLibrary() {
-    if (confirm('Rescan entire library? This may take a while.')) {
-        if (statusClient) {
-            statusClient.sendCommand('rescan');
+    // Close settings popover first
+    if (typeof window.toggleSettings === 'function') {
+        window.toggleSettings();
+    }
+    
+    if (!confirm('Rescan entire library? This may take a while.')) {
+        return;
+    }
+    
+    if (statusClient && statusClient.isConnected) {
+        statusClient.sendCommand('rescan');
+        if (typeof window.showNotification === 'function') {
+            window.showNotification('Library rescan initiated', 'success');
+        }
+    } else {
+        if (typeof window.showNotification === 'function') {
+            window.showNotification('WebSocket not connected. Cannot send command.', 'error');
         }
     }
 }

@@ -8,7 +8,7 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body>
-    <div class="status-indicator muted" id="status-indicator">
+    <div class="status-indicator" id="status-indicator">
         <span class="status-dot" id="status-dot"></span>
         <span class="" id="status-text"></span>
     </div>
@@ -42,6 +42,7 @@
                             <h3 style="margin-bottom: .6em;">Settings</h3>
                             <div class="settings-actions">
                                 <button onclick="regenerateAll()" class="settings-btn-action focusable">Update whole library</button>
+                                <button onclick="rescanLibrary()" class="settings-btn-action focusable">Rescan library</button>
                                 <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
                                 <div class="settings-actions">
                                     <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">

@@ -838,7 +838,7 @@ class MediaLibrary {
         
         // Find the winning media item and add confetti to it
         const winnerItem = document.querySelector('.media-item:not([style*="display: none"])');
-        console.log("Winner item found:", winnerItem);
+        console.log("Winner item found!");
         if (winnerItem) {
             mediaGrid.classList.add('dice-confetti');
         }

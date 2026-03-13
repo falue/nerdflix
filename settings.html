@@ -12,7 +12,7 @@
     <script src="/static/js/keyboard.js"></script>
 </head>
 <body>
-    <div class="status-indicator muted" id="status-indicator">
+    <div class="status-indicator" id="status-indicator">
         <span class="status-dot" id="status-dot"></span>
         <span class="" id="status-text"></span>
     </div>
@@ -60,6 +60,21 @@
         
         <div class="settings-section">
             <h2>Keyboard Shortcuts</h2>
+            <p>Static, global keyboard shortcuts:</p>
+            <div class="settings-grid">
+                <div class="keyboard-group">
+                    <div class="keyboard-setting">
+                        <label>Spatial navigation on page:</label>
+                        <input type="text" class="setting-input" style="text-align: center;" value="Arrows Left/Right/Up/down" disabled>
+                    </div>
+                </div>
+                <div class="keyboard-group">
+                    <div class="keyboard-setting">
+                        <label>Select item:</label>
+                        <input type="text" class="setting-input" style="text-align: center;" value="Enter / [Space]" disabled>
+                    </div>
+                </div>
+            </div>
             <p>Customize keyboard shortcuts for navigation and video control:</p>
             <div class="settings-grid" id="keyboard-shortcuts-grid">
                 <!-- Keyboard shortcuts will be generated automatically -->

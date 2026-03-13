@@ -150,21 +150,6 @@ function rebootSystem() {
     toggleSettings();
 }
 
-function regenerateAll() {
-    toggleSettings();
-    if (confirm('Generate entire library? This may take a while.')) {
-        // TODO: Implement regeneration
-        console.log('Regeneration not implemented yet');
-    }
-}
-
-function rescanLibrary() {
-    toggleSettings();
-    if (confirm('Rescan entire library? This may take a while.')) {
-        // TODO: Implement rescan
-        console.log('Rescan not implemented yet');
-    }
-}
 
 // ===== MEDIA DETECTION & ACTIONS =====
 
@@ -324,6 +309,18 @@ if (document.readyState === 'loading') {
     initializeApp();
 }
 
+// Show notification function
+function showNotification(message, type = 'info') {
+    const notification = document.createElement('div');
+    notification.className = `notification ${type}`;
+    notification.textContent = message;
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.remove();
+    }, 3000);
+}
+
 // Make functions globally available for onclick handlers
 window.toggleSettings = toggleSettings;
 window.toggleKeypressDebug = toggleKeypressDebug;
@@ -335,3 +332,4 @@ window.updateWatchButton = updateWatchButton;
 window.initializeWatchButton = initializeWatchButton;
 window.initializeWatchlistButton = initializeWatchlistButton;
 window.getPlayerSettings = getPlayerSettings;
+window.showNotification = showNotification;

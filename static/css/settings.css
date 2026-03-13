@@ -117,19 +117,18 @@
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 4px;
     color: #fff;
-    font-family: 'Courier New', monospace;
     font-size: 0.8rem;
     text-align: center;
     transition: all 0.2s ease;
     cursor: pointer;
 }
 
-.keyboard-input:hover {
+.keyboard-setting:has(button:hover) .keyboard-input {
     background: rgba(0, 0, 0, 0.6);
     border-color: rgba(255, 255, 255, 0.25);
 }
 
-.keyboard-input:focus {
+.keyboard-setting:has(button:focus) .keyboard-input {
     outline: none;
     background: rgba(0, 123, 255, 0.15);
     border-color: #007bff;
@@ -185,6 +184,7 @@
 }
 
 .setting-input {
+    font-family: 'Courier New', monospace;
     padding: 8px 12px;
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 6px;
