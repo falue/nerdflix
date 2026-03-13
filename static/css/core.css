@@ -338,7 +338,7 @@ nav a:hover, nav a.active {
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 2rem;
     padding: 2rem 0;
-    transition: opacity 1s ease;
+    transition: opacity 500ms ease;
 }
 
 .media-item {

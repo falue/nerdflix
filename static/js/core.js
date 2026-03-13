@@ -42,11 +42,88 @@ class MediaLibrary {
             });
         });
         
+        // Navigation link handlers for soft navigation
+        this.setupNavigationHandlers();
+        
         // Video player controls
         this.video = document.querySelector('video');
         
         // Set current media ID if on media page
         this.setCurrentMediaFromPage();
+    }
+    
+    setupNavigationHandlers() {
+        // Only setup soft navigation on index page
+        if (!window.location.pathname.includes('index.html')) {
+            return;
+        }
+        
+        const navLinks = document.querySelectorAll('nav a');
+        navLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const href = link.getAttribute('href');
+                if (href && href.includes('/index.html')) {
+                    this.handleNavigationClick(href);
+                } else {
+                    // For non-index pages, allow normal navigation
+                    window.location.href = href;
+                }
+            });
+        });
+        
+        // Handle mobile navigation dropdown
+        const mobileNav = document.querySelector('.mobile-nav');
+        if (mobileNav) {
+            mobileNav.addEventListener('change', (e) => {
+                const value = e.target.value;
+                if (value && value.includes('/index.html')) {
+                    e.preventDefault();
+                    this.handleNavigationClick(value);
+                } else if (value) {
+                    window.location.href = value;
+                }
+            });
+        }
+    }
+    
+    handleNavigationClick(href) {
+        // Parse URL parameters
+        const url = new URL(href, window.location.origin);
+        const params = new URLSearchParams(url.search);
+        
+        // Update URL without reload
+        window.history.pushState({}, '', href);
+        
+        // Clear all active states
+        document.querySelectorAll('nav a').forEach(link => link.classList.remove('active'));
+        
+        // Extract filter parameters
+        const type = params.get('type') || '';
+        const recent = params.get('recent') === '1';
+        const watchlist = params.get('watchlist') === '1';
+        
+        // Clear all filters first
+        this.clearFilters();
+        
+        // Apply the appropriate filter
+        if (watchlist) {
+            document.getElementById('watchlist-link').classList.add('active');
+            this.applyWatchlistFilter();
+        } else if (recent) {
+            document.getElementById('recent-link').classList.add('active');
+            this.applyRecentSorting();
+        } else if (type) {
+            document.getElementById(type + '-link').classList.add('active');
+            const typeSelect = document.querySelector('select[name="type"]');
+            if (typeSelect) {
+                typeSelect.value = type;
+                this.handleSearch();
+            }
+        } else {
+            document.getElementById('library-link').classList.add('active');
+            this.handleSearch(); // Show everything
+        }
     }
     
     setCurrentMediaFromPage() {
