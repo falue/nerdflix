@@ -142,6 +142,28 @@
             <p>Send commands to backend via WebSocket:</p>
             <div class="settings-grid">
                 <div class="setting-item">
+                    <h3>Media Paths</h3>
+                    <p>Configure the folder paths for your media library:</p>
+                        <div class="media-path-item">
+                            <label for="seriesPath">Series Folder Path:</label>
+                            <input type="text" id="seriesPath" value="./media/series" class="setting-input text-input focusable" placeholder="./media/series" onchange="saveMediaPaths()" style="width: 100%;">
+                            <small class="setting-help">
+                                Enter the full absolute path to your TV series folder (e.g., /Users/name/media/series or C:\Media\Series)
+                            </small>
+                        </div>
+                        <div class="media-path-item">
+                            <label for="moviesPath">Movies Folder Path:</label>
+                            <input type="text" id="moviesPath" value="./media/movies" class="setting-input text-input focusable" placeholder="./media/movies" onchange="saveMediaPaths()" style="width: 100%;">
+                            <small class="setting-help">
+                                Enter the full absolute path to your movies folder (e.g., /Users/name/media/movies or C:\Media\Movies)
+                            </small>
+                        </div>
+                    <div class="btn-group">
+                        <button onclick="resetMediaPaths()" class="btn btn-secondary focusable">Reset to Defaults</button>
+                    </div>
+                </div>
+                
+                <div class="setting-item">
                     <h3>Library Operations</h3>
                     <p>Scan and regenerate your media library</p>
                     <div class="btn-group">
@@ -758,6 +780,7 @@
             updateStorageInfo();
             updateNetworkInfo();
             loadPlayerSettings();
+            loadMediaPaths();
             generateKeyboardFields();
             
             // Initialize WebSocket client
@@ -786,6 +809,61 @@
                 default:
                     showNotification('Unknown command', 'error');
             }
+        }
+        
+        // ===== MEDIA PATHS FUNCTIONS =====
+        
+        function getMediaPaths() {
+            const defaults = {
+                seriesPath: './media/series',
+                moviesPath: './media/movies'
+            };
+            
+            const saved = localStorage.getItem('media_paths');
+            if (saved) {
+                try {
+                    return { ...defaults, ...JSON.parse(saved) };
+                } catch (e) {
+                    console.warn('Invalid media paths settings, using defaults');
+                }
+            }
+            return defaults;
+        }
+        
+        function saveMediaPaths() {
+            const seriesPath = document.getElementById('seriesPath').value.trim() || './media/series';
+            const moviesPath = document.getElementById('moviesPath').value.trim() || './media/movies';
+            
+            const mediaPaths = {
+                seriesPath: seriesPath,
+                moviesPath: moviesPath
+            };
+            
+            // Save to localStorage
+            localStorage.setItem('media_paths', JSON.stringify(mediaPaths));
+            
+            // Send WebSocket message to backend
+            if (statusClient && statusClient.isConnected) {
+                statusClient.sendCommand('update_media_paths', mediaPaths);
+                showNotification('Media paths saved and sent to backend!', 'success');
+            } else {
+                showNotification('Media paths saved locally. WebSocket not connected.', 'warning');
+            }
+        }
+        
+        function resetMediaPaths() {
+            if (!confirm('Reset media paths to default values?')) {
+                return;
+            }
+            localStorage.removeItem('media_paths');
+            loadMediaPaths();
+            showNotification('Media paths reset to defaults', 'info');
+        }
+        
+        function loadMediaPaths() {
+            const mediaPaths = getMediaPaths();
+            document.getElementById('seriesPath').value = mediaPaths.seriesPath;
+            document.getElementById('moviesPath').value = mediaPaths.moviesPath;
         }
         
         // ===== SYSTEM FUNCTIONS =====
