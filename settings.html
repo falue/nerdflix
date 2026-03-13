@@ -32,7 +32,10 @@
                 <div class="setting-item">
                     <label for="tvDetection">TV Detection String:</label>
                     <input type="text" id="tvDetection" value="smarttv" class="setting-input text-input focusable" onchange="savePlayerSettings()">
-                    <small class="setting-help">String to detect in user agent for applying TV styles</small>
+                    <small class="setting-help">
+                        String to detect in user agent for applying TV styles.
+                        <span id="currentUserAgentIsTv"></span>
+                    </small>
                     <div class="current-user-agent">
                         Current User Agent:
                         <code id="currentUserAgent" class="user-agent-text"></code>
@@ -559,6 +562,8 @@
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
             };
+
+            updateCurrentUserAgentDisplay(settings.tvDetection);
             
             localStorage.setItem('general_settings', JSON.stringify(settings));
             showNotification('Player settings saved successfully!', 'success');
@@ -582,10 +587,22 @@
             document.getElementById('tvDetection').value = settings.tvDetection;
             
             // Display current user agent
-            document.getElementById('currentUserAgent').textContent = navigator.userAgent;
+            updateCurrentUserAgentDisplay(settings.tvDetection);
             
             // Update page title with custom library name
             document.title = `Settings - ${settings.libraryName}`;
+        }
+
+        function updateCurrentUserAgentDisplay(tvDetection) {
+            // make case-insensitive
+            const regex = new RegExp(tvDetection.trim(), 'i');
+            document.getElementById('currentUserAgent').innerHTML = navigator.userAgent.replace(regex, `<span style="background-color: yellow; padding:0 2px;">$&</span>`);
+            // If the user agent matches the tv detection string, show the "You are on tv" message
+            if (navigator.userAgent.match(regex)) {
+                document.getElementById('currentUserAgentIsTv').textContent='You are currently on TV.';
+            } else {
+                document.getElementById('currentUserAgentIsTv').textContent='You are currently not on TV.';
+            }
         }
         
         // ===== KEYBOARD SETTINGS FUNCTIONS =====
