@@ -40,10 +40,11 @@
             {% if crew_by_job and crew_by_job|length > 0 %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Crew</summary>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                    <input type="text" placeholder="Search crew by name or profession..." onkeyup="filterCrew(this.value)" class="focusable" style="width: 100%; padding: 0.5rem; margin-bottom: 1rem; background: #333; border: 1px solid #555; color: white; border-radius: 4px;" onblur="this.style.borderColor='#555'">
+                    <div id="crew-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
                         {% for job_title, crew_members in crew_by_job.items() %}
                         {% for crew_member in crew_members %}
-                        <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
+                        <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;" data-name="{{crew_member.name|lower}}" data-job="{{job_title|lower}}">
                             <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: 8px; background: rgba(255,255,255,0.05);">
                                 {% if crew_member.thumb %}
                                 <img src="{{crew_member.thumb}}" alt="{{crew_member.name}}" style="width: 50px; height: 50px; border-radius: 4px; object-fit: cover;">
@@ -349,3 +350,18 @@
                     </div>
                 </details>
             {% endif %}
+
+<script>
+function filterCrew(search) {
+    const crewList = document.getElementById('crew-list');
+    const crewItems = crewList.getElementsByTagName('a');
+    const query = search.toLowerCase();
+    
+    for (let item of crewItems) {
+        const name = item.dataset.name;
+        const job = item.dataset.job;
+        const matches = name.includes(query) || job.includes(query);
+        item.style.display = matches ? '' : 'none';
+    }
+}
+</script>
