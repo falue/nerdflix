@@ -680,6 +680,8 @@ body:not(.smart-tv) .filters.letters {
     filter:blur(3px);
     transition: filter 300ms ease-in-out;
 }
+
+a.watched .synopsis,
 details:has(summary:focus) .synopsis,
 *:focus .synopsis,
 .synopsis:hover {
