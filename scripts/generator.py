@@ -882,7 +882,8 @@ class HTMLGenerator:
                         'path': "/" + os.path.relpath(video_file.path, self.output_root).replace(os.sep, "/"),
                         'filename': video_file.filename,
                         'format': video_file.format,
-                        'subtitle_tracks': ep_tracks
+                        'subtitle_tracks': ep_tracks,
+                        'file_path': video_file.path  # Add actual file path for video details extraction
                     }
                     processed['episodes'].append(episode_data)
         
@@ -1342,10 +1343,19 @@ class HTMLGenerator:
             except Exception:
                 pass
         
-        # Create video file data from episode data (same as manual generation)
+        # Create video file data from episode data (episode already has video details from _process_item_for_media_page)
         episode_video_files = [{
+            'filename': episode.get('filename'),
             'path': episode.get('path'),
-            'format': episode.get('format', 'mkv')
+            'format': episode.get('format', 'mkv'),
+            'season': episode.get('season'),
+            'episode': episode.get('episode'),
+            'title': episode.get('title'),
+            'size': episode.get('size'),
+            'resolution': episode.get('resolution'),
+            'frame_rate': episode.get('video_bitrate'),  # Use video_bitrate as frame_rate equivalent
+            'width': episode.get('width'),
+            'height': episode.get('height')
         }]
         
         try:
