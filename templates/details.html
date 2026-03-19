@@ -16,9 +16,10 @@
             {% if cast and cast|length > 0 %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Cast</summary>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                    <input type="text" placeholder="Search cast by name or character..." onkeyup="filterCast(this.value)" class="focusable" style="width: 100%; padding: 0.5rem; margin-bottom: 1rem; background: #333; border: 1px solid #555; color: white; border-radius: 4px;" onblur="this.style.borderColor='#555'">
+                    <div id="cast-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
                         {% for actor in cast %}
-                        <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
+                        <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;" data-name="{{actor.name|lower}}" data-role="{{actor.role|lower}}">
                             <div style="text-align: center;">
                                 {% if actor.thumb %}
                                 <img src="{{actor.thumb}}" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
@@ -361,6 +362,19 @@ function filterCrew(search) {
         const name = item.dataset.name;
         const job = item.dataset.job;
         const matches = name.includes(query) || job.includes(query);
+        item.style.display = matches ? '' : 'none';
+    }
+}
+
+function filterCast(search) {
+    const castList = document.getElementById('cast-list');
+    const castItems = castList.getElementsByTagName('a');
+    const query = search.toLowerCase();
+    
+    for (let item of castItems) {
+        const name = item.dataset.name;
+        const role = item.dataset.role;
+        const matches = name.includes(query) || role.includes(query);
         item.style.display = matches ? '' : 'none';
     }
 }

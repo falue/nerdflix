@@ -547,7 +547,7 @@ class MetadataManager:
                 # Parse cast - convert to CastMember objects with proper image URLs
                 cast_list = credits.get('cast', [])
                 if isinstance(cast_list, list):
-                    for cast_member in cast_list[:10]:  # Top 10 cast members
+                    for cast_member in cast_list:  # All cast members, no limit
                         if isinstance(cast_member, dict):
                             # Convert TMDB profile_path to full image URL
                             profile_path = cast_member.get('profile_path')
@@ -684,7 +684,7 @@ class MetadataManager:
         
         # Convert to list if it's an AsObj
         if hasattr(cast_data, '__iter__') and not isinstance(cast_data, list):
-            cast_data = list(cast_data)[:10]  # Top 10 cast members
+            cast_data = list(cast_data)  # All cast members, no limit
         elif not isinstance(cast_data, list):
             cast_data = []
             
