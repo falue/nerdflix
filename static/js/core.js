@@ -61,13 +61,24 @@ class MediaLibrary {
         const navLinks = document.querySelectorAll('nav a');
         navLinks.forEach(link => {
             link.addEventListener('click', (e) => {
-                e.preventDefault();
                 const href = link.getAttribute('href');
                 if (href && href.includes('/index.html')) {
-                    this.handleNavigationClick(href);
+                    // Check if we're already on the main index page
+                    const currentPath = window.location.pathname;
+                    const isOnMainIndex = currentPath === '/' || currentPath === '/index.html';
+                    
+                    if (isOnMainIndex) {
+                        // We're on the main index, so apply filters locally
+                        e.preventDefault();
+                        this.handleNavigationClick(href);
+                    } else {
+                        // We're on another page (like series/movie page), so navigate normally
+                        // The navigation will work as expected with URL parameters
+                        return; // Allow normal navigation
+                    }
                 } else {
                     // For non-index pages, allow normal navigation
-                    window.location.href = href;
+                    return; // Allow normal navigation
                 }
             });
         });
@@ -78,10 +89,20 @@ class MediaLibrary {
             mobileNav.addEventListener('change', (e) => {
                 const value = e.target.value;
                 if (value && value.includes('/index.html')) {
-                    e.preventDefault();
-                    this.handleNavigationClick(value);
+                    // Check if we're already on the main index page
+                    const currentPath = window.location.pathname;
+                    const isOnMainIndex = currentPath === '/' || currentPath === '/index.html';
+                    
+                    if (isOnMainIndex) {
+                        // We're on the main index, so apply filters locally
+                        e.preventDefault();
+                        this.handleNavigationClick(value);
+                    } else {
+                        // We're on another page, so navigate normally
+                        return; // Allow normal navigation
+                    }
                 } else if (value) {
-                    window.location.href = value;
+                    return; // Allow normal navigation
                 }
             });
         }
