@@ -868,6 +868,14 @@
 
     currentFocusedElement = getCurrentFocusedElement();
 
+    // Check if focused element is an input field and block left/right navigation
+    if (currentFocusedElement && 
+        currentFocusedElement.tagName === 'INPUT' && 
+        currentFocusedElement.type === 'text' &&
+        (direction === 'left' || direction === 'right')) {
+      return; // Allow left/right arrows to work normally in text inputs
+    }
+
     if (!currentFocusedElement) {
       if (_lastSectionId) {
         currentFocusedElement = getSectionLastFocusedElement(_lastSectionId);

@@ -51,6 +51,7 @@ logs/
 transcoded/
 thumbnails/
 .windsurf/
+_tools/
 
 # Temporary files
 index.html

@@ -82,3 +82,9 @@ Included in the `start.sh` script:
 - **Crawler:** Auto-scans media folders every 30 seconds, finds poster, fanart and generates metadata
 - **Subtitles:** Auto-extracts from `.mkv` files and/or downloads from OpenSubtitles. Looks for original language first, then `EN` and third a user defined lang - `DE` as default (change in `config.yaml` - key `metadata.preferred_subtitle_languages`).
 - **index.html:** Auto-generated, view-only (don't edit - edit `templates/index.html` instead)
+
+
+# No worky
+Files that dont play right now:
+- any non-mp4 file
+- mp4 with AC3 (Dolby Digital) codec. NOT reliably supported in HTML5 video. Transcode.

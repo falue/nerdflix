@@ -93,9 +93,10 @@ class MediaCrawler:
         # Normalize common separators early to improve parsing
         name = name.replace('.', ' ').replace('_', ' ')
         
-        # Check for series pattern: S01E01, 1x01, etc.
+        # Check for series pattern: S01E01, 1x01, S01EP01, etc.
         series_patterns = [
             r'(.*?)[\s._-]+S(\d{1,2})E(\d{1,2})[\s._-]*',
+            r'(.*?)[\s._-]+S(\d{1,2})EP(\d{1,2})[\s._-]*',  # Added S01EP01 pattern
             r'(.*?)[\s._-]+(\d{1,2})x(\d{1,2})[\s._-]*',
             r'(.*?)[\s._-]+Season\s*(\d{1,2})[\s._-]+Episode\s*(\d{1,2})[\s._-]*',
         ]
@@ -234,7 +235,11 @@ class MediaCrawler:
             added_at = datetime.now().isoformat()
         
         # Determine media type and title.
-        # Only treat as series if filenames contain series patterns or clear episode indicators.
+        # Directory structure takes priority over filename parsing
+        # If in /series/ folder, it's definitely a series regardless of filename patterns
+        is_in_series_folder = '/series/' in str(directory).lower()
+        
+        # Only treat as series if in series folder OR filenames contain series patterns
         # This avoids misclassifying movies with samples/extras as TV series.
         first_video = video_files[0]
         parsed_title, parsed_year, parsed_is_series, parsed_season, parsed_episode = self.parse_filename(first_video.filename)
@@ -244,9 +249,8 @@ class MediaCrawler:
         # Check if any video files have series patterns
         has_series_pattern = any(self.parse_filename(vf.filename)[2] for vf in video_files)
         
-        # Only treat as series if there's a series pattern in filenames
-        # OR if multiple files have clear episode-like sequential naming
-        is_series = bool(parsed_is_series) or has_series_pattern
+        # Priority: Directory structure > filename patterns
+        is_series = is_in_series_folder or bool(parsed_is_series) or has_series_pattern
 
         # Update video files with parsed info
         # If no season/episode numbers are present, assign sequentially in filename order.

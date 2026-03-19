@@ -10,12 +10,18 @@ import json
 import subprocess
 import time
 import yaml
+import logging
+import shutil
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Union
 from datetime import datetime
 from dataclasses import asdict
 from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+# Set up logging
+logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 # Import media components
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
@@ -460,6 +466,33 @@ class HTMLGenerator:
             metadata = None
             # Load metadata for both movies and series
             metadata = self.metadata_manager.load_metadata(item.path)
+            
+            # For series with no metadata, create it immediately so we have TMDB ID for episode fetching
+            if item.is_series and not metadata:
+                metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                if metadata:
+                    self.metadata_manager.save_metadata(metadata, item.path)
+            
+            # For series, if we still have no tmdb_id, try other methods
+            if item.is_series and metadata and not getattr(metadata, 'tmdb_id', None):
+                series_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                if series_metadata and getattr(series_metadata, 'tmdb_id', None):
+                    metadata = series_metadata
+                    print(f"Found series TMDB ID {series_metadata.tmdb_id} for {item.title}")
+                else:
+                    # Try to read TMDB ID from .tmdbId file directly
+                    tmdb_id_file = Path(item.path) / '.tmdbId'
+                    if tmdb_id_file.exists():
+                        try:
+                            with open(tmdb_id_file, 'r') as f:
+                                tmdb_id = int(f.read().strip())
+                            # Create a minimal metadata object with the TMDB ID
+                            if hasattr(metadata, 'tmdb_id'):
+                                metadata.tmdb_id = tmdb_id
+                            print(f"Read TMDB ID {tmdb_id} from .tmdbId file for {item.title}")
+                        except Exception as e:
+                            print(f"Error reading .tmdbId file: {e}")
+            
             if not metadata:
                 # Create metadata based on type
                 if item.is_series:
@@ -545,6 +578,21 @@ class HTMLGenerator:
                             year = int(premiered[:4])
                         except Exception:
                             year = None
+                
+                # If still no year and it's a series, try to fetch metadata now (for index pages)
+                if not year and item.is_series:
+                    try:
+                        # Even if metadata exists, it might not have year info, so try to get fresh TMDB data
+                        series_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                        if series_metadata:
+                            premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
+                            if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
+                                try:
+                                    year = int(premiered[:4])
+                                except Exception:
+                                    year = None
+                    except Exception:
+                        pass
                 
                 # Fallback to MediaItem's year if still no year found
                 if not year and hasattr(item, 'year') and item.year:
@@ -651,6 +699,11 @@ class HTMLGenerator:
         display_year = item.year
         if not display_year and metadata is not None:
             display_year = getattr(metadata, 'year', None)
+            # For series, try to extract year from premiered date
+            if not display_year and hasattr(metadata, 'premiered') and metadata.premiered:
+                year_match = re.search(r'(\d{4})', metadata.premiered)
+                if year_match:
+                    display_year = int(year_match.group(1))
         if not display_year:
             folder_match = re.search(r'\((\d{4})\)', item_id)
             if folder_match:
@@ -659,12 +712,26 @@ class HTMLGenerator:
                 except Exception:
                     display_year = None
         if not display_year and metadata is not None:
-            premiered = getattr(metadata, 'premiered', None) or getattr(metadata, 'release_date', None)
+            premiered = getattr(metadata, 'premiered', None) or getattr(metadata, 'release_date', None) or getattr(metadata, 'first_air_date', None)
             if isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
                 try:
                     display_year = int(premiered[:4])
                 except Exception:
                     display_year = None
+        
+        # If still no year and it's a series, try to fetch TMDB metadata now
+        if not display_year and item.is_series:
+            try:
+                series_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                if series_metadata:
+                    premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
+                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
+                        try:
+                            display_year = int(premiered[:4])
+                        except Exception:
+                            display_year = None
+            except Exception:
+                pass
 
         cast_list = getattr(metadata, 'cast', []) if metadata else []
         cast_names: List[str] = []
@@ -711,9 +778,14 @@ class HTMLGenerator:
         search_text = " ".join([p for p in search_parts if p]).lower()
 
         # Build item data
+        # Use TMDB title if available, otherwise fall back to item title
+        display_title = getattr(metadata, 'title', None) if metadata else None
+        if not display_title:
+            display_title = item.title
+            
         processed = {
             'id': item_id,
-            'title': item.title,
+            'title': display_title,  # Use TMDB title when available
             'year': display_year,
             'type': 'series' if item.is_series else 'movie',
             'is_series': item.is_series,
@@ -769,22 +841,23 @@ class HTMLGenerator:
             'subtitle_tracks': [],
             'original_language': getattr(metadata, 'original_language', '') if metadata else ''
         }
-
+        
         # Subtitle tracks with language detection
         tracks = []
         for sub in item.subtitle_files:
             filename = os.path.basename(sub)
-            lang = None
-            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', filename)
+            pattern = re.compile(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$')
+            m = pattern.search(filename)
             if m:
                 lang = m.group('lang').lower()
-            track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
-            label = (lang or 'und').upper()
-            tracks.append({'path': track_path, 'lang': lang or 'und', 'label': label})
+                track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+                label = (lang or 'und').upper()
+                tracks.append({'path': track_path, 'lang': lang or 'und', 'label': label})
         processed['subtitle_tracks'] = tracks
-        
+
         # Add subtitle languages
         processed['subtitle_languages'] = self._get_subtitle_languages(item.subtitle_files)
+
         
         # Add series-specific info
         if item.is_series:
@@ -844,9 +917,20 @@ class HTMLGenerator:
             version=self.get_version()
         )
         
-        with open(self.output_root / 'index.html', 'w', encoding='utf-8') as f:
-            f.write(html)
-        print("Generated: index.html")
+        # Write HTML file (overwrite if exists)
+        try:
+            with open(self.output_root / 'index.html', 'w', encoding='utf-8') as f:
+                f.write(html)
+            print("Generated: index.html")
+        except OSError as e:
+            print(f"Error writing index.html: {e}")
+            # Try to remove and recreate
+            index_path = self.output_root / 'index.html'
+            if index_path.exists():
+                index_path.unlink()
+            with open(index_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print("Generated: index.html (recreated)")
     
     def generate_movies_page(self, media_data: Dict[str, Any]):
         """Generate movies page"""
@@ -865,9 +949,20 @@ class HTMLGenerator:
             version=self.get_version()
         )
         
-        with open(self.output_root / 'movies.html', 'w', encoding='utf-8') as f:
-            f.write(html)
-        print("Generated: movies.html")
+        # Write HTML file (overwrite if exists)
+        try:
+            with open(self.output_root / 'movies.html', 'w', encoding='utf-8') as f:
+                f.write(html)
+            print("Generated: movies.html")
+        except OSError as e:
+            print(f"Error writing movies.html: {e}")
+            # Try to remove and recreate
+            movies_path = self.output_root / 'movies.html'
+            if movies_path.exists():
+                movies_path.unlink()
+            with open(movies_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print("Generated: movies.html (recreated)")
     
     def generate_series_page(self, media_data: Dict[str, Any]):
         """Generate TV series page"""
@@ -886,30 +981,76 @@ class HTMLGenerator:
             version=self.get_version()
         )
         
-        with open(self.output_root / 'series.html', 'w', encoding='utf-8') as f:
-            f.write(html)
-        print("Generated: series.html")
+        # Write HTML file (overwrite if exists)
+        try:
+            with open(self.output_root / 'series.html', 'w', encoding='utf-8') as f:
+                f.write(html)
+            print("Generated: series.html")
+        except OSError as e:
+            print(f"Error writing series.html: {e}")
+            # Try to remove and recreate
+            series_path = self.output_root / 'series.html'
+            if series_path.exists():
+                series_path.unlink()
+            with open(series_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print("Generated: series.html (recreated)")
     
     def generate_media_pages(self, media_data: Dict[str, Any], specific_folder: Optional[str] = None):
         """Generate individual media pages in their respective media folders"""
         
-        for item in media_data['media_items']:
-            # If specific_folder is provided, only generate that item
-            if specific_folder is not None and item['id'] != specific_folder:
-                continue
+        logger.info(f"generate_media_pages called with specific_folder: {specific_folder}")
+        
+        if specific_folder:
+            logger.info(f"Looking for exact match with: {specific_folder}")
+            # Try multiple matching approaches for robustness
+            for item in media_data['media_items']:
+                logger.info(f"Checking item: {item['id']} vs {specific_folder}")
+                # Direct match
+                if item['id'] == specific_folder:
+                    logger.info(f"Found exact match: {item['id']}")
+                    # Found the matching item, generate only this one
+                    item_type = "Series" if item['type'] == 'series' else "Movie"
+                    self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
+                    
+                    if item['type'] == 'series':
+                        series_template = self.jinja_env.get_template('series.html')
+                        self._generate_series_pages(item, series_template)
+                    else:
+                        movie_template = self.jinja_env.get_template('movie.html')
+                        self._generate_movie_page(item, movie_template)
+                    return
             
+            # If no direct match found, try partial matching
+            logger.info(f"No exact match found, trying partial matching")
+            for item in media_data['media_items']:
+                if specific_folder.lower() in item['id'].lower() or item['id'].lower() in specific_folder.lower():
+                    logger.info(f"Found partial match: {item['id']}")
+                    item_type = "Series" if item['type'] == 'series' else "Movie"
+                    self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
+                    
+                    if item['type'] == 'series':
+                        series_template = self.jinja_env.get_template('series.html')
+                        self._generate_series_pages(item, series_template)
+                    else:
+                        movie_template = self.jinja_env.get_template('movie.html')
+                        self._generate_movie_page(item, movie_template)
+                    return
+            
+            # If still no match, generate all (fallback)
+            logger.warning(f"Could not find matching folder for '{specific_folder}', generating all")
+        
+        # Generate all items (original behavior)
+        logger.info("Generating all media items")
+        for item in media_data['media_items']:
             # Emit status for current folder being generated
             item_type = "Series" if item['type'] == 'series' else "Movie"
             self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
-                
+            
             if item['type'] == 'series':
-                print(f"DEBUG: Processing series: {item['title']}")
-                # Generate series pages with series template
                 series_template = self.jinja_env.get_template('series.html')
                 self._generate_series_pages(item, series_template)
             else:
-                print(f"DEBUG: Processing movie: {item['title']}")
-                # Generate movie page with movie template
                 movie_template = self.jinja_env.get_template('movie.html')
                 self._generate_movie_page(item, movie_template)
     
@@ -961,18 +1102,37 @@ class HTMLGenerator:
             version=self.get_version()
         )
         
-        with open(page_path, 'w', encoding='utf-8') as f:
-            f.write(html)
-        print(f"Generated: {page_path}")
+        # Write HTML file (overwrite if exists)
+        try:
+            with open(page_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {page_path}")
+        except (OSError, IOError, PermissionError) as e:
+            print(f"Error writing {page_path}: {e}")
+            # Try to remove and recreate
+            if page_path.exists():
+                page_path.unlink()
+            with open(page_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {page_path} (recreated)")
+        except Exception as e:
+            print(f"Unexpected error writing {page_path}: {e}")
+            # Last resort: try to remove and recreate
+            if page_path.exists():
+                page_path.unlink()
+            with open(page_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {page_path} (recreated after unexpected error)")
     
     def _generate_series_pages(self, item: Dict, series_template):
         """Generate series pages with proper season folders and episode metadata"""
         series_dir = self.output_root / 'media' / 'series' / item['id']
         series_dir.mkdir(parents=True, exist_ok=True)
         
-        # Group episodes by season
+        # Use the passed item (which should have cast/crew data) instead of creating new data
+        # Group episodes by season from the passed item
         episodes_by_season = {}
-        for video_file in item['video_files']:
+        for video_file in item.get('video_files', []):
             season = video_file.get('season', 1)
             if season not in episodes_by_season:
                 episodes_by_season[season] = []
@@ -986,8 +1146,13 @@ class HTMLGenerator:
         metadata_manager = self.metadata_manager
         series_tmdb_id = item.get('tmdb_id')
         
+        # If no series TMDB ID, try to find it by searching
+        if not series_tmdb_id:
+            series_metadata = metadata_manager.create_series_metadata(item['title'], item['year'])
+            if series_metadata and hasattr(series_metadata, 'tmdb_id') and series_metadata.tmdb_id:
+                series_tmdb_id = series_metadata.tmdb_id
+        
         if series_tmdb_id:
-            print(f"Fetching episode metadata for {item['title']}...")
             for season, episodes in episodes_by_season.items():
                 for episode in episodes:
                     episode_num = episode.get('episode', 1)
@@ -1003,21 +1168,18 @@ class HTMLGenerator:
                             'still_url': episode_metadata.still_url,
                             'tmdb_id': episode_metadata.tmdb_id
                         })
-                        print(f"  - Fetched metadata for S{season:02d}E{episode_num:02d}: {episode_metadata.title}")
         
         # Generate main series index page (show info + episode list)
         self._generate_series_index(item, series_dir, episodes_by_season, series_template)
         
         # Generate season pages and episode pages
         for season, episodes in episodes_by_season.items():
-            print(f"DEBUG: Processing season {season} with {len(episodes)} episodes")
             season_dir = series_dir / f"s{season:02d}"
             season_dir.mkdir(exist_ok=True)
             
             # Generate individual episode pages
             for episode in episodes:
                 episode_num = episode.get('episode', 1)
-                print(f"DEBUG: Processing episode {episode_num}: {episode}")
                 episode_file = season_dir / f"s{season:02d}e{episode_num:02d}.html"
                 self._generate_episode_page(item, season, episode, episode_file, series_template)
     
@@ -1025,6 +1187,27 @@ class HTMLGenerator:
         """Generate main series index page"""
         # For now, use player template but could create a dedicated series template
         page_path = series_dir / 'index.html'
+        
+        # Ensure we have series-level metadata (cast, crew) for the index page
+        # If the item doesn't have cast/crew, try to get it from series metadata
+        if not item.get('cast') or not item.get('crew'):
+            series_metadata = self.metadata_manager.create_series_metadata(item['title'], item.get('year'))
+            if series_metadata:
+                if not item.get('cast'):
+                    item['cast'] = getattr(series_metadata, 'cast', [])
+                if not item.get('crew'):
+                    item['crew'] = getattr(series_metadata, 'crew', [])
+                if not item.get('crew_by_job'):
+                    item['crew_by_job'] = getattr(series_metadata, 'crew_by_job', {})
+                
+                # Update year from TMDB metadata if we don't have one yet
+                if not item.get('year') or item.get('year') == 'N/A':
+                    premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
+                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
+                        try:
+                            item['year'] = int(premiered[:4])
+                        except Exception:
+                            pass
         
         html = series_template.render(
             media_id=item['id'],
@@ -1058,9 +1241,19 @@ class HTMLGenerator:
             version=self.get_version()
         )
         
-        with open(page_path, 'w', encoding='utf-8') as f:
-            f.write(html)
-        print(f"Generated: {page_path}")
+        # Write HTML file (overwrite if exists)
+        try:
+            with open(page_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {page_path}")
+        except OSError as e:
+            print(f"Error writing {page_path}: {e}")
+            # Try to remove and recreate
+            if page_path.exists():
+                page_path.unlink()
+            with open(page_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {page_path} (recreated)")
     
     def _generate_season_page(self, item: Dict, season: int, episodes: List, season_dir: Path, player_template):
         """Generate season page with episode list"""
@@ -1115,15 +1308,39 @@ class HTMLGenerator:
         if item.get('title') and 'Eyes Wide Shut' in item.get('title'):
             print(f"DEBUG: Before render - budget = {item.get('budget', 'NOT_FOUND')}")
         
-        with open(page_path, 'w', encoding='utf-8') as f: 
-            f.write(html)
-        print(f"Generated: {page_path}")
+        # Write HTML file (overwrite if exists)
+        try:
+            with open(page_path, 'w', encoding='utf-8') as f: 
+                f.write(html)
+            print(f"Generated: {page_path}")
+        except OSError as e:
+            print(f"Error writing {page_path}: {e}")
+            # Try to remove and recreate
+            if page_path.exists():
+                page_path.unlink()
+            with open(page_path, 'w', encoding='utf-8') as f:
+                f.write(html)
+            print(f"Generated: {page_path} (recreated)")
     
     def _generate_episode_page(self, item: Dict, season: int, episode: Dict, episode_file: Path, series_template):
         """Generate individual episode page"""
         # Get subtitle files for this episode
         episode_subtitle_files = item.get('subtitle_files', [])
         episode_subtitle_tracks = episode.get('subtitle_tracks', [])
+        
+        # Update year from TMDB metadata if we don't have one yet
+        if not item.get('year') or item.get('year') == 'N/A':
+            try:
+                series_metadata = self.metadata_manager.create_series_metadata(item['title'], item.get('year'))
+                if series_metadata:
+                    premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
+                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
+                        try:
+                            item['year'] = int(premiered[:4])
+                        except Exception:
+                            pass
+            except Exception:
+                pass
         
         # Create video file data from episode data (same as manual generation)
         episode_video_files = [{
@@ -1168,9 +1385,19 @@ class HTMLGenerator:
                 version=self.get_version()
             )
             
-            with open(episode_file, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {episode_file}")
+            # Write HTML file (overwrite if exists)
+            try:
+                with open(episode_file, 'w', encoding='utf-8') as f:
+                    f.write(html)
+                print(f"Generated: {episode_file}")
+            except OSError as e:
+                print(f"Error writing {episode_file}: {e}")
+                # Try to remove and recreate
+                if episode_file.exists():
+                    episode_file.unlink()
+                with open(episode_file, 'w', encoding='utf-8') as f:
+                    f.write(html)
+                print(f"Generated: {episode_file} (recreated)")
         except Exception as e:
             print(f"ERROR generating episode page {episode_file}: {e}")
             import traceback
@@ -1186,8 +1413,18 @@ class HTMLGenerator:
             api_file = api_dir / f"media/{item['id']}.json"
             api_file.parent.mkdir(parents=True, exist_ok=True)
             
-            with open(api_file, 'w', encoding='utf-8') as f:
-                json.dump(item, f, indent=2, cls=CastMemberEncoder)
+            # Write API file (overwrite if exists)
+            try:
+                with open(api_file, 'w', encoding='utf-8') as f:
+                    json.dump(item, f, indent=2, cls=CastMemberEncoder)
+            except OSError as e:
+                print(f"Error writing API file {api_file}: {e}")
+                # Try to remove and recreate
+                if api_file.exists():
+                    api_file.unlink()
+                with open(api_file, 'w', encoding='utf-8') as f:
+                    json.dump(item, f, indent=2, cls=CastMemberEncoder)
+                print(f"Generated: {api_file} (recreated)")
         
         print("Generated API data: output/api")
     

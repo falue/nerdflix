@@ -138,10 +138,21 @@ class MetadataManager:
         if tmdb_id_file.exists():
             try:
                 content = tmdb_id_file.read_text(encoding='utf-8').strip()
+                
+                # Support both JSON format (for backward compatibility) and plain number
+                if content.startswith('{'):
+                    try:
+                        tmdb_data = json.loads(content)
+                        if isinstance(tmdb_data, dict) and 'tmdb_id' in tmdb_data:
+                            return tmdb_data['tmdb_id']
+                    except json.JSONDecodeError:
+                        pass
+                
+                # Plain number format
                 if content.isdigit():
                     return int(content)
                 else:
-                    print(f"Warning: .tmdbId file contains non-numeric content: {content}")
+                    print(f"Warning: .tmdbId file contains invalid content: {content}")
             except Exception as e:
                 print(f"Error reading .tmdbId file: {e}")
         return None
@@ -163,35 +174,42 @@ class MetadataManager:
         tmdb_id_from_file = self._read_tmdb_id_file(media_dir)
         if tmdb_id_from_file:
             print(f"Found TMDB ID {tmdb_id_from_file} in .tmdbId file for {media_dir.name}")
-            # Try to get movie details first
-            movie_details = self.get_movie_details_tmdb(tmdb_id_from_file)
-            if movie_details:
-                return self._parse_tmdb_movie(movie_details)
             
-            # If movie fails, try TV show
-            try:
-                from tmdbv3api import TV
-                tv = TV()
-                tv_details = tv.details(tmdb_id_from_file)
-                tv_credits = tv.credits(tmdb_id_from_file)
-                
-                # Convert TV details to movie-like format
-                tv_data = {
-                    'id': getattr(tv_details, 'id', None),
-                    'title': getattr(tv_details, 'name', ''),
-                    'original_title': getattr(tv_details, 'original_name', ''),
-                    'overview': getattr(tv_details, 'overview', ''),
-                    'vote_average': getattr(tv_details, 'vote_average', 0.0),
-                    'vote_count': getattr(tv_details, 'vote_count', 0),
-                    'release_date': getattr(tv_details, 'first_air_date', ''),
-                    'genres': getattr(tv_details, 'genres', []),
-                    'credits': tv_credits,
-                    'runtime': getattr(tv_details, 'episode_run_time', [0])[0] if getattr(tv_details, 'episode_run_time') else 0
-                }
-                
-                return self._parse_tmdb_movie(tv_data)
-            except Exception as e:
-                print(f"TV show TMDB fetch failed for .tmdbId {tmdb_id_from_file}: {e}")
+            # Determine media type from directory structure
+            is_series = self._is_series_directory(media_dir)
+            
+            if is_series:
+                # Use TV API for series
+                try:
+                    from tmdbv3api import TV
+                    tv = TV()
+                    tv_details = tv.details(tmdb_id_from_file)
+                    tv_credits = tv.credits(tmdb_id_from_file)
+                    
+                    # Convert TV details to movie-like format
+                    tv_data = {
+                        'id': getattr(tv_details, 'id', None),
+                        'title': getattr(tv_details, 'name', ''),
+                        'original_title': getattr(tv_details, 'original_name', ''),
+                        'overview': getattr(tv_details, 'overview', ''),
+                        'vote_average': getattr(tv_details, 'vote_average', 0.0),
+                        'vote_count': getattr(tv_details, 'vote_count', 0),
+                        'release_date': getattr(tv_details, 'first_air_date', ''),
+                        'genres': getattr(tv_details, 'genres', []),
+                        'credits': tv_credits,
+                        'runtime': getattr(tv_details, 'episode_run_time', [0])[0] if getattr(tv_details, 'episode_run_time') else 0,
+                        'poster_path': getattr(tv_details, 'poster_path', None),
+                        'backdrop_path': getattr(tv_details, 'backdrop_path', None)
+                    }
+                    
+                    return self._parse_tmdb_series(tv_data)
+                except Exception as e:
+                    print(f"TV show TMDB fetch failed for .tmdbId {tmdb_id_from_file}: {e}")
+            else:
+                # Use Movie API for movies
+                movie_details = self.get_movie_details_tmdb(tmdb_id_from_file)
+                if movie_details:
+                    return self._parse_tmdb_movie(movie_details)
         
         # Check for both movie.nfo and tvshow.nfo (prioritize tvshow.nfo)
         nfo_path = media_dir / 'tvshow.nfo'
@@ -233,11 +251,13 @@ class MetadataManager:
                             'release_date': getattr(details, 'first_air_date', ''),
                             'genres': getattr(details, 'genres', []),
                             'credits': credits,
-                            'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time') else 0
+                            'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time') else 0,
+                            'poster_path': getattr(details, 'poster_path', None),
+                            'backdrop_path': getattr(details, 'backdrop_path', None)
                         }
                         
-                        # Parse as movie metadata for compatibility
-                        return self._parse_tmdb_movie(details_data)
+                        # Parse as series metadata
+                        return self._parse_tmdb_series(details_data)
                     except Exception as e:
                         print(f"TV show TMDB fetch failed: {e}")
                         # Fall back to NFO parsing
@@ -246,8 +266,11 @@ class MetadataManager:
                     details = self.get_movie_details_tmdb(tmdb_id)
                     if details:
                         return self._parse_tmdb_movie(details)
-
-            # Parse from NFO file as fallback
+                
+                # If we get here, TMDB data loading failed, continue to NFO parsing
+                print(f"TMDB data loading failed for {media_dir.name}, falling back to NFO")
+        
+        # Parse from NFO file as fallback
             title = root.findtext('title') or ''
             original_title = root.findtext('originaltitle') or ''
             year_text = root.findtext('year')
@@ -312,6 +335,11 @@ class MetadataManager:
             )
         except Exception:
             return None
+    
+    def _is_series_directory(self, media_dir: Path) -> bool:
+        """Determine if media directory is a series based on directory structure"""
+        dir_path = str(media_dir).lower()
+        return 'series' in dir_path
     
     def load_from_cache(self, category: str, key: str) -> Optional[Dict]:
         """Load data from cache"""
@@ -678,8 +706,8 @@ class MetadataManager:
         writers = [crew['name'] for crew in crew_data if crew.get('job') in ['Writer', 'Screenplay']]
         
         return SeriesMetadata(
-            title=data.get('name', ''),
-            original_title=data.get('original_name', ''),
+            title=data.get('title', data.get('name', '')),  # Try 'title' first, then 'name'
+            original_title=data.get('original_title', data.get('original_name', '')),
             plot=data.get('overview', ''),
             rating=data.get('vote_average', 0.0),
             votes=data.get('vote_count', 0),
@@ -695,7 +723,8 @@ class MetadataManager:
             status=data.get('status', 'Unknown'),
             network="Unknown",
             poster_url=f"https://image.tmdb.org/t/p/w500{data.get('poster_path', '')}" if data.get('poster_path') else None,
-            fanart_url=f"https://image.tmdb.org/t/p/w1280{data.get('backdrop_path', '')}" if data.get('backdrop_path') else None
+            fanart_url=f"https://image.tmdb.org/t/p/w1280{data.get('backdrop_path', '')}" if data.get('backdrop_path') else None,
+            tmdb_id=data.get('id')  # Add the missing tmdb_id!
         )
     
     def get_episode_details_tmdb(self, series_tmdb_id: int, season: int, episode: int) -> Optional[Dict]:
@@ -967,9 +996,10 @@ class MetadataManager:
             return False
         
         try:
-            # Construct full URL
+            # Construct full URL if it's a relative path
             if url.startswith('/'):
                 url = f"https://image.tmdb.org/t/p/original{url}"
+            # If it's already a full URL, use as-is
             
             # Download image
             response = requests.get(url, timeout=30)
@@ -999,6 +1029,7 @@ class MetadataManager:
                 nfo_content = self.generate_movie_nfo(metadata)
                 nfo_path = media_dir / "movie.nfo"
             
+            # Write NFO file (overwrite if exists)
             with open(nfo_path, 'w', encoding='utf-8') as f:
                 f.write(nfo_content)
             print(f"Saved NFO: {nfo_path}")

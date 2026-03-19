@@ -676,11 +676,13 @@ body:not(.smart-tv) .filters.letters {
     border-radius: 8px;
 }
 
-.description {
+.synopsis {
     filter:blur(3px);
     transition: filter 300ms ease-in-out;
 }
-.description:hover {
+details:has(summary:focus) .synopsis,
+*:focus .synopsis,
+.synopsis:hover {
     filter:blur(0px);
 }
 

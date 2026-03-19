@@ -22,6 +22,15 @@ pkill -f "python.*crawler.py" 2>/dev/null && echo "✅ Media crawler stopped" ||
 # Additional cleanup
 echo "🧹 Cleaning up..."
 rm -f /tmp/media_server.log
+
+# Clear cache directories to prevent stale data issues
+echo "🗑️  Clearing cache..."
+rm -rf cache/* 2>/dev/null && echo "✅ TMDB cache cleared" || echo "ℹ️  TMDB cache already empty"
+rm -rf output/api/* 2>/dev/null && echo "✅ API cache cleared" || echo "ℹ️  API cache already empty"
+rm -rf api/* 2>/dev/null && echo "✅ Old API cache cleared" || echo "ℹ️  Old API cache already empty"
+find . -name "*.pyc" -delete 2>/dev/null && echo "✅ Python bytecode cleared" || echo "ℹ️  No Python bytecode to clear"
+find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null && echo "✅ Python cache directories cleared" || echo "ℹ️  No Python cache directories to clear"
+
 sleep 2
 
 # Check if any processes are still running

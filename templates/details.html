@@ -2,21 +2,21 @@
             {% if is_episode_page and current_episode_description %}
             <details name="data">
                 <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Episode Synopsis</summary>
-                <p class="description" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
+                <p class="synopsis" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
             </details>
             {% elif description %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Synopsis</summary>
-                    <p class="description" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
+                    <p class="synopsis" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
                 </details>
             {% endif %}
 
             
             <!-- CAST -->
-            {% if cast and cast|length > 0 and (not is_series or is_episode_page) %}
+            {% if cast and cast|length > 0 %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Cast</summary>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem;  margin-bottom: 1.5rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
                         {% for actor in cast %}
                         <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
                             <div style="text-align: center;">
@@ -37,11 +37,12 @@
             {% endif %}
 
             <!-- CREW -->
-            {% if crew and crew|length > 0 and (not is_series or is_episode_page) %}
+            {% if crew_by_job and crew_by_job|length > 0 %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Crew</summary>
                     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-                        {% for crew_member in crew %}
+                        {% for job_title, crew_members in crew_by_job.items() %}
+                        {% for crew_member in crew_members %}
                         <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" style="text-decoration: none;">
                             <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: 8px; background: rgba(255,255,255,0.05);">
                                 {% if crew_member.thumb %}
@@ -51,13 +52,14 @@
                                 {% endif %}
                                 <div style="flex: 1;">
                                     <div style="font-size: 0.85rem; color: #aaa; font-weight: 500;">{{crew_member.name}}</div>
-                                    <div style="font-size: 0.75rem; color: #888;">{{crew_member.job}}</div>
+                                    <div style="font-size: 0.75rem; color: #888;">{{job_title}}</div>
                                     {% if crew_member.department %}
                                     <div style="font-size: 0.7rem; color: #666;">{{crew_member.department}}</div>
                                     {% endif %}
                                 </div>
                             </div>
                         </a>
+                        {% endfor %}
                         {% endfor %}
                     </div>
                 </details>
@@ -295,6 +297,50 @@
                             <span>{{subtitle_languages|map(attribute='name')|join(', ')}} ({{subtitle_languages|length}})</span>
                         </div>
                         {% elif subtitle_files %}
+                        <div>
+                            <span class="detail-label">Subtitle Files:</span>
+                            <span>{{subtitle_files|length}} available</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </details>
+            {% elif is_series and episodes_by_season %}
+            <!-- SERIES INFO -->
+                <details name="data">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Series Info</summary>
+                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                        <div>
+                            <span class="detail-label">Seasons:</span>
+                            <span>{{episodes_by_season|length}}</span>
+                        </div>
+                        
+                        <div>
+                            <span class="detail-label">Episodes:</span>
+                            <span>{% for season, episodes in episodes_by_season.items() %}{{episodes|length}}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                        </div>
+                        
+                        {% if premiered %}
+                        <div>
+                            <span class="detail-label">First Aired:</span>
+                            <span>{{premiered}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if ended %}
+                        <div>
+                            <span class="detail-label">Last Aired:</span>
+                            <span>{{ended}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if status %}
+                        <div>
+                            <span class="detail-label">Status:</span>
+                            <span>{{status}}</span>
+                        </div>
+                        {% endif %}
+                        
+                        {% if subtitle_files and subtitle_files|length > 0 %}
                         <div>
                             <span class="detail-label">Subtitle Files:</span>
                             <span>{{subtitle_files|length}} available</span>
