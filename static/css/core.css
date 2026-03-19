@@ -700,7 +700,7 @@ body:not(.smart-tv) .filters.letters {
 }
 
 a.watched .synopsis,
-details:has(summary:focus) .synopsis,
+body.smart-tv details:has(summary:focus) .synopsis, /* only unveil if opened summary on tv */
 *:focus .synopsis,
 .synopsis:hover {
     filter:blur(0px);

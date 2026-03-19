@@ -8,7 +8,7 @@
 <div class="container" style="padding-bottom: 6em;">
     <h1 style="color: white; padding-top: 5rem;">
         {% if is_episode_page %}
-            <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a> - {{current_episode_title}}
+            <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a> <span class="muted">-</span> {{current_episode_title}}
         {% else %}
             <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a>
         {% endif %}

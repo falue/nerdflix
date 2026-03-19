@@ -66,6 +66,7 @@
   var _defaultSectionId = '';
   var _lastSectionId = '';
   var _duringFocusChange = false;
+  var _mouseInteraction = false;
 
   /************/
   /* Polyfill */
@@ -926,6 +927,12 @@
         _sectionCount && !_duringFocusChange) {
       var sectionId = getSectionId(target);
       if (sectionId) {
+        // Ignore focus events caused by mouse clicks to prevent double-focus behavior
+        if (_mouseInteraction) {
+          focusChanged(target, sectionId);
+          return;
+        }
+
         if (_pause) {
           focusChanged(target, sectionId);
           return;
@@ -973,6 +980,15 @@
   var SpatialNavigation = {
     init: function() {
       if (!_ready) {
+        // Add mouse event listeners to detect mouse interactions
+        document.addEventListener('mousedown', function() {
+          _mouseInteraction = true;
+          // Brief timeout to reset flag after potential focus events
+          setTimeout(function() {
+            _mouseInteraction = false;
+          }, 10);
+        });
+        
         window.addEventListener('keydown', onKeyDown);
         window.addEventListener('keyup', onKeyUp);
         window.addEventListener('focus', onFocus, true);
