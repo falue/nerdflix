@@ -66,23 +66,19 @@ header {
     color: #fff;
     letter-spacing: .25em;
     position: relative;
-    /* opacity: .3; */
 }
 
-/* move right border to start of logo */
-.logo:before {
-    content: "";
-    position: absolute;
+.logo_img {
+    position: fixed;
     background-image: url('/static/images/logo.png');
     background-size: contain;
     background-repeat: no-repeat;
     background-position: center right;
     display: inline-block;
     width: 200px;
-    height: 140%;
-    right: 0;
-    top: 0;
-    translate: -50% -15%;
+    height: 50px;
+    left: 10px;
+    top: 10px;
 }
 
 /* Status indicator styles */

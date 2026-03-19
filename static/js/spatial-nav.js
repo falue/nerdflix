@@ -108,8 +108,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 // send a space command to the element
                 console.log("doesnt work to open :(");
             } else if(element.tagName === 'INPUT') {
-                // For inputs, trigger focus
-                element.blur();  // Good for tv
+                // Check if it's our search input
+                if(element.id === 'search-input') {
+                    // Handle search input specifically
+                    const searchValue = element.value.trim();
+                    if(searchValue) {
+                        window.location.href = `/index.html?q=${encodeURIComponent(searchValue)}`;
+                    }
+                } else {
+                    // For other inputs, trigger focus
+                    element.blur();  // Good for tv
+                }
             } else if (element.tagName === 'SUMMARY') {
                 // For summary elements, trigger open
                 console.log("open?");

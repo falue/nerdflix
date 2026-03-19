@@ -15,6 +15,7 @@
     <header>
         <div class="container">
             <div class="header-content" style="padding: 0 20px">
+                <div class="logo_img"></div>
                 <h1 class="logo">Media Library</h1>
                 <nav>
                     <ul>
@@ -23,6 +24,11 @@
                         <li><a href="/index.html?type=series" id="series-link" class="focusable">Series</a></li>
                         <li><a href="/index.html?recent=1" id="recent-link" class="focusable">Recent</a></li>
                         <li><a href="/index.html?watchlist=1" id="watchlist-link" class="focusable">Watchlist</a></li>
+                        <li id="nav-search-container">
+                            <form id="search-form" style="display: inline; margin-left: 1rem;" onsubmit="performSearch(event)">
+                                <input type="text" id="search-input" placeholder="Search..." class="focusable" style="padding: 0.3rem 0.5rem; background: rgba(255,255,255,0.1); border: 1px solid #555; color: white; border-radius: 4px; width: 150px;" onblur="this.style.borderColor='#555'" onfocus="this.style.borderColor='#888'; this.style.width='200px';" onkeydown="if(event.key === 'Enter') { event.preventDefault(); performSearch(event); }">
+                            </form>
+                        </li>
                     </ul>
                     <select class="mobile-nav" onchange="window.location.href=this.value">
                         <option value="">Navigate...</option>
@@ -115,10 +121,25 @@
             }
         }
         
+        // Search function
+        function performSearch(event) {
+            event.preventDefault();
+            const searchValue = document.getElementById('search-input').value.trim();
+            if (searchValue) {
+                window.location.href = `/index.html?q=${encodeURIComponent(searchValue)}`;
+            }
+        }
+        
         // Initialize app when DOM is ready
         document.addEventListener('DOMContentLoaded', () => {
             // App initialization is handled in app.js
             updateLibraryName();
+            
+            // Show search container only if not on index page
+            const navSearchContainer = document.getElementById('nav-search-container');
+            if (!(navSearchContainer && !window.location.pathname.includes('/index.html'))) {
+                navSearchContainer.style.opacity = 0;
+            }
         });
     </script>
     {% block extra_js %}{% endblock %}
