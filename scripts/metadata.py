@@ -579,8 +579,8 @@ class MetadataManager:
                             if job == 'Director':
                                 director_data.append(crew_member.get('name', ''))
                                 crew_data.append(crew_member)  # Add full director object to crew
-                            elif job in ['Production Design', 'Director of Photography', 'Key Hair Stylist', 'Costume Design', 'Sound Designer', 'Special Effects', 'Writer', 'Screenplay', 'Editor', 'Composer']:
-                                crew_data.append(crew_member)
+                            else:
+                                crew_data.append(crew_member)  # Include ALL crew members
 
         except Exception as e:
             print(f"Error parsing credits: {e}")

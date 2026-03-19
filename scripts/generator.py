@@ -692,7 +692,7 @@ class HTMLGenerator:
                 person_id = member.get('id')
                 if not job or not name:
                     continue
-                crew_by_job.setdefault(job, []).append({'name': name, 'id': str(person_id) if person_id else ''})
+                crew_by_job.setdefault(job, []).append({'name': name, 'id': str(person_id) if person_id else '', 'thumb': member.get('thumb', '')})
 
         production_designers = crew_by_job.get('Production Design', [])
 
