@@ -31,7 +31,7 @@ class SubtitleManager:
         self.opensubtitles_api_key = os.environ.get('OPENSUBTITLES_API_KEY') or cfg_os.get('api_key')
         self.opensubtitles_username = os.environ.get('OPENSUBTITLES_USERNAME') or cfg_os.get('username')
         self.opensubtitles_password = os.environ.get('OPENSUBTITLES_PASSWORD') or cfg_os.get('password')
-        self.opensubtitles_user_agent = os.environ.get('OPENSUBTITLES_USER_AGENT') or cfg_os.get('user_agent') or 'movieplayer v1.0'
+        self.opensubtitles_user_agent = os.environ.get('OPENSUBTITLES_USER_AGENT') or cfg_os.get('user_agent') or 'nerdflix v1.0'
         self._opensubtitles_token = None
     
     def detect_subtitles(self, media_directory: Path) -> List[Dict[str, str]]:

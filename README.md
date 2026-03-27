@@ -1,4 +1,4 @@
-# MoviePlayer
+# nerdflix
 This is a suite for generating static HTML pages for browsing and playing movies and series.
 It finds poster images, subtitles, fanart, and finds metadata like synopsis, taglines etc.
 It converts everything to mp4 if setting in `config.yaml is enabled.

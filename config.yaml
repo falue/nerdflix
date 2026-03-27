@@ -15,7 +15,7 @@ tmdb:
 
 opensubtitles:
   api_key: "LapBw0P2p6D9jZJkr1XQasq0hrLRUXLB"
-  user_agent: "movieplayer v1.0"
+  user_agent: "nerdflix v1.0"
   username: "falue"
   password: "9iRo4aQq4!?yHK7H"
 

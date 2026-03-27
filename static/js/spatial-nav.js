@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Initialize spatial navigation
         SpatialNavigation.init();
         
-        SpatialNavigation.add('movieplayer', {
+        SpatialNavigation.add('nerdflix', {
             selector: '.video-container .focusable',
             straightOnly: false,
             restrict: 'self-first',
