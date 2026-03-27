@@ -874,7 +874,15 @@
         currentFocusedElement.tagName === 'INPUT' && 
         currentFocusedElement.type === 'text' &&
         (direction === 'left' || direction === 'right')) {
-      return; // Allow left/right arrows to work normally in text inputs
+      // Allow left/right arrows to work normally in text inputs
+      // ..if the cursor is not at the first position
+      if (direction === 'left' && currentFocusedElement.selectionStart > 0) {
+        return;
+      }
+      // ..if the cursor is not at the last position
+      if (direction === 'right' && currentFocusedElement.selectionEnd < currentFocusedElement.value.length) {
+        return;
+      }
     }
 
     if (!currentFocusedElement) {
