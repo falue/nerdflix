@@ -887,6 +887,24 @@ class HTMLGenerator:
                     }
                     processed['episodes'].append(episode_data)
         
+        # Add similar recommendations
+        tmdb_id = getattr(metadata, 'tmdb_id', None) if metadata else None
+        if tmdb_id:
+            try:
+                if item.is_series:
+                    similar_items = self.metadata_manager.get_similar_series(tmdb_id)
+                    processed['similar_series'] = similar_items
+                else:
+                    similar_items = self.metadata_manager.get_similar_movies(tmdb_id)
+                    processed['similar_movies'] = similar_items
+            except Exception as e:
+                print(f"Error fetching similar recommendations for {item.title}: {e}")
+                processed['similar_movies'] = []
+                processed['similar_series'] = []
+        else:
+            processed['similar_movies'] = []
+            processed['similar_series'] = []
+        
         return processed
     
     def generate_index_page(self, media_data: Dict[str, Any]):
@@ -1090,6 +1108,8 @@ class HTMLGenerator:
             preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
             fanart_url=item.get('fanart_url'),
             episodes=item.get('episodes', []),
+            similar_movies=item.get('similar_movies', []),
+            similar_series=item.get('similar_series', []),
             # Additional movie metadata
             budget=item.get('budget'),
             revenue=item.get('revenue'),
@@ -1240,6 +1260,8 @@ class HTMLGenerator:
             episodes=item.get('episodes', []),
             episodes_by_season=episodes_by_season,
             is_series_index=True,
+            similar_movies=item.get('similar_movies', []),
+            similar_series=item.get('similar_series', []),
             version=self.get_version()
         )
         
@@ -1389,6 +1411,8 @@ class HTMLGenerator:
                 current_episode_description=episode.get('plot'),
                 current_season_episodes=[ep for ep in item.get('episodes', []) if ep.get('season') == season],
                 is_episode_page=True,
+                similar_movies=item.get('similar_movies', []),
+                similar_series=item.get('similar_series', []),
                 # Add missing video and subtitle data
                 video_files=episode_video_files,
                 subtitle_files=episode_subtitle_files,

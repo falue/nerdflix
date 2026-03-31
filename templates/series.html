@@ -235,12 +235,42 @@
         </div>
     </div>
     {% endif %}
+    
+    <!-- SIMILAR SERIES RECOMMONDATIONS -->
+    <div style="margin-top: 2rem;">
+        <h2 style="color: white; margin-bottom: 1rem;">Similar Series</h2>
+        <div style="color: #aaa;">
+            {% if similar_series %}
+                <ul style="list-style: none; padding: 0; margin: 0;">
+                    {% for series in similar_series %}
+                        {% set year = series.first_air_date.split('-')[0] if series.first_air_date else 'Unknown' %}
+                        {% set tmdb_url = 'https://www.themoviedb.org/tv/' ~ series.id %}
+                        {% set pirate_url = 'https://thepiratebay.org/search/' ~ (series.name | urlencode) ~ '%20' ~ year %}
+                        <li>
+                            <a href="{{ tmdb_url }}" target="_blank" rel="noopener" 
+                                style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                            >
+                                <strong>{{ series.name or 'Unknown Title' }}</strong>
+                                <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                            </a>
+                            <a href="{{ pirate_url }}" target="_blank" rel="noopener" 
+                                style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;">
+                                🏴‍☠️
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No similar series found.</p>
+            {% endif %}
+        </div>
+    </div>
 </div>
 
 <script src="/static/vendor/videojs/video.min.js"></script>
 <script>
 // Define subtitle tracks from template data (outside DOMContentLoaded to avoid linting issues)
-const subtitleTracks = [];
+var subtitleTracks = [];
 {% for track in subtitle_tracks %}
 subtitleTracks.push({
     path: {{track.path|tojson}},

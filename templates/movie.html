@@ -112,8 +112,40 @@
             
             <!-- Hidden script to set media identifier -->
             <script>
-                window.currentMediaId = '{{tmdb_id or media_id}}';
+                window.currentMediaId = "{{ tmdb_id or media_id }}";
+                window.tmdbId = {{ tmdb_id or media_id or 0 }};
             </script>
+        </div>
+    </div>
+
+    <!-- SIMILAR MOVIE RECOMMONDATIONS -->
+    <div style="margin-top: 2rem;">
+        <h2 style="color: white; margin-bottom: 1rem;">Similar Movies</h2>
+        <div style="color: #aaa;">
+            {% if similar_movies %}
+                <ul style="list-style: none; padding: 0; margin: 0;">
+                    {% for movie in similar_movies %}
+                        {% set year = movie.release_date.split('-')[0] if movie.release_date else 'Unknown' %}
+                        {% set tmdb_url = 'https://www.themoviedb.org/movie/' ~ movie.id %}
+                        {% set pirate_url = 'https://thepiratebay.org/search/' ~ (movie.title | urlencode) ~ '%20' ~ year %}
+                        <li>
+                            <a href="{{ tmdb_url }}" 
+                               style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                               target="_blank" rel="noopener"
+                            >
+                                <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                                <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                            </a>
+                            <a href="{{ pirate_url }}" 
+                               style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                               target="_blank" rel="noopener"
+                            >🏴‍☠️</a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No similar movies found.</p>
+            {% endif %}
         </div>
     </div>
 </div>

@@ -1050,3 +1050,101 @@ class MetadataManager:
         except Exception as e:
             print(f"Error saving metadata: {e}")
             return False
+    
+    def get_similar_movies(self, tmdb_id: int) -> List[Dict]:
+        """Get similar movies from TMDB API with caching"""
+        if not self.tmdb:
+            return []
+        
+        cache_key = f"similar_movies_{tmdb_id}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached:
+            return cached
+        
+        try:
+            import requests
+            url = f'https://api.themoviedb.org/3/movie/{tmdb_id}/similar'
+            params = {
+                'api_key': self.tmdb.api_key,
+                'language': 'en-US',
+                'page': 1
+            }
+            
+            response = requests.get(url, params=params)
+            if response.status_code == 200:
+                data = response.json()
+                results = data.get('results', [])
+                
+                # Parse and simplify the results
+                similar_movies = []
+                for movie in results[:20]:  # Limit to 20 results
+                    movie_data = {
+                        'id': movie.get('id'),
+                        'title': movie.get('title', ''),
+                        'release_date': movie.get('release_date', ''),
+                        'overview': movie.get('overview', ''),
+                        'vote_average': movie.get('vote_average', 0),
+                        'vote_count': movie.get('vote_count', 0),
+                        'poster_path': movie.get('poster_path'),
+                        'backdrop_path': movie.get('backdrop_path')
+                    }
+                    similar_movies.append(movie_data)
+                
+                self.save_to_cache('tmdb', cache_key, similar_movies)
+                return similar_movies
+            else:
+                print(f"TMDB similar movies API error for {tmdb_id}: {response.status_code}")
+                
+        except Exception as e:
+            print(f"TMDB similar movies error for {tmdb_id}: {e}")
+        
+        return []
+    
+    def get_similar_series(self, tmdb_id: int) -> List[Dict]:
+        """Get similar TV series from TMDB API with caching"""
+        if not self.tmdb:
+            return []
+        
+        cache_key = f"similar_series_{tmdb_id}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached:
+            return cached
+        
+        try:
+            import requests
+            url = f'https://api.themoviedb.org/3/tv/{tmdb_id}/similar'
+            params = {
+                'api_key': self.tmdb.api_key,
+                'language': 'en-US',
+                'page': 1
+            }
+            
+            response = requests.get(url, params=params)
+            if response.status_code == 200:
+                data = response.json()
+                results = data.get('results', [])
+                
+                # Parse and simplify the results
+                similar_series = []
+                for series in results[:20]:  # Limit to 20 results
+                    series_data = {
+                        'id': series.get('id'),
+                        'name': series.get('name', ''),
+                        'first_air_date': series.get('first_air_date', ''),
+                        'overview': series.get('overview', ''),
+                        'vote_average': series.get('vote_average', 0),
+                        'vote_count': series.get('vote_count', 0),
+                        'poster_path': series.get('poster_path'),
+                        'backdrop_path': series.get('backdrop_path')
+                    }
+                    similar_series.append(series_data)
+                
+                self.save_to_cache('tmdb', cache_key, similar_series)
+                return similar_series
+            else:
+                print(f"TMDB similar series API error for {tmdb_id}: {response.status_code}")
+                
+        except Exception as e:
+            print(f"TMDB similar series error for {tmdb_id}: {e}")
+        
+        return []

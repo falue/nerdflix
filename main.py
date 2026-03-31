@@ -225,6 +225,30 @@ print("✅ Reboot process completed")
                     'message': f'Failed to get network info: {str(e)}'
                 }), 500
 
+        @self.app.route('/api/similar/<media_type>/<int:tmdb_id>')
+        def similar_media(media_type, tmdb_id):
+            """Get similar movies or series"""
+            try:
+                if media_type == 'movie':
+                    similar_items = self.metadata_manager.get_similar_movies(tmdb_id)
+                elif media_type == 'series':
+                    similar_items = self.metadata_manager.get_similar_series(tmdb_id)
+                else:
+                    return jsonify({
+                        'status': 'error',
+                        'message': 'Invalid media type. Must be "movie" or "series"'
+                    }), 400
+                
+                return jsonify({
+                    'status': 'success',
+                    'data': similar_items
+                })
+            except Exception as e:
+                return jsonify({
+                    'status': 'error',
+                    'message': f'Failed to fetch similar media: {str(e)}'
+                }), 500
+
     def setup_websocket_routes(self):
         """Setup WebSocket event handlers"""
         
