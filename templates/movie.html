@@ -123,7 +123,7 @@
         <h2 style="color: white; margin-bottom: 1rem;">Similar Movies</h2>
         <div style="color: #aaa;">
             {% if similar_movies %}
-                <ul style="list-style: none; padding: 0; margin: 0;">
+                <ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr;">
                     {% for movie in similar_movies %}
                         {% set year = movie.release_date.split('-')[0] if movie.release_date else 'Unknown' %}
                         {% set tmdb_url = 'https://www.themoviedb.org/movie/' ~ movie.id %}
@@ -137,7 +137,7 @@
                                 <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
                             </a>
                             <a href="{{ pirate_url }}" 
-                               style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                               style="color: #2196F3; text-decoration: none; font-size: 1.3rem; margin-right: 0.5em;"
                                target="_blank" rel="noopener"
                             >🏴‍☠️</a>
                         </li>
