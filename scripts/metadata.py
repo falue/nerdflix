@@ -942,53 +942,106 @@ class MetadataManager:
         
         return self._parse_tmdb_movie(details_data)
     
+    def create_fallback_movie_metadata(self, title: str, year: Optional[int] = None) -> MovieMetadata:
+        """Create fallback movie metadata when TMDB is unavailable"""
+        return MovieMetadata(
+            title=title,
+            original_title=title,
+            year=year,
+            plot="No description available.",
+            runtime=0,
+            rating=0.0,
+            votes=0,
+            mpaa="Not Rated",
+            genres=[],
+            countries=[],
+            studios=[],
+            directors=[],
+            writers=[],
+            cast=[],
+            crew=[],
+            poster_url="/static/images/no_poster.jpg",
+            fanart_url=None,
+            imdb_id=None,
+            tmdb_id=None
+        )
+    
+    def create_fallback_series_metadata(self, title: str, year: Optional[int] = None) -> SeriesMetadata:
+        """Create fallback series metadata when TMDB is unavailable"""
+        return SeriesMetadata(
+            title=title,
+            original_title=title,
+            plot="No description available.",
+            rating=0.0,
+            votes=0,
+            mpaa="Not Rated",
+            genres=[],
+            countries=[],
+            studios=[],
+            directors=[],
+            writers=[],
+            cast=[],
+            premiered=f"{year}-01-01" if year else None,
+            ended=None,
+            status="Unknown",
+            network="Unknown",
+            poster_url="/static/images/no_poster.jpg",
+            fanart_url=None,
+            imdb_id=None,
+            tmdb_id=None
+        )
+
     def create_series_metadata(self, title: str, year: Optional[int] = None) -> Optional[SeriesMetadata]:
         """Create series metadata from TMDB"""
         if not self.tmdb:
             return None
         
-        # Search for series
-        from tmdbv3api import TV
-        tv = TV()
-        search_results = tv.search(title)
-        
-        # Convert to list if it's an AsObj
-        results = list(search_results) if hasattr(search_results, '__iter__') else []
-        
-        # Filter by year if provided
-        if year:
-            results = [r for r in results if hasattr(r, 'first_air_date') and getattr(r, 'first_air_date', '').startswith(str(year))]
-        
-        if not results:
+        try:
+            # Search for series
+            from tmdbv3api import TV
+            tv = TV()
+            search_results = tv.search(title)
+            
+            # Convert to list if it's an AsObj
+            results = list(search_results) if hasattr(search_results, '__iter__') else []
+            
+            # Filter by year if provided
+            if year:
+                results = [r for r in results if hasattr(r, 'first_air_date') and getattr(r, 'first_air_date', '').startswith(str(year))]
+            
+            if not results:
+                return None
+            
+            result = results[0]
+            tmdb_id = getattr(result, 'id', None)
+            
+            # Get detailed info
+            tv = TV()
+            details = tv.details(tmdb_id)
+            credits = tv.credits(tmdb_id)
+            
+            details_data = {
+                'id': getattr(details, 'id', None),
+                'name': getattr(details, 'name', ''),
+                'original_name': getattr(details, 'original_name', ''),
+                'overview': getattr(details, 'overview', ''),
+                'vote_average': getattr(details, 'vote_average', 0.0),
+                'vote_count': getattr(details, 'vote_count', 0),
+                'first_air_date': getattr(details, 'first_air_date', ''),
+                'last_air_date': getattr(details, 'last_air_date', ''),
+                'status': getattr(details, 'status', 'Unknown'),
+                'genres': getattr(details, 'genres', []),
+                'production_countries': getattr(details, 'production_countries', []),
+                'production_companies': getattr(details, 'production_companies', []),
+                'credits': credits,
+                'poster_path': getattr(details, 'poster_path', None),
+                'backdrop_path': getattr(details, 'backdrop_path', None)
+            }
+            
+            return self._parse_tmdb_series(details_data)
+        except Exception as e:
+            print(f"TMDB series search error for {title}: {e}")
             return None
-        
-        result = results[0]
-        tmdb_id = getattr(result, 'id', None)
-        
-        # Get detailed info
-        tv = TV()
-        details = tv.details(tmdb_id)
-        credits = tv.credits(tmdb_id)
-        
-        details_data = {
-            'id': getattr(details, 'id', None),
-            'name': getattr(details, 'name', ''),
-            'original_name': getattr(details, 'original_name', ''),
-            'overview': getattr(details, 'overview', ''),
-            'vote_average': getattr(details, 'vote_average', 0.0),
-            'vote_count': getattr(details, 'vote_count', 0),
-            'first_air_date': getattr(details, 'first_air_date', ''),
-            'last_air_date': getattr(details, 'last_air_date', ''),
-            'status': getattr(details, 'status', 'Unknown'),
-            'genres': getattr(details, 'genres', []),
-            'production_countries': getattr(details, 'production_countries', []),
-            'production_companies': getattr(details, 'production_companies', []),
-            'credits': credits,
-            'poster_path': getattr(details, 'poster_path', None),
-            'backdrop_path': getattr(details, 'backdrop_path', None)
-        }
-        
-        return self._parse_tmdb_series(details_data)
     
     def download_image(self, url: str, save_path: Path) -> bool:
         """Download image from URL"""
@@ -1034,14 +1087,23 @@ class MetadataManager:
                 f.write(nfo_content)
             print(f"Saved NFO: {nfo_path}")
             
-            # Download poster
-            if metadata.poster_url:
+            # Create .fallback flag file if this is fallback metadata
+            if hasattr(metadata, 'poster_url') and metadata.poster_url == '/static/images/no_poster.jpg':
+                fallback_file = media_dir / ".fallback"
+                from datetime import datetime
+                fallback_file.write_text(datetime.now().isoformat(), encoding='utf-8')
+                print(f"Created fallback flag: {fallback_file}")
+            
+            # Download poster (skip for fallback metadata)
+            if metadata.poster_url and not metadata.poster_url.startswith('/static/images/'):
                 poster_path = media_dir / "poster.jpg"
                 if self.download_image(metadata.poster_url, poster_path):
                     print(f"Downloaded poster: {poster_path}")
+            # Note: For fallback metadata, we reference /static/images/no_poster.jpg directly
+            # No need to copy the file to media folder
             
-            # Download fanart
-            if metadata.fanart_url:
+            # Download fanart (skip for fallback metadata)
+            if metadata.fanart_url and not metadata.fanart_url.startswith('/static/images/'):
                 fanart_path = media_dir / "fanart.jpg"
                 if self.download_image(metadata.fanart_url, fanart_path):
                     print(f"Downloaded fanart: {fanart_path}")

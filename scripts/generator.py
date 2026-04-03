@@ -462,14 +462,42 @@ class HTMLGenerator:
         for item in media_items:
             print(f"Processing: {item.title}")
             
-            # Get metadata
-            metadata = None
-            # Load metadata for both movies and series
-            metadata = self.metadata_manager.load_metadata(item.path)
+            # Check for .fallback flag and retry metadata if present
+            media_dir = Path(item.path)
+            fallback_file = media_dir / ".fallback"
+            if fallback_file.exists():
+                print(f"Found fallback flag for {item.title}, retrying metadata fetch...")
+                try:
+                    # Try to fetch real metadata
+                    if item.is_series:
+                        retry_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                    else:
+                        retry_metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
+                    
+                    if retry_metadata:
+                        print(f"Successfully fetched real metadata for {item.title}")
+                        self.metadata_manager.save_metadata(retry_metadata, item.path)
+                        # Remove fallback flag on success
+                        fallback_file.unlink()
+                        print(f"Removed fallback flag for {item.title}")
+                        metadata = retry_metadata
+                    else:
+                        print(f"Still no metadata available for {item.title}, keeping fallback")
+                        metadata = self.metadata_manager.load_metadata(item.path)
+                except Exception as e:
+                    print(f"Retry failed for {item.title}: {e}")
+                    metadata = self.metadata_manager.load_metadata(item.path)
+            else:
+                # Normal metadata loading
+                metadata = self.metadata_manager.load_metadata(item.path)
             
             # For series with no metadata, create it immediately so we have TMDB ID for episode fetching
             if item.is_series and not metadata:
                 metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                if not metadata:
+                    # Fallback to basic metadata if TMDB fails
+                    print(f"Using fallback metadata for series: {item.title}")
+                    metadata = self.metadata_manager.create_fallback_series_metadata(item.title, item.year)
                 if metadata:
                     self.metadata_manager.save_metadata(metadata, item.path)
             
@@ -480,25 +508,37 @@ class HTMLGenerator:
                     metadata = series_metadata
                     print(f"Found series TMDB ID {series_metadata.tmdb_id} for {item.title}")
                 else:
-                    # Try to read TMDB ID from .tmdbId file directly
-                    tmdb_id_file = Path(item.path) / '.tmdbId'
-                    if tmdb_id_file.exists():
-                        try:
-                            with open(tmdb_id_file, 'r') as f:
-                                tmdb_id = int(f.read().strip())
-                            # Create a minimal metadata object with the TMDB ID
-                            if hasattr(metadata, 'tmdb_id'):
-                                metadata.tmdb_id = tmdb_id
-                            print(f"Read TMDB ID {tmdb_id} from .tmdbId file for {item.title}")
-                        except Exception as e:
-                            print(f"Error reading .tmdbId file: {e}")
+                    # If TMDB fails but we already have fallback metadata, keep it
+                    if hasattr(metadata, 'poster_url') and metadata.poster_url == '/static/images/no_poster.jpg':
+                        print(f"Keeping fallback metadata for series: {item.title}")
+                    else:
+                        # Try to read TMDB ID from .tmdbId file directly
+                        tmdb_id_file = Path(item.path) / '.tmdbId'
+                        if tmdb_id_file.exists():
+                            try:
+                                with open(tmdb_id_file, 'r') as f:
+                                    tmdb_id = int(f.read().strip())
+                                # Create a minimal metadata object with the TMDB ID
+                                if hasattr(metadata, 'tmdb_id'):
+                                    metadata.tmdb_id = tmdb_id
+                                print(f"Read TMDB ID {tmdb_id} from .tmdbId file for {item.title}")
+                            except Exception as e:
+                                print(f"Error reading .tmdbId file: {e}")
             
             if not metadata:
                 # Create metadata based on type
                 if item.is_series:
                     metadata = self.metadata_manager.create_series_metadata(item.title)
+                    if not metadata:
+                        # Fallback to basic metadata if TMDB fails
+                        print(f"Using fallback metadata for series: {item.title}")
+                        metadata = self.metadata_manager.create_fallback_series_metadata(item.title, item.year)
                 else:
                     metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
+                    if not metadata:
+                        # Fallback to basic metadata if TMDB fails
+                        print(f"Using fallback metadata for movie: {item.title}")
+                        metadata = self.metadata_manager.create_fallback_movie_metadata(item.title, item.year)
                 
                 if metadata:
                     self.metadata_manager.save_metadata(metadata, item.path)
@@ -637,8 +677,12 @@ class HTMLGenerator:
             rel_path = os.path.relpath(str(media_poster), self.output_root)
             poster_url = "/" + rel_path.replace(os.sep, "/")
         elif hasattr(metadata, 'poster_url') and metadata.poster_url:
-            # Use TMDB poster URL as fallback
-            poster_url = f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
+            if metadata.poster_url.startswith('/static/images/'):
+                # Use fallback poster URL directly
+                poster_url = metadata.poster_url
+            else:
+                # Use TMDB poster URL as fallback
+                poster_url = f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
         else:
             # Use placeholder if no poster available
             poster_url = "/static/images/no-poster.jpg"
