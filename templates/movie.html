@@ -41,7 +41,9 @@
             <!-- TAGLINE -->
             {% if tagline %}
             <div style="margin-bottom: 1.5rem;">
-                <h3 class="muted" style="font-style: italic; font-size: 1.1rem; margin-bottom: 0;">{{tagline}}</h3>
+                <h3 class="muted" style="font-style: italic; font-size: 1.1rem; margin-bottom: 0;">
+                    <span style="opacity: .5;">«</span><span class="spoiler focusable">{{tagline}}</span><span style="opacity: .5;">»</span>
+                </h3>
             </div>
             {% endif %}
             <!-- CREW -->
@@ -129,17 +131,41 @@
                         {% set tmdb_url = 'https://www.themoviedb.org/movie/' ~ movie.id %}
                         {% set pirate_url = 'https://thepiratebay.org/search/' ~ (movie.title | urlencode) ~ '%20' ~ year %}
                         <li>
-                            <a href="{{ tmdb_url }}" 
-                               style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                               target="_blank" rel="noopener"
-                            >
-                                <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                                <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                            </a>
-                            <a href="{{ pirate_url }}" 
-                               style="color: #2196F3; text-decoration: none; font-size: 1.3rem; margin-right: 0.5em;"
-                               target="_blank" rel="noopener"
-                            >🏴‍☠️</a>
+                            {% if movie.local_info %}
+                                {% if movie.local_info.type == 'movie' %}
+                                    <a href="/media/movies/{{movie.local_info.path}}/index.html" 
+                                        class="focusable"
+                                        title="This is in your media library"
+                                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                                    >
+                                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                                    </a>
+                                {% else %}
+                                    <a href="/media/series/{{movie.local_info.path}}/index.html" 
+                                        class="focusable"
+                                        title="This is in your media library"
+                                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                                    >
+                                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                                    </a>
+                                {% endif %}
+                            {% else %}
+                                <a href="{{ tmdb_url }}" 
+                                    title="View on TMDB"
+                                   style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                                   target="_blank" rel="noopener"
+                                >
+                                    <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                                    <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                                </a>
+                                <a href="{{ pirate_url }}" 
+                                    title="Search on The Pirate Bay"
+                                    style="text-decoration: none; font-size: 1.3rem; margin-right: 0.5em; line-height: 0;"
+                                    target="_blank" rel="noopener"
+                                >🏴‍☠️</a>
+                            {% endif %}
                         </li>
                     {% endfor %}
                 </ul>

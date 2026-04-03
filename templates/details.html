@@ -2,12 +2,12 @@
             {% if is_episode_page and current_episode_description %}
             <details name="data">
                 <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Episode Synopsis</summary>
-                <p class="synopsis" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
+                <p class="spoiler" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
             </details>
             {% elif description %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Synopsis</summary>
-                    <p class="synopsis" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
+                    <p class="spoiler" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
                 </details>
             {% endif %}
 

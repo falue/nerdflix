@@ -20,7 +20,8 @@ from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 # Set up logging
-logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
+# logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 # Import media components
@@ -407,6 +408,56 @@ class HTMLGenerator:
         else:
             return f"{minutes}m"
     
+    def _get_tmdb_cache_path(self) -> Path:
+        """Get the path for the TMDB cache file"""
+        return self.output_root / '.tmdb_cache.json'
+    
+    def _get_cache_version(self) -> str:
+        """Get current cache version to invalidate when functionality changes"""
+        return "v2.0"  # Increment when similar items functionality changes
+    
+    def _load_tmdb_cache(self) -> Dict[str, Any]:
+        """Load TMDB mapping from cache if available and not too old"""
+        cache_path = self._get_tmdb_cache_path()
+        if cache_path.exists():
+            try:
+                with open(cache_path, 'r', encoding='utf-8') as f:
+                    cache_data = json.load(f)
+                
+                # Check cache version first
+                cache_version = cache_data.get('version', '')
+                current_version = self._get_cache_version()
+                if cache_version != current_version:
+                    print(f"Cache version mismatch (cache: {cache_version}, current: {current_version}), rebuilding...")
+                    return {}
+                
+                # Check if cache is less than 1 hour old (3600 seconds)
+                cache_time = cache_data.get('timestamp', 0)
+                current_time = time.time()
+                if current_time - cache_time < 3600:  # 1 hour cache
+                    tmdb_mapping = cache_data.get('tmdb_to_local', {})
+                    print(f"Using cached TMDB mapping ({len(tmdb_mapping)} items, version {current_version})")
+                    return tmdb_mapping
+            except Exception as e:
+                print(f"Error loading TMDB cache: {e}")
+        
+        return {}
+    
+    def _save_tmdb_cache(self, tmdb_to_local: Dict[str, Any]):
+        """Save TMDB mapping to cache"""
+        cache_path = self._get_tmdb_cache_path()
+        try:
+            cache_data = {
+                'version': self._get_cache_version(),
+                'timestamp': time.time(),
+                'tmdb_to_local': tmdb_to_local
+            }
+            with open(cache_path, 'w', encoding='utf-8') as f:
+                json.dump(cache_data, f, indent=2)
+            print(f"Saved TMDB cache with {len(tmdb_to_local)} items (version {self._get_cache_version()})")
+        except Exception as e:
+            print(f"Error saving TMDB cache: {e}")
+
     def copy_static_files(self):
         """Copy static files to output directory"""
         static_output = self.output_root / 'static'
@@ -443,16 +494,61 @@ class HTMLGenerator:
         print("Loading media data...")
         
         # Get media items
-        media_items = self.crawler.get_media_library()
+        all_media_items = self.crawler.get_media_library()
         
         # Filter to specific folder if provided
         if specific_folder:
             print(f"Filtering to specific folder: {specific_folder}")
-            media_items = [item for item in media_items if specific_folder.lower() in str(item.path).lower()]
+            media_items = [item for item in all_media_items if specific_folder.lower() in str(item.path).lower()]
+        else:
+            media_items = all_media_items
         
         all_genres = set()
         all_decades = set()
         processed_items = []
+        
+        # Create TMDB ID to local media mapping for similar items lookup
+        # IMPORTANT: Build mapping from ALL media items, not just filtered ones
+        tmdb_to_local = {}
+        
+        # Try to load from cache first
+        tmdb_to_local = self._load_tmdb_cache()
+        
+        # Always rebuild cache to ensure completeness for similar items
+        print("Building complete TMDB mapping for similar items...")
+        tmdb_to_local = {}
+        # First pass: build the complete TMDB mapping from all library items
+        for item in all_media_items:
+            # Load metadata for this item to get TMDB ID
+            metadata = self.metadata_manager.load_metadata(item.path)
+            
+            # For series, create metadata if needed to get TMDB ID
+            if item.is_series and not metadata:
+                metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
+                if not metadata:
+                    metadata = self.metadata_manager.create_fallback_series_metadata(item.title, item.year)
+            
+            # For movies, create metadata if needed to get TMDB ID  
+            if not item.is_series and not metadata:
+                metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
+                if not metadata:
+                    metadata = self.metadata_manager.create_fallback_movie_metadata(item.title, item.year)
+            
+            # Add to TMDB mapping if we have a TMDB ID
+            tmdb_id = getattr(metadata, 'tmdb_id', None) if metadata else None
+            if tmdb_id is not None:
+                item_id = os.path.basename(item.path)
+                tmdb_to_local[tmdb_id] = {
+                    'title': item.title,
+                    'path': item_id,
+                    'type': 'series' if item.is_series else 'movie',
+                    'year': item.year
+                }
+        
+        # Save to cache for future use
+        self._save_tmdb_cache(tmdb_to_local)
+        
+        print(f"TMDB mapping ready with {len(tmdb_to_local)} items")
         
         # User progress is handled in localStorage (frontend)
         progress_data = {}
@@ -597,8 +693,17 @@ class HTMLGenerator:
                         pass
             
             # Process media item
-            processed_item = self.process_media_item(item, metadata, progress_data)
+            processed_item = self.process_media_item(item, metadata, progress_data, tmdb_to_local)
             processed_items.append(processed_item)
+            
+            # Add to TMDB ID mapping for similar items lookup
+            if metadata and hasattr(metadata, 'tmdb_id') and metadata.tmdb_id:
+                tmdb_to_local[metadata.tmdb_id] = {
+                    'title': item.title,
+                    'path': processed_item['id'],  # Use 'id' instead of 'media_id'
+                    'type': 'series' if item.is_series else 'movie',
+                    'year': item.year
+                }
             
             # Collect genres and decades
             if metadata:
@@ -652,16 +757,25 @@ class HTMLGenerator:
         return {
             'media_items': processed_items,
             'genres': sorted(list(all_genres)),
-            'years': decades_list
+            'years': decades_list,
+            'tmdb_to_local': tmdb_to_local
         }
     
     def load_user_progress(self) -> Dict[str, Any]:
         """Load user progress data from localStorage (frontend-only)"""
         return {}
     
-    def process_media_item(self, item: MediaItem, metadata, progress_data: Dict) -> Dict[str, Any]:
+    def process_media_item(self, item: MediaItem, metadata, progress_data: Dict, tmdb_to_local: Dict = None) -> Dict[str, Any]:
         """Process a media item into template data"""
         item_id = os.path.basename(item.path)
+        
+        # Debug: Check if tmdb_to_local is available
+        # if 'flesh gordon' in item.title.lower() or 'empire strikes back' in item.title.lower():
+        #     print(f"DEBUG: Processing {item.title}, tmdb_to_local has {len(tmdb_to_local) if tmdb_to_local else 0} items")
+        #     if tmdb_to_local and 3687 in tmdb_to_local:
+        #         print(f"DEBUG: Flesh Gordon found in tmdb_to_local: {tmdb_to_local[3687]}")
+        #     else:
+        #         print(f"DEBUG: Flesh Gordon NOT found in tmdb_to_local")
         
         # Get progress info
         progress = progress_data.get(item_id, {})
@@ -937,10 +1051,40 @@ class HTMLGenerator:
             try:
                 if item.is_series:
                     similar_items = self.metadata_manager.get_similar_series(tmdb_id)
-                    processed['similar_series'] = similar_items
+                    # Check which similar items exist in local library
+                    enhanced_similar = []
+                    for sim_item in similar_items:
+                        # Handle both dict and object structures
+                        sim_id = sim_item.get('id') if isinstance(sim_item, dict) else getattr(sim_item, 'id', None)
+                        sim_name = sim_item.get('name') if isinstance(sim_item, dict) else getattr(sim_item, 'name', None)
+                        sim_first_air_date = sim_item.get('first_air_date') if isinstance(sim_item, dict) else getattr(sim_item, 'first_air_date', None)
+                        
+                        local_info = tmdb_to_local.get(sim_id) if tmdb_to_local and sim_id else None
+                        enhanced_similar.append({
+                            'id': sim_id,
+                            'name': sim_name,
+                            'first_air_date': sim_first_air_date,
+                            'local_info': local_info
+                        })
+                    processed['similar_series'] = enhanced_similar
                 else:
                     similar_items = self.metadata_manager.get_similar_movies(tmdb_id)
-                    processed['similar_movies'] = similar_items
+                    # Check which similar items exist in local library
+                    enhanced_similar = []
+                    for sim_item in similar_items:
+                        # Handle both dict and object structures
+                        sim_id = sim_item.get('id') if isinstance(sim_item, dict) else getattr(sim_item, 'id', None)
+                        sim_title = sim_item.get('title') if isinstance(sim_item, dict) else getattr(sim_item, 'title', None)
+                        sim_release_date = sim_item.get('release_date') if isinstance(sim_item, dict) else getattr(sim_item, 'release_date', None)
+                        
+                        local_info = tmdb_to_local.get(sim_id) if tmdb_to_local and sim_id else None
+                        enhanced_similar.append({
+                            'id': sim_id,
+                            'title': sim_title,
+                            'release_date': sim_release_date,
+                            'local_info': local_info
+                        })
+                    processed['similar_movies'] = enhanced_similar
             except Exception as e:
                 print(f"Error fetching similar recommendations for {item.title}: {e}")
                 processed['similar_movies'] = []

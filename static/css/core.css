@@ -378,6 +378,11 @@ nav a:hover, nav a.active {
 }
 
 /* General focusable elements */
+/* fixme: only when tv mode OR when navigating by keyboard? */
+/* body.smart-tv */
+.focusable {
+    border-radius: 6px;
+}
 .focusable:focus,
 button:focus,
 a:focus {
@@ -687,15 +692,16 @@ body:not(.smart-tv) .filters.letters {
     border-radius: 8px;
 }
 
-.synopsis {
+.spoiler {
     filter:blur(3px);
     transition: filter 300ms ease-in-out;
 }
 
-a.watched .synopsis,
-body.smart-tv details:has(summary:focus) .synopsis, /* only unveil if opened summary on tv */
-*:focus .synopsis,
-.synopsis:hover {
+a.watched .spoiler,
+body.smart-tv details:has(summary:focus) .spoiler, /* only unveil if opened summary on tv */
+*:focus .spoiler,
+.spoiler:focus,
+.spoiler:hover {
     filter:blur(0px);
 }
 

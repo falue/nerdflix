@@ -55,7 +55,7 @@
         <div style="margin-bottom: 2rem;">
             <details name="data">
                 <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Series Synopsis</summary>
-                <p class="synopsis" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
+                <p class="spoiler" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
             </details>
         </div>
         {% endif %}
@@ -73,7 +73,7 @@
                     <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                         <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                         {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
-                        {% if episode.get('plot') %}<div class="synopsis" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
+                        {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
                         <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
                             <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
                         </div>
@@ -91,7 +91,7 @@
             <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
-                {% if episode.get('plot') %}<div class="synopsis" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
+                {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
                 <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
                     <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
                 </div>
@@ -223,7 +223,7 @@
             <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable {% if episode.get('episode') == current_episode %}current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: {% if episode.get('episode') == current_episode %}#555{% else %}#333{% endif %}; border-radius: 4px; text-decoration: none; color: white; position: relative;">
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
-                {% if episode.get('plot') %}<div class="synopsis" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
+                {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
                 <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
                     <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
                 </div>
@@ -247,17 +247,39 @@
                         {% set tmdb_url = 'https://www.themoviedb.org/tv/' ~ series.id %}
                         {% set pirate_url = 'https://thepiratebay.org/search/' ~ (series.name | urlencode) ~ '%20' ~ year %}
                         <li>
-                            <a href="{{ tmdb_url }}" 
-                               style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                               target="_blank" rel="noopener"
-                            >
-                                <strong>{{ series.name or 'Unknown Title' }}</strong>
-                                <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                            </a>
-                            <a href="{{ pirate_url }}" 
-                               style="color: #2196F3; text-decoration: none; font-size: 1.3rem; margin-right: 0.5em;"
-                               target="_blank" rel="noopener"
-                            >🏴‍☠️</a>
+                            {% if series.local_info %}
+                                {% if series.local_info.type == 'series' %}
+                                    <a href="/media/series/{{series.local_info.path}}/index.html" 
+                                        class="focusable"
+                                        title="This is in your media library"
+                                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                                        >
+                                        <strong>{{ series.name or 'Unknown Title' }}</strong>
+                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                                    </a>
+                                    {% else %}
+                                    <a href="/media/movies/{{series.local_info.path}}/index.html" 
+                                        class="focusable"
+                                        title="This is in your media library"
+                                       style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                                    >
+                                        <strong>{{ series.name or 'Unknown Title' }}</strong>
+                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                                    </a>
+                                {% endif %}
+                            {% else %}
+                                <a href="{{ tmdb_url }}" 
+                                   style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                                   target="_blank" rel="noopener"
+                                >
+                                    <strong>{{ series.name or 'Unknown Title' }}</strong>
+                                    <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                                </a>
+                                <a href="{{ pirate_url }}" 
+                                    style="color: #2196F3; text-decoration: none; font-size: 1.3rem; margin-right: 0.5em;"
+                                    target="_blank" rel="noopener"
+                                >🏴‍☠️</a>
+                            {% endif %}
                         </li>
                     {% endfor %}
                 </ul>
