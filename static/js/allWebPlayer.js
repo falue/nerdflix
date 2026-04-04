@@ -147,6 +147,25 @@
     return src.replace('http://localhost:9090/', '').split('?')[0];
   }
 
+  function getVideoWidthValue(video) {
+    const inlineWidth = video.style.width;
+    if (inlineWidth) {
+      return inlineWidth;
+    }
+
+    const widthAttribute = video.getAttribute('width');
+    if (widthAttribute) {
+      return /^\d+$/.test(widthAttribute) ? `${widthAttribute}px` : widthAttribute;
+    }
+
+    const computedWidth = window.getComputedStyle(video).width;
+    if (computedWidth && computedWidth !== 'auto' && computedWidth !== '0px') {
+      return computedWidth;
+    }
+
+    return '';
+  }
+
   function updatePlayPauseButton(video, button) {
     button.textContent = video.paused ? 'Play' : 'Pause';
   }
@@ -250,24 +269,30 @@
   }
 
   async function enhanceVideo(video, index) {
-    if (video.dataset.allMediaPlayerInitialized === 'true') {
+    if (video.dataset.allWebPlayerInitialized === 'true') {
       return;
     }
 
-    video.dataset.allMediaPlayerInitialized = 'true';
+    video.dataset.allWebPlayerInitialized = 'true';
 
     if (!video.id) {
-      video.id = `allMediaPlayer-${index + 1}`;
+      video.id = `allWebPlayer-${index + 1}`;
     }
 
     const videoPath = getVideoPath(video);
     video.dataset.videoPath = videoPath;
 
+    const sourceWidth = getVideoWidthValue(video);
+
     const container = document.createElement('div');
-    container.className = 'allMediaPlayer-container';
+    container.className = 'allWebPlayer-container';
+    if (sourceWidth) {
+      container.style.width = sourceWidth;
+      video.style.width = '100%';
+    }
 
     const controls = document.createElement('div');
-    controls.className = 'allMediaPlayer-controls';
+    controls.className = 'allWebPlayer-controls';
 
     const toggleButton = document.createElement('button');
     toggleButton.type = 'button';
@@ -313,7 +338,7 @@
     timeDisplay.append(currentTimeDisplay, separatorDisplay, totalTimeDisplay);
 
     const errorDiv = document.createElement('div');
-    errorDiv.className = 'allMediaPlayer-error';
+    errorDiv.className = 'allWebPlayer-error';
     errorDiv.hidden = true;
 
     controls.append(
@@ -423,12 +448,12 @@
     updatePlayPauseButton(video, toggleButton);
   }
 
-  async function initAllMediaPlayers() {
-    const videos = Array.from(document.querySelectorAll('video.allMediaPlayer'));
+  async function initAllWebPlayers() {
+    const videos = Array.from(document.querySelectorAll('video.allWebPlayer'));
     for (const [index, video] of videos.entries()) {
       await enhanceVideo(video, index);
     }
   }
 
-  document.addEventListener('DOMContentLoaded', initAllMediaPlayers);
+  document.addEventListener('DOMContentLoaded', initAllWebPlayers);
 })();

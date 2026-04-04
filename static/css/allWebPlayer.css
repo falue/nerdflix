@@ -1,17 +1,20 @@
-video.allMediaPlayer {
-    width: 400px;
-    aspect-ratio: 16/9;
-    background-color: black;
-}
-
-.allMediaPlayer-container {
+.allWebPlayer-container {
     position: relative;
 }
 
-.allMediaPlayer-controls {
+video.allWebPlayer {
+    width: 100%;
+    aspect-ratio: 16/9;
+    background-color: black;
+    display: block;
+}
+
+.allWebPlayer-controls {
     /* position: absolute; */
     /* bottom: 0;
     left: 0; */
+    border:solid grey 1px;
+    border-radius: 6px;
     width: 100%;
     height: 50px;
     display: flex;
@@ -21,19 +24,20 @@ video.allMediaPlayer {
     z-index: 10;
 }
 
-.allMediaPlayer-controls .time {
+.allWebPlayer-controls .time {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0;
 }
 
-.allMediaPlayer-controls input[type="range"] {
+.allWebPlayer-controls input[type="range"] {
     width: 100%;
 }
 
-.allMediaPlayer-error {
+.allWebPlayer-error {
     position: absolute;
+    font-family: Consolas, Monaco, 'Courier New', monospace;
     user-select: none;
     pointer-events: none;
     opacity: 0;
