@@ -1,0 +1,434 @@
+(() => {
+  const seekDebounceTimers = new WeakMap();
+  const playerStates = new WeakMap();
+  let serverReachableCache = null;
+
+  async function checkServerReachable() {
+    if (serverReachableCache !== null) {
+      return serverReachableCache;
+    }
+
+    try {
+      const response = await fetch('http://localhost:9090/health');
+      serverReachableCache = response.ok;
+      return serverReachableCache;
+    } catch (error) {
+      serverReachableCache = false;
+      return false;
+    }
+  }
+
+  async function fetchJsonOrThrow(url, fallbackMessage, video) {
+    let response;
+    try {
+      response = await fetch(url);
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(fallbackMessage);
+      err.isNetworkError = true;
+      const serverReachable = await checkServerReachable();
+      if (!serverReachable) {
+        err.message = 'Media server is not reachable at http://localhost:9090';
+      } else if (!err.message || err.message === 'Failed to fetch') {
+        err.message = `${fallbackMessage} (request failed, unsupported media or CORS error)`;
+      }
+      if (video) {
+        setError(video, err.message);
+      }
+      throw err;
+    }
+
+    if (!response.ok) {
+      let message = fallbackMessage;
+      try {
+        const text = await response.text();
+        if (text) {
+          message = text;
+        }
+      } catch (error) {
+      }
+      const err = new Error(message);
+      err.status = response.status;
+      err.isNetworkError = false;
+      if (video) {
+        setError(video, err.message);
+      }
+      throw err;
+    }
+    return response.json();
+  }
+
+  function normalizeErrorMessage(error, fallbackMessage) {
+    if (!error) {
+      return fallbackMessage;
+    }
+
+    if (typeof error === 'string') {
+      return error;
+    }
+
+    if (error.message) {
+      return error.message;
+    }
+
+    return fallbackMessage;
+  }
+
+  function setError(video, message) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    state.errorDiv.textContent = message;
+    state.errorDiv.style.opacity = '1';
+    state.errorDiv.hidden = false;
+  }
+
+  function clearError(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    state.errorDiv.textContent = '';
+    state.errorDiv.style.opacity = '0';
+    state.errorDiv.hidden = true;
+  }
+
+  async function showServerOrMediaError(video, fallbackMediaMessage, error) {
+    if (error && error.isNetworkError === false) {
+      setError(video, normalizeErrorMessage(error, fallbackMediaMessage));
+      return;
+    }
+
+    const serverReachable = await checkServerReachable();
+    if (!serverReachable) {
+      setError(video, 'Media server is not reachable at http://localhost:9090');
+      return;
+    }
+
+    setError(video, normalizeErrorMessage(error, fallbackMediaMessage));
+  }
+
+  async function getPlaybackMode(videoPath, video) {
+    const data = await fetchJsonOrThrow(
+      `http://localhost:9090/probe/${videoPath}`,
+      'Failed to get playback mode',
+      video,
+    );
+    return data.mode;
+  }
+
+  async function getVideoDuration(videoPath, video) {
+    const data = await fetchJsonOrThrow(
+      `http://localhost:9090/duration/${videoPath}`,
+      'Failed to get video duration',
+      video,
+    );
+    return data.duration;
+  }
+
+  function formatDuration(seconds) {
+    if (!seconds || isNaN(seconds)) seconds = 0;
+
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = Math.floor(seconds % 60);
+
+    if (hours > 0) {
+      return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    return `${minutes}:${secs.toString().padStart(2, '0')}`;
+  }
+
+  function getVideoPath(video) {
+    const src = video.getAttribute('src') || video.currentSrc || '';
+    return src.replace('http://localhost:9090/', '').split('?')[0];
+  }
+
+  function updatePlayPauseButton(video, button) {
+    button.textContent = video.paused ? 'Play' : 'Pause';
+  }
+
+  function getDisplayCurrentTime(video, totalDuration) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    }
+
+    if (video.dataset.playbackMode !== 'direct' && Number.isFinite(state.pendingSeekTime)) {
+      const localCurrent = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const displayCurrent = state.pendingSeekTime + localCurrent;
+      return Number.isFinite(totalDuration) ? Math.min(displayCurrent, totalDuration) : displayCurrent;
+    }
+
+    return Number.isFinite(video.currentTime) ? video.currentTime : 0;
+  }
+
+  function updateTimeDisplay(video, totalDuration, timeDisplay) {
+    const current = getDisplayCurrentTime(video, totalDuration);
+    timeDisplay.current.textContent = formatDuration(current);
+    timeDisplay.total.textContent = formatDuration(totalDuration);
+  }
+
+  function updateSeekBar(video, seekBar, totalDuration) {
+    if (!Number.isFinite(totalDuration) || totalDuration <= 0) {
+      return;
+    }
+
+    if (!seekBar.matches(':active')) {
+      seekBar.value = String(getDisplayCurrentTime(video, totalDuration));
+    }
+  }
+
+  function clampSeekTarget(targetTime, totalDuration) {
+    const safeTarget = Number.isFinite(targetTime) ? targetTime : 0;
+    if (Number.isFinite(totalDuration) && totalDuration > 0) {
+      return Math.max(0, Math.min(safeTarget, totalDuration));
+    }
+    return Math.max(0, safeTarget);
+  }
+
+  function seekVideo(video, value) {
+    const wasPlaying = !video.paused;
+    const playbackMode = video.dataset.playbackMode;
+    const state = playerStates.get(video);
+
+    if (playbackMode === 'direct') {
+      if (state) {
+        state.pendingSeekTime = null;
+      }
+      video.currentTime = parseFloat(value);
+      if (wasPlaying) {
+        video.play();
+      }
+      return;
+    }
+
+    if (state) {
+      state.pendingSeekTime = parseFloat(value);
+      updateTimeDisplay(video, state.totalDuration || video.duration, state.timeDisplay);
+      updateSeekBar(video, state.seekBar, state.totalDuration || video.duration);
+    }
+
+    const currentUrl = video.currentSrc || video.src || video.getAttribute('src');
+    const url = new URL(currentUrl, window.location.href);
+    url.searchParams.set('t', value);
+    video.src = url.toString();
+    video.load();
+    if (wasPlaying) {
+      video.addEventListener('loadedmetadata', () => video.play(), { once: true });
+    }
+  }
+
+  function scheduleSeek(video, value) {
+    const existing = seekDebounceTimers.get(video);
+    if (existing) {
+      clearTimeout(existing);
+    }
+
+    const timer = setTimeout(() => {
+      seekDebounceTimers.delete(video);
+      seekVideo(video, value);
+    }, 250);
+
+    seekDebounceTimers.set(video, timer);
+  }
+
+  function skipBy(video, deltaSeconds) {
+    const state = playerStates.get(video);
+    const totalDuration = state ? (state.totalDuration || video.duration) : video.duration;
+    const current = getDisplayCurrentTime(video, totalDuration);
+    const target = clampSeekTarget(current + deltaSeconds, totalDuration);
+
+    if (state) {
+      state.seekBar.value = String(target);
+    }
+
+    seekVideo(video, String(target));
+  }
+
+  async function enhanceVideo(video, index) {
+    if (video.dataset.allMediaPlayerInitialized === 'true') {
+      return;
+    }
+
+    video.dataset.allMediaPlayerInitialized = 'true';
+
+    if (!video.id) {
+      video.id = `allMediaPlayer-${index + 1}`;
+    }
+
+    const videoPath = getVideoPath(video);
+    video.dataset.videoPath = videoPath;
+
+    const container = document.createElement('div');
+    container.className = 'allMediaPlayer-container';
+
+    const controls = document.createElement('div');
+    controls.className = 'allMediaPlayer-controls';
+
+    const toggleButton = document.createElement('button');
+    toggleButton.type = 'button';
+    toggleButton.textContent = 'Play';
+
+    const seekBack30Button = document.createElement('button');
+    seekBack30Button.type = 'button';
+    seekBack30Button.textContent = '-30s';
+
+    const seekBack5Button = document.createElement('button');
+    seekBack5Button.type = 'button';
+    seekBack5Button.textContent = '-5s';
+
+    const seekForward5Button = document.createElement('button');
+    seekForward5Button.type = 'button';
+    seekForward5Button.textContent = '+5s';
+
+    const seekForward30Button = document.createElement('button');
+    seekForward30Button.type = 'button';
+    seekForward30Button.textContent = '+30s';
+
+    const seekBar = document.createElement('input');
+    seekBar.type = 'range';
+    seekBar.min = '0';
+    seekBar.max = '100';
+    seekBar.step = '0.05';
+    seekBar.value = '0';
+
+    const timeDisplay = document.createElement('span');
+    timeDisplay.className = 'time';
+
+    const currentTimeDisplay = document.createElement('span');
+    currentTimeDisplay.className = 'current';
+    currentTimeDisplay.textContent = '0:00';
+
+    const separatorDisplay = document.createElement('span');
+    separatorDisplay.textContent = ' / ';
+
+    const totalTimeDisplay = document.createElement('span');
+    totalTimeDisplay.className = 'total';
+    totalTimeDisplay.textContent = '0:00';
+
+    timeDisplay.append(currentTimeDisplay, separatorDisplay, totalTimeDisplay);
+
+    const errorDiv = document.createElement('div');
+    errorDiv.className = 'allMediaPlayer-error';
+    errorDiv.hidden = true;
+
+    controls.append(
+      toggleButton,
+      seekBack30Button,
+      seekBack5Button,
+      seekForward5Button,
+      seekForward30Button,
+      seekBar,
+      timeDisplay,
+    );
+
+    const parent = video.parentNode;
+    parent.insertBefore(container, video);
+    container.appendChild(video);
+    container.appendChild(controls);
+    container.appendChild(errorDiv);
+
+    const state = {
+      controls,
+      toggleButton,
+      seekBar,
+      timeDisplay,
+      currentTimeDisplay,
+      totalTimeDisplay,
+      errorDiv,
+      totalDuration: null,
+      pendingSeekTime: null,
+    };
+    playerStates.set(video, state);
+
+    timeDisplay.current = currentTimeDisplay;
+    timeDisplay.total = totalTimeDisplay;
+
+    toggleButton.addEventListener('click', async () => {
+      if (video.paused) {
+        try {
+          await video.play();
+        } catch (error) {
+          console.error('Error playing video:', error);
+        }
+      } else {
+        video.pause();
+      }
+    });
+
+    seekBack30Button.addEventListener('click', () => skipBy(video, -30));
+    seekBack5Button.addEventListener('click', () => skipBy(video, -5));
+    seekForward5Button.addEventListener('click', () => skipBy(video, 5));
+    seekForward30Button.addEventListener('click', () => skipBy(video, 30));
+
+    seekBar.addEventListener('input', () => {
+      scheduleSeek(video, seekBar.value);
+    });
+
+    video.addEventListener('loadstart', () => clearError(video));
+    video.addEventListener('play', () => updatePlayPauseButton(video, toggleButton));
+    video.addEventListener('pause', () => updatePlayPauseButton(video, toggleButton));
+    video.addEventListener('error', async () => {
+      await showServerOrMediaError(video, 'Media file is corrupt or unsupported');
+    });
+    video.addEventListener('loadedmetadata', () => {
+      const totalDuration = state.totalDuration || video.duration;
+      if (Number.isFinite(totalDuration)) {
+        state.totalDuration = totalDuration;
+        seekBar.max = String(totalDuration);
+      }
+      updateTimeDisplay(video, state.totalDuration || video.duration, timeDisplay);
+      updateSeekBar(video, seekBar, state.totalDuration || video.duration);
+    });
+    video.addEventListener('timeupdate', () => {
+      const totalDuration = state.totalDuration || video.duration;
+      updateTimeDisplay(video, totalDuration, timeDisplay);
+      updateSeekBar(video, seekBar, totalDuration);
+    });
+
+    try {
+      const mode = await getPlaybackMode(videoPath, video);
+      if (mode) {
+        video.dataset.playbackMode = mode;
+      }
+    } catch (error) {
+      console.error('Error getting playback mode:', error);
+      if (!state.errorDiv.textContent) {
+        await showServerOrMediaError(video, 'Media file is corrupt or unsupported', error);
+      }
+    }
+
+    try {
+      const duration = await getVideoDuration(videoPath, video);
+      if (duration) {
+        state.totalDuration = duration;
+        seekBar.max = String(duration);
+        updateTimeDisplay(video, duration, timeDisplay);
+      } else if (video.readyState >= 1 && Number.isFinite(video.duration)) {
+        state.totalDuration = video.duration;
+        seekBar.max = String(video.duration);
+        updateTimeDisplay(video, video.duration, timeDisplay);
+      }
+    } catch (error) {
+      console.error('Error getting video duration:', error);
+      if (!state.errorDiv.textContent) {
+        await showServerOrMediaError(video, 'Media file is corrupt or unsupported', error);
+      }
+    }
+
+    updatePlayPauseButton(video, toggleButton);
+  }
+
+  async function initAllMediaPlayers() {
+    const videos = Array.from(document.querySelectorAll('video.allMediaPlayer'));
+    for (const [index, video] of videos.entries()) {
+      await enhanceVideo(video, index);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', initAllMediaPlayers);
+})();

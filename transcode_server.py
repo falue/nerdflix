@@ -533,12 +533,16 @@ def stream_process_stdout(process: subprocess.Popen) -> Iterator[bytes]:
 # Routes
 # -----------------------------------------------------------------------------
 
-@app.route("/health", methods=["GET"])
+@app.route("/health", methods=["GET", "OPTIONS"])
 def health():
-    return jsonify({
+    if request.method == "OPTIONS":
+        return ("", 204, build_cors_headers())
+
+    response = jsonify({
         "ok": True,
         "media_root": str(MEDIA_ROOT),
     })
+    return apply_cors_headers(response)
 
 
 @app.route("/duration/<path:relative_path>", methods=["GET", "OPTIONS"])
