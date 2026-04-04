@@ -1,0 +1,237 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Video test</title>
+  <style>
+    body {
+      background-color: #252525;
+      color: #fff;
+      font-family: Consolas, Monaco, 'Courier New', monospace;
+    }
+    video {
+        width: 400px;
+        aspect-ratio: 16/9;
+    }
+    input[type="range"] {
+        width: 100%;
+    }
+  </style>
+</head>
+<body>
+    <h2>1. Test: Direct working mp4 </h2>
+    <p><a style="color:grey" href="media/series/The Adventures of Sherlock Holmes (1984)">The Adventures of Sherlock Holmes (1984)</a></p>
+    <p><a style="color:grey" href="http://localhost:9090/series/The Adventures of Sherlock Holmes (1984)/S H S01E01 - A Scandel in Bohemia x264 RB58.mp4">Direct link</a></p>
+    <p><strong>Duration:</strong> <span id="duration-video1">Loading...</span></p>
+    <video
+        id="video1"
+        controls
+        src="http://localhost:9090/series/The Adventures of Sherlock Holmes (1984)/S H S01E01 - A Scandel in Bohemia x264 RB58.mp4"
+    ></video>
+    <br>
+    <input type="range" step="0.05" id="seekInput-video1" min="0" max="100" value="0" oninput="scheduleSeek('video1', this.value)">
+    <hr style="color:white">
+
+    <h2>2. Test: Direct working mp4 but with wrong audio codec ("AC3" (Dolby Digital)) </h2>
+    <p><a style="color:grey" href="media/movies/Star Wars (1977) broken audio">Star Wars (1977) broken audi)</a></p>
+    <p><a style="color:grey" href="http://localhost:9090/movies/Star Wars (1977) broken audio/Star Wars (1977) Despezialized.mp4">Direct link</a></p>
+    <p><strong>Duration:</strong> <span id="duration-video2">Loading...</span></p>
+    <video
+        id="video2"
+        controls
+        src="http://localhost:9090/movies/Star Wars (1977) broken audio/Star Wars (1977) Despezialized.mp4"
+    ></video>
+    <br>
+    <input type="range" step="0.05" id="seekInput-video2" min="0" max="100" value="0" oninput="scheduleSeek('video2', this.value)">
+    <hr style="color:white">
+
+<!--     <h2>2. Test: Direct working mp4 but with wrong audio codec ("AC3" (Dolby Digital)) served from caddy</h2>
+    <video
+        controls
+        src="http://localhost:8080/media/movies/Star Wars (1977) broken audio/Star Wars (1977) Despezialized.mp4"
+    ></video> -->
+
+    <h2>3. .avi </h2>
+    <p><a style="color:grey" href="media/series/Garth Marenghis Darkplace (2004)">Garth Marenghis Darkplace (2004)</a></p>
+    <p><a style="color:grey" href="http://localhost:9090/series/Garth%20Marenghis%20Darkplace%20(2004)/Garth%20Marenghi's%20Darkplace%20-%20S01EP01%20-%20Once%20Upon%20A%20Beginning.avi">Direct link</a></p>
+    <p><strong>Duration:</strong> <span id="duration-video3">Loading...</span></p>
+    <video
+        id="video3"
+        controls
+        src="http://localhost:9090/series/Garth%20Marenghis%20Darkplace%20(2004)/Garth%20Marenghi's%20Darkplace%20-%20S01EP01%20-%20Once%20Upon%20A%20Beginning.avi"
+    ></video>
+    <br>
+    <input type="range" step="0.05" id="seekInput-video3" min="0" max="100" value="0" oninput="scheduleSeek('video3', this.value)">
+    <hr style="color:white">
+    
+    <h2>4. broken .mkv</h2>
+    <p><a style="color:grey" href="media/movies/Bardo, Falsa Crônica de Algumas Verdades (2022)">Bardo, Falsa Crônica de Algumas Verdades (2022)</a></p>
+    <p><a style="color:grey" href="http://localhost:9090/movies/Bardo,%20Falsa%20Cr%C3%B4nica%20de%20Algumas%20Verdades%20(2022)/Bardo,%20Falsa%20Cr%C3%B4nica%20de%20Algumas%20Verdades%20(2022)%201080p%20WEBRip%20[Dublado%20Portugues]%20MOSTBET.mkv">Direct link</a></p>
+    <p><strong>Duration:</strong> <span id="duration-video4">Loading...</span></p>
+    <video
+        id="video4"
+        controls
+        src="http://localhost:9090/movies/Bardo, Falsa Crônica de Algumas Verdades (2022)/Bardo, Falsa Crônica de Algumas Verdades (2022) 1080p WEBRip [Dublado Portugues] MOSTBET.mkv"
+    ></video>
+    <br>
+    <input type="range" step="0.05" id="seekInput-video4" min="0" max="100" value="0" oninput="scheduleSeek('video4', this.value)">
+    <hr style="color:white">
+
+    <h2>5. .mkv *h264*</h2>
+    <p><a style="color:grey" href="media/movies/Aniara (2018)">Aniara (2018)</a></p>
+    <p><a style="color:grey" href="http://localhost:9090/movies/Aniara%20(2018)/Aniara.2018.BRRip.AC3.x264-CMRG.mkv">Direct link</a></p>
+    <p><strong>Duration:</strong> <span id="duration-video5">Loading...</span></p>
+    <video
+        id="video5"
+        controls
+        src="http://localhost:9090/movies/Aniara%20(2018)/Aniara.2018.BRRip.AC3.x264-CMRG.mkv"
+    ></video>
+    <br>
+    <input type="range" step="0.05" id="seekInput-video5" min="0" max="100" value="0" oninput="scheduleSeek('video5', this.value)">
+    <hr style="color:white">
+
+    <h2>6. .mkv with *h265*</h2>
+    <p><a style="color:grey" href="media/movies/Geostorm (2017)">Geostorm (2017)</a></p>
+    <p><a style="color:grey" href="http://localhost:9090/movies/Geostorm%20(2017)/Geostorm.2017.1080p.WEBRip.DDP5.1.x265.10bit-GalaxyRG265.mkv">Direct link</a></p>
+    <p><strong>Duration:</strong> <span id="duration-video6">Loading...</span></p>
+    <video
+        id="video6"
+        controls
+        src="http://localhost:9090/movies/Geostorm (2017)/Geostorm.2017.1080p.WEBRip.DDP5.1.x265.10bit-GalaxyRG265.mkv"
+    ></video>
+    <br>
+    <input type="range" step="0.05" id="seekInput-video6" min="0" max="100" value="0" oninput="scheduleSeek('video6', this.value)">
+    <hr style="color:white">
+</body>
+<script>
+    const seekDebounceTimers = new Map();
+
+    async function getPlaybackMode(videoPath) {
+      try {
+        const response = await fetch(`http://localhost:9090/probe/${videoPath}`);
+        const data = await response.json();
+        return data.mode;
+      } catch (error) {
+        console.error('Error getting playback mode:', error);
+        return null;
+      }
+    }
+
+    function formatDuration(seconds) {
+      if (!seconds || isNaN(seconds)) return 'Unknown';
+      
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const secs = Math.floor(seconds % 60);
+      
+      if (hours > 0) {
+        return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+      } else {
+        return `${minutes}:${secs.toString().padStart(2, '0')}`;
+      }
+    }
+
+    async function getVideoDuration(videoPath) {
+      try {
+        // Don't encode here - path is already properly encoded from video src
+        const response = await fetch(`http://localhost:9090/duration/${videoPath}`);
+        const data = await response.json();
+        
+        return data.duration;
+      } catch (error) {
+        console.error('Error getting video duration:', error);
+        return null;
+      }
+    }
+
+    async function updateVideoInfo() {
+      const videos = document.querySelectorAll('video[id]');
+      
+      for (const video of videos) {
+        const durationSpan = document.getElementById(`duration-${video.id}`);
+        const seekBar = document.getElementById(`seekInput-${video.id}`);
+        
+        if (durationSpan) {
+          durationSpan.textContent = 'Loading...';
+          
+          // Extract path from video src
+          const src = video.getAttribute('src');
+          const videoPath = src.replace('http://localhost:9090/', '').split('?')[0];
+          video.dataset.videoPath = videoPath;
+          
+          console.log('Video ID:', video.id, 'Path:', videoPath); // Debug
+
+          const mode = await getPlaybackMode(videoPath);
+          if (mode) {
+            video.dataset.playbackMode = mode;
+          }
+          
+          // Get duration from server probe
+          const duration = await getVideoDuration(videoPath);
+          console.log('Duration from server:', duration); // Debug
+          
+          if (duration) {
+            durationSpan.textContent = formatDuration(duration);
+            seekBar.max = duration;
+          } else {
+            // Fallback to video element duration
+            if (video.readyState >= 1) { // HAVE_METADATA
+              durationSpan.textContent = formatDuration(video.duration);
+              seekBar.max = video.duration;
+            } else {
+              video.addEventListener('loadedmetadata', function() {
+                durationSpan.textContent = formatDuration(video.duration);
+                seekBar.max = video.duration;
+              }, { once: true });
+            }
+          }
+        }
+      }
+    }
+
+    function seek(videoId, value) {
+        // console.log('Seeking', videoId, value);
+        const video = document.getElementById(videoId);
+        let wasPlaying = !video.paused;
+        
+        if (video) {
+              const playbackMode = video.dataset.playbackMode;
+
+              if (playbackMode === 'direct') {
+                video.currentTime = parseFloat(value);
+                if (wasPlaying) {
+                  video.play();
+                }
+                return;
+              }
+
+              const currentUrl = video.currentSrc || video.src || video.getAttribute('src');
+              const url = new URL(currentUrl, window.location.href);
+              url.searchParams.set('t', value);
+              console.log('Seeking to:', url.toString());
+              video.src = url.toString();
+              if (wasPlaying) {
+                video.addEventListener('loadedmetadata', () => video.play(), { once: true });
+                video.play();
+              }
+        }
+    }
+
+    function scheduleSeek(videoId, value) {
+        const existing = seekDebounceTimers.get(videoId);
+        if (existing) {
+          clearTimeout(existing);
+        }
+
+        const timer = setTimeout(() => {
+          seekDebounceTimers.delete(videoId);
+          seek(videoId, value);
+        }, 250);
+
+        seekDebounceTimers.set(videoId, timer);
+    }
+
+    // Update info when page loads
+    document.addEventListener('DOMContentLoaded', updateVideoInfo);
+</script>
+</html>
