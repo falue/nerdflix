@@ -185,6 +185,31 @@
     button.textContent = video.paused ? 'Play' : 'Pause';
   }
 
+  function getSafeVolume(video) {
+    if (!Number.isFinite(video.volume)) {
+      return 1;
+    }
+    return Math.max(0, Math.min(video.volume, 1));
+  }
+
+  function updateVolumeControls(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    const currentVolume = getSafeVolume(video);
+    const effectiveVolume = video.muted ? 0 : currentVolume;
+    state.volumeSlider.value = String(Math.round(effectiveVolume * 100));
+
+    if (video.muted || effectiveVolume === 0) {
+      state.muteButton.textContent = 'Unmute';
+      return;
+    }
+
+    state.muteButton.textContent = 'Mute';
+  }
+
   function getDisplayCurrentTime(video, totalDuration) {
     const state = playerStates.get(video);
     if (!state) {
@@ -352,6 +377,42 @@
     });
   }
 
+  function setVideoVolume(video, sliderValue) {
+    const state = playerStates.get(video);
+    const normalizedVolume = Math.max(0, Math.min(parseFloat(sliderValue) / 100, 1));
+    video.volume = normalizedVolume;
+
+    if (normalizedVolume <= 0) {
+      video.muted = true;
+    } else {
+      video.muted = false;
+      if (state) {
+        state.lastVolume = normalizedVolume;
+      }
+    }
+
+    updateVolumeControls(video);
+  }
+
+  function toggleMute(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      video.muted = !video.muted;
+      return;
+    }
+
+    if (video.muted || getSafeVolume(video) === 0) {
+      const restoredVolume = Number.isFinite(state.lastVolume) && state.lastVolume > 0 ? state.lastVolume : 1;
+      video.muted = false;
+      video.volume = restoredVolume;
+    } else {
+      state.lastVolume = getSafeVolume(video);
+      video.muted = true;
+    }
+
+    updateVolumeControls(video);
+  }
+
   async function enhanceVideo(video, index) {
     if (video.dataset.allWebPlayerInitialized === 'true') {
       return;
@@ -409,6 +470,23 @@
     fullscreenButton.type = 'button';
     fullscreenButton.textContent = 'Fullscreen';
 
+    const volumeGroup = document.createElement('div');
+    volumeGroup.className = 'allWebPlayer-volume';
+
+    const muteButton = document.createElement('button');
+    muteButton.type = 'button';
+    muteButton.textContent = 'Mute';
+
+    const volumeSlider = document.createElement('input');
+    volumeSlider.type = 'range';
+    volumeSlider.min = '0';
+    volumeSlider.max = '100';
+    volumeSlider.step = '1';
+    volumeSlider.value = String(Math.round(getSafeVolume(video) * 100));
+    volumeSlider.setAttribute('aria-label', 'Volume');
+
+    volumeGroup.append(muteButton, volumeSlider);
+
     const seekBar = document.createElement('input');
     seekBar.type = 'range';
     seekBar.min = '0';
@@ -444,6 +522,7 @@
       seekForward30Button,
       timeDisplay,
       seekBar,
+      volumeGroup,
       fullscreenButton,
     );
 
@@ -458,6 +537,8 @@
       controls,
       toggleButton,
       fullscreenButton,
+      muteButton,
+      volumeSlider,
       seekBar,
       timeDisplay,
       currentTimeDisplay,
@@ -466,6 +547,7 @@
       totalDuration: null,
       pendingSeekTime: null,
       hideControlsTimer: null,
+      lastVolume: getSafeVolume(video) > 0 ? getSafeVolume(video) : 1,
     };
     playerStates.set(video, state);
 
@@ -492,6 +574,7 @@
     seekBack5Button.addEventListener('click', () => skipBy(video, -5));
     seekForward5Button.addEventListener('click', () => skipBy(video, 5));
     seekForward30Button.addEventListener('click', () => skipBy(video, 30));
+    muteButton.addEventListener('click', () => toggleMute(video));
     fullscreenButton.addEventListener('click', async () => {
       try {
         await toggleFullscreen(container);
@@ -504,9 +587,14 @@
       scheduleSeek(video, seekBar.value);
     });
 
+    volumeSlider.addEventListener('input', () => {
+      setVideoVolume(video, volumeSlider.value);
+    });
+
     video.addEventListener('loadstart', () => clearError(video));
     video.addEventListener('play', () => updatePlayPauseButton(video, toggleButton));
     video.addEventListener('pause', () => updatePlayPauseButton(video, toggleButton));
+    video.addEventListener('volumechange', () => updateVolumeControls(video));
     video.addEventListener('error', async () => {
       await showServerOrMediaError(video, 'Media file is corrupt or unsupported');
     });
@@ -556,6 +644,7 @@
     }
 
     updatePlayPauseButton(video, toggleButton);
+    updateVolumeControls(video);
   }
 
   async function initAllWebPlayers() {
