@@ -18,6 +18,7 @@ from datetime import datetime
 from dataclasses import asdict
 from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 # Set up logging
 # logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -73,7 +74,7 @@ class HTMLGenerator:
         self.jinja_env.filters['format_time'] = self.format_time_filter
         self.jinja_env.filters['format_runtime'] = self.format_runtime_filter
         self.jinja_env.filters['urlencode'] = lambda s: quote(str(s))
-        self.jinja_env.filters['tojson'] = lambda obj: json.dumps(obj)
+        self.jinja_env.filters['tojson'] = lambda obj: Markup(json.dumps(obj))
 
     def set_status_callback(self, callback):
         """Set callback function for status updates"""
@@ -980,7 +981,7 @@ class HTMLGenerator:
             'video_files': [
                 {
                     'filename': vf.filename,
-                    'path': "/" + os.path.relpath(vf.path, self.output_root).replace(os.sep, "/"),
+                    'path': "/" + quote(os.path.relpath(vf.path, self.output_root / "media").replace(os.sep, "/"), safe="/"),
                     'size': vf.size,
                     'format': vf.format,
                     'season': vf.season,
@@ -1037,7 +1038,7 @@ class HTMLGenerator:
                         'season': video_file.season,
                         'episode': video_file.episode,
                         'title': f"S{video_file.season:02d}E{video_file.episode:02d}",
-                        'path': "/" + os.path.relpath(video_file.path, self.output_root).replace(os.sep, "/"),
+                        'path': "/" + quote(os.path.relpath(video_file.path, self.output_root / "media").replace(os.sep, "/"), safe="/"),
                         'filename': video_file.filename,
                         'format': video_file.format,
                         'subtitle_tracks': ep_tracks,

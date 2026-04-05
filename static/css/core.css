@@ -384,7 +384,7 @@ nav a:hover, nav a.active {
     border-radius: 6px;
 }
 .focusable:focus,
-button:focus,
+button.focusable:focus,
 a:focus {
     outline: 2px solid #007bff;
     outline-offset: 2px;

@@ -1,9 +1,7 @@
 {% extends "base.html" %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="/static/vendor/videojs/video-js.min.css">
-<style>
-</style>
+<!-- <link rel="stylesheet" href="/static/vendor/videojs/video-js.min.css"> -->
 {% endblock %}
 
 {% block content %}
@@ -16,9 +14,10 @@
         <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
         <div id="player-smarttv" onclick="if (typeof player !== 'undefined') { player.play(); player.requestFullscreen(); }">
         </div>
-        <video id="video-player" class="video-js vjs-default-skin vjs-fluid vjs-16-9 focusable" controls preload="metadata" style="width: 100%;" disablepictureinpicture poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
+        <!-- <video id="video-player" class="video-js vjs-default-skin vjs-fluid vjs-16-9 focusable" controls preload="metadata" style="width: 100%;" disablepictureinpicture poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}"> -->
+        <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% for video in video_files %}
-            <source src="{{video.path}}" type="video/{{video.format}}">
+            <source src="http://localhost:9090{{video.path}}">
             {% endfor %}
             
             {% if subtitle_tracks and subtitle_tracks|length > 0 %}
@@ -176,7 +175,7 @@
     </div>
 </div>
 
-<script src="/static/vendor/videojs/video.min.js"></script>
+<!-- <script src="/static/vendor/videojs/video.min.js"></script> -->
 <script>
     // Set subtitle tracks globally for app.js to use
     window.subtitleTracks = {{ subtitle_tracks|tojson }};

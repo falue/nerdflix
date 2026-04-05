@@ -143,8 +143,23 @@
   }
 
   function getVideoPath(video) {
-    const src = video.getAttribute('src') || video.currentSrc || '';
-    return src.replace('http://localhost:9090/', '').split('?')[0];
+    const sourceSrc = video.querySelector('source')?.getAttribute('src') || '';
+    const src = video.getAttribute('src') || video.currentSrc || sourceSrc;
+    if (!src) {
+      return '';
+    }
+
+    try {
+      const url = new URL(src, window.location.href);
+      return url.pathname.replace(/^\//, '').replace(/^media\//, '');
+    } catch (error) {
+      return src
+        .replace('http://localhost:9090/', '')
+        .replace(/^\//, '')
+        .replace(/^media\//, '')
+        .split('?')[0]
+        .split('#')[0];
+    }
   }
 
   function getVideoWidthValue(video) {
@@ -268,6 +283,75 @@
     seekVideo(video, String(target));
   }
 
+  async function toggleFullscreen(container) {
+    if (document.fullscreenElement === container) {
+      await document.exitFullscreen();
+      return;
+    }
+
+    await container.requestFullscreen();
+  }
+
+  function setControlsVisible(video, visible) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    state.controls.classList.toggle('is-visible', visible);
+  }
+
+  function scheduleControlsHide(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    if (state.hideControlsTimer) {
+      clearTimeout(state.hideControlsTimer);
+      state.hideControlsTimer = null;
+    }
+
+    if (document.fullscreenElement !== state.container) {
+      setControlsVisible(video, true);
+      return;
+    }
+
+    setControlsVisible(video, true);
+    state.hideControlsTimer = setTimeout(() => {
+      setControlsVisible(video, false);
+    }, 3000);
+  }
+
+  function bindFullscreenVisibility(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    const showControls = () => scheduleControlsHide(video);
+    const controlsEvents = ['mousemove', 'mousedown', 'touchstart', 'keydown'];
+
+    controlsEvents.forEach((eventName) => {
+      state.container.addEventListener(eventName, showControls);
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFullscreen = document.fullscreenElement === state.container;
+      state.container.classList.toggle('is-fullscreen', isFullscreen);
+
+      if (state.hideControlsTimer) {
+        clearTimeout(state.hideControlsTimer);
+        state.hideControlsTimer = null;
+      }
+
+      setControlsVisible(video, true);
+      if (isFullscreen) {
+        scheduleControlsHide(video);
+      }
+    });
+  }
+
   async function enhanceVideo(video, index) {
     if (video.dataset.allWebPlayerInitialized === 'true') {
       return;
@@ -286,6 +370,13 @@
 
     const container = document.createElement('div');
     container.className = 'allWebPlayer-container';
+    const parentClasses = (video.dataset.parentClasses || '')
+      .split(/\s+/)
+      .map((className) => className.trim())
+      .filter(Boolean);
+    if (parentClasses.length > 0) {
+      container.classList.add(...parentClasses);
+    }
     if (sourceWidth) {
       container.style.width = sourceWidth;
       video.style.width = '100%';
@@ -313,6 +404,10 @@
     const seekForward30Button = document.createElement('button');
     seekForward30Button.type = 'button';
     seekForward30Button.textContent = '+30s';
+
+    const fullscreenButton = document.createElement('button');
+    fullscreenButton.type = 'button';
+    fullscreenButton.textContent = 'Fullscreen';
 
     const seekBar = document.createElement('input');
     seekBar.type = 'range';
@@ -347,8 +442,9 @@
       seekBack5Button,
       seekForward5Button,
       seekForward30Button,
-      seekBar,
       timeDisplay,
+      seekBar,
+      fullscreenButton,
     );
 
     const parent = video.parentNode;
@@ -358,8 +454,10 @@
     container.appendChild(errorDiv);
 
     const state = {
+      container,
       controls,
       toggleButton,
+      fullscreenButton,
       seekBar,
       timeDisplay,
       currentTimeDisplay,
@@ -367,18 +465,23 @@
       errorDiv,
       totalDuration: null,
       pendingSeekTime: null,
+      hideControlsTimer: null,
     };
     playerStates.set(video, state);
 
     timeDisplay.current = currentTimeDisplay;
     timeDisplay.total = totalTimeDisplay;
+    setControlsVisible(video, true);
+    bindFullscreenVisibility(video);
 
     toggleButton.addEventListener('click', async () => {
       if (video.paused) {
         try {
+          clearError(video);
           await video.play();
         } catch (error) {
           console.error('Error playing video:', error);
+          await showServerOrMediaError(video, 'Media file could not be played', error);
         }
       } else {
         video.pause();
@@ -389,6 +492,13 @@
     seekBack5Button.addEventListener('click', () => skipBy(video, -5));
     seekForward5Button.addEventListener('click', () => skipBy(video, 5));
     seekForward30Button.addEventListener('click', () => skipBy(video, 30));
+    fullscreenButton.addEventListener('click', async () => {
+      try {
+        await toggleFullscreen(container);
+      } catch (error) {
+        console.error('Error toggling fullscreen:', error);
+      }
+    });
 
     seekBar.addEventListener('input', () => {
       scheduleSeek(video, seekBar.value);
