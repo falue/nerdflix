@@ -2,6 +2,109 @@
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
   let serverReachableCache = null;
+  const defaultOptions = {
+    swapPosterOnSeek: true,
+    parentClasses: '',
+    parentStyle: '',
+    disableFullscreen: false,
+    startTime: null,
+    onTimeUpdate: null,
+    onEnded: null,
+  };
+
+  function parseBooleanOption(value, fallbackValue) {
+    if (typeof value === 'boolean') {
+      return value;
+    }
+    if (typeof value !== 'string' || value.trim() === '') {
+      return fallbackValue;
+    }
+
+    const normalized = value.trim().toLowerCase();
+    if (['true', '1', 'yes', 'on'].includes(normalized)) {
+      return true;
+    }
+    if (['false', '0', 'no', 'off'].includes(normalized)) {
+      return false;
+    }
+    return fallbackValue;
+  }
+
+  function resolveHandler(handlerValue) {
+    if (typeof handlerValue === 'function') {
+      return handlerValue;
+    }
+    if (typeof handlerValue !== 'string' || handlerValue.trim() === '') {
+      return null;
+    }
+
+    const resolved = window[handlerValue.trim()];
+    return typeof resolved === 'function' ? resolved : null;
+  }
+
+  function getDatasetOptions(video) {
+    return {
+      swapPosterOnSeek: parseBooleanOption(video.dataset.awpSwapPosterOnSeek, defaultOptions.swapPosterOnSeek),
+      parentClasses: video.dataset.awpParentClasses || '',
+      parentStyle: video.dataset.awpParentStyle || '',
+      disableFullscreen: parseBooleanOption(video.dataset.awpDisableFullscreen, defaultOptions.disableFullscreen),
+      onTimeUpdate: resolveHandler(video.dataset.awpOnTimeupdate),
+      onEnded: resolveHandler(video.dataset.awpOnEnded),
+    };
+  }
+
+  function normalizeOptions(video, options = {}) {
+    const datasetOptions = getDatasetOptions(video);
+    const mergedOptions = {
+      ...defaultOptions,
+      ...datasetOptions,
+      ...options,
+    };
+
+    mergedOptions.swapPosterOnSeek = parseBooleanOption(mergedOptions.swapPosterOnSeek, defaultOptions.swapPosterOnSeek);
+    mergedOptions.disableFullscreen = parseBooleanOption(mergedOptions.disableFullscreen, defaultOptions.disableFullscreen);
+    mergedOptions.parentClasses = typeof mergedOptions.parentClasses === 'string' ? mergedOptions.parentClasses : '';
+    mergedOptions.parentStyle = typeof mergedOptions.parentStyle === 'string' ? mergedOptions.parentStyle : '';
+    mergedOptions.startTime = Number.isFinite(Number(mergedOptions.startTime)) ? Math.max(0, Number(mergedOptions.startTime)) : null;
+    mergedOptions.onTimeUpdate = resolveHandler(mergedOptions.onTimeUpdate);
+    mergedOptions.onEnded = resolveHandler(mergedOptions.onEnded);
+
+    return mergedOptions;
+  }
+
+  async function applyInitialStartTime(video) {
+    const state = playerStates.get(video);
+    if (!state || state.initialStartApplied) {
+      return;
+    }
+
+    const startTime = state.options.startTime;
+    if (!Number.isFinite(startTime) || startTime <= 0) {
+      state.initialStartApplied = true;
+      return;
+    }
+
+    state.initialStartApplied = true;
+    seekVideo(video, String(startTime));
+  }
+
+  function invokePlayerHandler(handler, video, extra = {}) {
+    if (typeof handler !== 'function') {
+      return;
+    }
+
+    const state = playerStates.get(video) || null;
+    const totalDuration = state ? (state.totalDuration || video.duration) : video.duration;
+    const currentTime = getDisplayCurrentTime(video, totalDuration);
+
+    handler({
+      video,
+      state,
+      currentTime,
+      totalDuration,
+      ...extra,
+    });
+  }
 
   async function checkServerReachable() {
     if (serverReachableCache !== null) {
@@ -270,7 +373,7 @@
 
   async function updateSeekPoster(video, seekTime) {
     const state = playerStates.get(video);
-    if (!state || !video.dataset.videoPath) {
+    if (!state || !state.options.swapPosterOnSeek || !video.dataset.videoPath) {
       return;
     }
 
@@ -306,7 +409,7 @@
 
   function prepareSeekPoster(video) {
     const state = playerStates.get(video);
-    if (!state) {
+    if (!state || !state.options.swapPosterOnSeek) {
       return;
     }
 
@@ -537,12 +640,14 @@
     updateVolumeControls(video);
   }
 
-  async function enhanceVideo(video, index) {
+  async function enhanceVideo(video, index, options = {}) {
     if (video.dataset.allWebPlayerInitialized === 'true') {
       return;
     }
 
     video.dataset.allWebPlayerInitialized = 'true';
+
+    const resolvedOptions = normalizeOptions(video, options);
 
     if (!video.hasAttribute('preload')) {
       video.preload = 'none';
@@ -559,12 +664,15 @@
 
     const container = document.createElement('div');
     container.className = 'allWebPlayer-container';
-    const parentClasses = (video.dataset.parentClasses || '')
+    const parentClasses = resolvedOptions.parentClasses
       .split(/\s+/)
       .map((className) => className.trim())
       .filter(Boolean);
     if (parentClasses.length > 0) {
       container.classList.add(...parentClasses);
+    }
+    if (resolvedOptions.parentStyle) {
+      container.style.cssText = resolvedOptions.parentStyle;
     }
     if (sourceWidth) {
       container.style.width = sourceWidth;
@@ -657,8 +765,11 @@
       volumeGroup,
       timeDisplay,
       seekBar,
-      fullscreenButton,
     );
+
+    if (!resolvedOptions.disableFullscreen) {
+      controls.append(fullscreenButton);
+    }
 
     const parent = video.parentNode;
     parent.insertBefore(container, video);
@@ -678,6 +789,7 @@
       currentTimeDisplay,
       totalTimeDisplay,
       errorDiv,
+      options: resolvedOptions,
       totalDuration: null,
       pendingSeekTime: null,
       pendingSeekContext: null,
@@ -687,13 +799,16 @@
       posterActive: false,
       posterRequestId: 0,
       posterObjectUrl: null,
+      initialStartApplied: false,
     };
     playerStates.set(video, state);
 
     timeDisplay.current = currentTimeDisplay;
     timeDisplay.total = totalTimeDisplay;
     setControlsVisible(video, true);
-    bindFullscreenVisibility(video);
+    if (!resolvedOptions.disableFullscreen) {
+      bindFullscreenVisibility(video);
+    }
 
     toggleButton.addEventListener('click', async () => {
       if (video.paused) {
@@ -714,13 +829,15 @@
     seekForward5Button.addEventListener('click', () => skipBy(video, 5));
     seekForward30Button.addEventListener('click', () => skipBy(video, 30));
     muteButton.addEventListener('click', () => toggleMute(video));
-    fullscreenButton.addEventListener('click', async () => {
-      try {
-        await toggleFullscreen(container);
-      } catch (error) {
-        console.error('Error toggling fullscreen:', error);
-      }
-    });
+    if (!resolvedOptions.disableFullscreen) {
+      fullscreenButton.addEventListener('click', async () => {
+        try {
+          await toggleFullscreen(container);
+        } catch (error) {
+          console.error('Error toggling fullscreen:', error);
+        }
+      });
+    }
 
     seekBar.addEventListener('input', () => {
       scheduleSeek(video, seekBar.value);
@@ -762,6 +879,10 @@
       const totalDuration = state.totalDuration || video.duration;
       updateTimeDisplay(video, totalDuration, timeDisplay);
       updateSeekBar(video, seekBar, totalDuration);
+      invokePlayerHandler(state.options.onTimeUpdate, video);
+    });
+    video.addEventListener('ended', () => {
+      invokePlayerHandler(state.options.onEnded, video);
     });
 
     try {
@@ -769,6 +890,7 @@
       if (mode) {
         video.dataset.playbackMode = mode;
       }
+      await applyInitialStartTime(video);
     } catch (error) {
       console.error('Error getting playback mode:', error);
       if (!state.errorDiv.textContent) {
@@ -787,6 +909,7 @@
         seekBar.max = String(video.duration);
         updateTimeDisplay(video, video.duration, timeDisplay);
       }
+      await applyInitialStartTime(video);
     } catch (error) {
       console.error('Error getting video duration:', error);
       if (!state.errorDiv.textContent) {
@@ -798,12 +921,32 @@
     updateVolumeControls(video);
   }
 
-  async function initAllWebPlayers() {
-    const videos = Array.from(document.querySelectorAll('video.allWebPlayer'));
+  async function initWebPlayers(targetOrOptions = 'video.allWebPlayer', maybeOptions = {}) {
+    const isTargetValue = typeof targetOrOptions === 'string'
+      || targetOrOptions instanceof Element
+      || Array.isArray(targetOrOptions)
+      || (typeof NodeList !== 'undefined' && targetOrOptions instanceof NodeList)
+      || (typeof HTMLCollection !== 'undefined' && targetOrOptions instanceof HTMLCollection);
+    const target = isTargetValue ? targetOrOptions : 'video.allWebPlayer';
+    const options = isTargetValue ? maybeOptions : targetOrOptions;
+    let videos;
+    if (typeof target === 'string') {
+      videos = Array.from(document.querySelectorAll(target));
+    } else if (target instanceof Element) {
+      videos = [target];
+    } else {
+      videos = Array.from(target || []);
+    }
+
     for (const [index, video] of videos.entries()) {
-      await enhanceVideo(video, index);
+      await enhanceVideo(video, index, options);
     }
   }
 
-  document.addEventListener('DOMContentLoaded', initAllWebPlayers);
+  window.AllWebPlayer = {
+    defaults: defaultOptions,
+    enhance: async (video, options = {}) => enhanceVideo(video, 0, options),
+    init: initWebPlayers,
+    initAll: (options = {}) => initWebPlayers('video.allWebPlayer', options),
+  };
 })();

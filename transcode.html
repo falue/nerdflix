@@ -86,5 +86,33 @@
         src="http://localhost:9090/movies/Geostorm (2017)/Geostorm.2017.1080p.WEBRip.DDP5.1.x265.10bit-GalaxyRG265.mkv"
     ></video>
     <hr style="color:white">
+
+    <script>
+        function moviePlayerTimeUpdate({ currentTime }) {
+            window.moviePlayerCurrentTime = currentTime;
+            console.log('Movie time update:', currentTime);
+        }
+
+        function moviePlayerEnded() {
+            console.log('Movie ended');
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (!window.AllWebPlayer) {
+                console.log("AllWebPlayer not found");
+                return;
+            }
+
+            await window.AllWebPlayer.init({
+                swapPosterOnSeek: true,
+                parentClasses: 'focusable',
+                parentStyle: '',
+                disableFullscreen: false,
+                startTime: 0,
+                onTimeUpdate: moviePlayerTimeUpdate,
+                onEnded: moviePlayerEnded,
+            });
+        });
+    </script>
 </body>
 </html>

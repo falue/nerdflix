@@ -14,7 +14,7 @@
         <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
         <div id="player-smarttv" onclick="if (typeof player !== 'undefined') { player.play(); player.requestFullscreen(); }">
         </div>
-        <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
+        <video class="allWebPlayer" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% for video in video_files %}
             <source src="http://localhost:9090{{video.path}}">
             {% endfor %}
@@ -174,9 +174,36 @@
     </div>
 </div>
 
-<!-- <script src="/static/vendor/videojs/video.min.js"></script> -->
+{% endblock %}
+
+{% block extra_js %}
 <script>
-    // Set subtitle tracks globally for app.js to use
     window.subtitleTracks = {{ subtitle_tracks|tojson }};
+
+    function moviePlayerTimeUpdate({ currentTime }) {
+        window.moviePlayerCurrentTime = currentTime;
+        console.log('Movie time update:', currentTime);
+    }
+
+    function moviePlayerEnded() {
+        console.log('Movie ended');
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        if (!window.AllWebPlayer) {
+            console.log("AllWebPlayer not found");
+            return;
+        }
+
+        await window.AllWebPlayer.init({
+            swapPosterOnSeek: true,
+            parentClasses: 'focusable',
+            parentStyle: 'opacity:.5',
+            disableFullscreen: false,
+            startTime: 0,
+            onTimeUpdate: moviePlayerTimeUpdate,
+            onEnded: moviePlayerEnded,
+        });
+    });
 </script>
 {% endblock %}
