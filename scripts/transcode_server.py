@@ -298,14 +298,14 @@ def build_external_subtitle_filter(subtitle_file: Optional[Path]) -> Optional[st
     return f"subtitles=filename='{escaped_path}'"
 
 
-def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0) -> list[str]:
+def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0, accurate_seek: bool = False) -> list[str]:
     cmd = [
         FFMPEG_BIN,
         "-hide_banner",
         "-loglevel", "warning",
     ]
 
-    if seek_time is not None:
+    if seek_time is not None and not accurate_seek:
         cmd.extend(["-ss", str(seek_time)])
 
     cmd.extend([
@@ -316,6 +316,9 @@ def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None, au
         "-sn",
         "-dn",
     ])
+
+    if seek_time is not None and accurate_seek:
+        cmd.extend(["-ss", str(seek_time)])
 
     return cmd
 
@@ -369,9 +372,9 @@ def get_active_video_encoder_args(for_seek_cache: bool = False, force_software: 
 
 
 def ffmpeg_cmd_audio_only(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
-    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index)
     subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
     force_software = subtitle_filter is not None
+    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index, accurate_seek=subtitle_filter is not None)
 
     cmd.extend([
         *get_active_video_encoder_args(force_software=force_software),
@@ -491,9 +494,9 @@ def prewarm_seek_segments(filepath: Path, seek_time: float) -> None:
 
 
 def ffmpeg_cmd_full_transcode(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
-    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index)
     subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
     force_software = subtitle_filter is not None
+    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index, accurate_seek=subtitle_filter is not None)
 
     cmd.extend([
         *get_active_video_encoder_args(force_software=force_software),
