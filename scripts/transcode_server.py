@@ -18,7 +18,7 @@ app = Flask(__name__)
 # Config
 # -----------------------------------------------------------------------------
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_ROOT = (BASE_DIR / "media").resolve()
 
 FFMPEG_BIN = "ffmpeg"

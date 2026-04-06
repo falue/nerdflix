@@ -12,12 +12,13 @@ cd "$SCRIPT_DIR"
 # Kill any existing processes
 echo "🛑 Stopping any existing processes..."
 pkill -f "python.*main.py" 2>/dev/null || true
+pkill -f "python.*scripts/transcode_server.py" 2>/dev/null || true
 pkill -f "caddy" 2>/dev/null || true
 pkill -f "python.*http.server" 2>/dev/null || true
 sleep 2
 
 # Start with Caddy for proper video streaming
-echo "🚀 Starting Caddy server for video streaming..."
+echo "🚀 Starting Caddy server for html serving..."
 
 # Check if Caddy is available
 if command -v caddy &> /dev/null; then
@@ -63,6 +64,11 @@ echo "🎬 Starting Python media server with file watcher..."
 python3 main.py server --no-caddy > /tmp/media_server.log 2>&1 &
 MEDIA_SERVER_PID=$!
 
+# Start transcode server
+echo "🎞️  Starting transcode server..."
+python3 scripts/transcode_server.py > /tmp/transcode_server.log 2>&1 &
+TRANSCODE_SERVER_PID=$!
+
 # Wait a moment for media server to start
 sleep 3
 
@@ -74,6 +80,15 @@ if kill -0 $MEDIA_SERVER_PID 2>/dev/null; then
 else
     echo "❌ Media server failed to start"
     echo "Check logs: tail -f /tmp/media_server.log"
+    exit 1
+fi
+
+if kill -0 $TRANSCODE_SERVER_PID 2>/dev/null; then
+    echo "✅ Transcode server started (PID: $TRANSCODE_SERVER_PID)"
+    echo "🎞️  Transcode server is running at: http://localhost:9090"
+else
+    echo "❌ Transcode server failed to start"
+    echo "Check logs: tail -f /tmp/transcode_server.log"
     exit 1
 fi
 
@@ -105,6 +120,7 @@ if curl -s "http://localhost:8080" > /dev/null; then
     echo "�📱 Access from other devices using your IP address"
     echo "🛑 Run './stop.sh' to stop all services"
     echo "📋 Media server logs: tail -f /tmp/media_server.log"
+    echo "📋 Transcode server logs: tail -f /tmp/transcode_server.log"
     
     # Show IP addresses
     echo ""
