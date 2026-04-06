@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import io
 import json
 import subprocess
 import os
@@ -50,6 +51,9 @@ SEGMENT_CACHE_DIR.mkdir(exist_ok=True)
 # HLS cache (on-demand)
 HLS_CACHE_DIR = Path("/tmp/transcode_hls")
 HLS_CACHE_DIR.mkdir(exist_ok=True)
+
+STILL_CACHE_DIR = Path("/tmp/transcode_stills")
+STILL_CACHE_DIR.mkdir(exist_ok=True)
 
 HLS_SEGMENT_TIME_SECONDS = 4
 HLS_START_BUCKET_SECONDS = 30
@@ -382,12 +386,6 @@ def prewarm_seek_segments(filepath: Path, seek_time: float) -> None:
 
 
 def ffmpeg_cmd_full_transcode(filepath: Path, seek_time: Optional[float] = None) -> list[str]:
-    if seek_time is not None:
-        segment_path = create_instant_seek_segment(filepath, seek_time)
-        if segment_path is not None and segment_path.exists():
-            prewarm_seek_segments(filepath, seek_time)
-            return ["cat", str(segment_path)]
-
     cmd = ffmpeg_base_input_args(filepath, seek_time)
 
     cmd.extend([
@@ -398,6 +396,85 @@ def ffmpeg_cmd_full_transcode(filepath: Path, seek_time: Optional[float] = None)
         *ffmpeg_output_mp4_pipe_args(),
     ])
     return cmd
+
+
+def _clamp_non_negative_float(value: Optional[str], default: float = 0.0) -> float:
+    if value is None or value == "":
+        return default
+    return max(0.0, float(value))
+
+
+def _parse_optional_dimension(value: Optional[str]) -> Optional[int]:
+    if value is None or value == "":
+        return None
+
+    parsed = int(value)
+    if parsed <= 0:
+        raise ValueError("Invalid dimension")
+    return parsed
+
+
+def get_still_cache_key(filepath: Path, seek_time: float, width: Optional[int], height: Optional[int]) -> str:
+    file_hash = hashlib.md5(str(filepath).encode()).hexdigest()[:12]
+    rounded_seek = int(round(max(0.0, seek_time) * 10))
+    width_part = width if width is not None else "auto"
+    height_part = height if height is not None else "auto"
+    return f"{file_hash}_{rounded_seek}_{width_part}x{height_part}.jpg"
+
+
+def build_still_filter(width: Optional[int], height: Optional[int]) -> Optional[str]:
+    if width is None and height is None:
+        return None
+    return f"scale={width or -1}:{height or -1}:force_original_aspect_ratio=decrease"
+
+
+def create_still_image(filepath: Path, seek_time: float, width: Optional[int], height: Optional[int]) -> Optional[Path]:
+    cache_key = get_still_cache_key(filepath, seek_time, width, height)
+    still_path = STILL_CACHE_DIR / cache_key
+    if still_path.exists() and still_path.stat().st_size > 0:
+        return still_path
+
+    temp_still_path = still_path.with_suffix(still_path.suffix + f".{uuid.uuid4().hex}.tmp")
+    cmd = [
+        FFMPEG_BIN,
+        "-hide_banner",
+        "-loglevel", "warning",
+        "-ss", str(max(0.0, seek_time)),
+        "-i", str(filepath),
+        "-frames:v", "1",
+    ]
+
+    vf = build_still_filter(width, height)
+    if vf:
+        cmd.extend(["-vf", vf])
+
+    cmd.extend([
+        "-q:v", "3",
+        "-f", "image2",
+        "-vcodec", "mjpeg",
+        str(temp_still_path),
+    ])
+
+    try:
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if not temp_still_path.exists() or temp_still_path.stat().st_size == 0:
+            return None
+        temp_still_path.replace(still_path)
+        return still_path
+    except subprocess.CalledProcessError:
+        try:
+            if temp_still_path.exists():
+                temp_still_path.unlink()
+        except Exception:
+            pass
+        return None
+    except Exception:
+        try:
+            if temp_still_path.exists():
+                temp_still_path.unlink()
+        except Exception:
+            pass
+        return None
 
 
  # -----------------------------------------------------------------------------
@@ -411,7 +488,7 @@ def start_ffmpeg_process(cmd: list[str]) -> subprocess.Popen:
     return subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         bufsize=0,
     )
 
@@ -485,6 +562,7 @@ def _start_hls_job_if_needed(filepath: Path, start_time: int) -> HlsJob:
         stderr_path = out_dir / f"ffmpeg_{uuid.uuid4().hex}.stderr.log"
         stderr_f = open(stderr_path, "wb")
         process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=stderr_f)
+        stderr_f.close()
 
         job = HlsJob(job_id=job_id, out_dir=out_dir, process=process)
         _HLS_JOBS[job_id] = job
@@ -626,6 +704,34 @@ def probe_endpoint(relative_path: str):
     for k, v in build_cors_headers().items():
         response.headers[k] = v
     return response
+
+
+@app.route("/still/<path:relative_path>", methods=["GET", "OPTIONS"])
+def still_endpoint(relative_path: str):
+    if request.method == "OPTIONS":
+        return ("", 204, build_cors_headers())
+
+    try:
+        filepath = safe_media_path(relative_path)
+    except ValueError:
+        abort(403, "Invalid path")
+
+    if not is_allowed_video_file(filepath):
+        abort(404, "Video file not found")
+
+    try:
+        seek_time = _clamp_non_negative_float(request.args.get("t"), 0.0)
+        width = _parse_optional_dimension(request.args.get("w"))
+        height = _parse_optional_dimension(request.args.get("h"))
+    except ValueError:
+        abort(400, "Invalid still parameters")
+
+    still_path = create_still_image(filepath, seek_time, width, height)
+    if still_path is None or not still_path.exists():
+        abort(415, "Failed to render still image")
+
+    response = send_file(still_path, mimetype="image/jpeg", max_age=3600)
+    return apply_cors_headers(response)
 
 
 @app.route("/hls/<path:relative_path>", methods=["GET", "OPTIONS"])
@@ -774,6 +880,9 @@ def movie_stream(relative_path: str):
 # -----------------------------------------------------------------------------
 
 if __name__ == "__main__":
+    # Stop any existing running server on port 9090
+    os.system("lsof -ti:9090 | xargs kill -9 || true")
+
     print("BASE_DIR:", BASE_DIR)
     print("MEDIA_ROOT:", MEDIA_ROOT)
     app.run(host="0.0.0.0", port=9090, threaded=True)

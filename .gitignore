@@ -52,6 +52,7 @@ transcoded/
 thumbnails/
 .windsurf/
 _tools/
+.tmdb_cache.json
 
 # Temporary files
 index.html

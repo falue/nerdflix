@@ -182,7 +182,7 @@
   }
 
   function updatePlayPauseButton(video, button) {
-    button.textContent = video.paused ? 'Play' : 'Pause';
+    button.textContent = video.paused ? '▶︎' : '⏸︎';
   }
 
   function getSafeVolume(video) {
@@ -203,11 +203,11 @@
     state.volumeSlider.value = String(Math.round(effectiveVolume * 100));
 
     if (video.muted || effectiveVolume === 0) {
-      state.muteButton.textContent = 'Unmute';
+      state.muteButton.textContent = '🔈';
       return;
     }
 
-    state.muteButton.textContent = 'Mute';
+    state.muteButton.textContent = '🔇';
   }
 
   function getDisplayCurrentTime(video, totalDuration) {
@@ -249,16 +249,136 @@
     return Math.max(0, safeTarget);
   }
 
+  function getStillUrl(videoPath, seekTime, width, height) {
+    const params = new URLSearchParams();
+    params.set('t', String(Math.max(0, seekTime)));
+    if (Number.isFinite(width) && width > 0) {
+      params.set('w', String(Math.round(width)));
+    }
+    if (Number.isFinite(height) && height > 0) {
+      params.set('h', String(Math.round(height)));
+    }
+    return `http://localhost:9090/still/${videoPath}?${params.toString()}`;
+  }
+
+  function getPreviewDimensions(video) {
+    const rect = video.getBoundingClientRect();
+    const width = rect.width || video.clientWidth || video.videoWidth || 0;
+    const height = rect.height || video.clientHeight || video.videoHeight || 0;
+    return { width, height };
+  }
+
+  async function updateSeekPoster(video, seekTime) {
+    const state = playerStates.get(video);
+    if (!state || !video.dataset.videoPath) {
+      return;
+    }
+
+    const posterRequestId = state.posterRequestId + 1;
+    state.posterRequestId = posterRequestId;
+
+    const { width, height } = getPreviewDimensions(video);
+    const imageUrl = getStillUrl(video.dataset.videoPath, seekTime, width, height);
+
+    try {
+      const response = await fetch(imageUrl);
+      if (!response.ok) {
+        return;
+      }
+
+      const blob = await response.blob();
+      if (state.posterRequestId !== posterRequestId) {
+        return;
+      }
+
+      if (state.posterObjectUrl) {
+        URL.revokeObjectURL(state.posterObjectUrl);
+      }
+
+      state.posterObjectUrl = URL.createObjectURL(blob);
+      video.setAttribute('poster', state.posterObjectUrl);
+    } catch (error) {
+      if (state.posterRequestId !== posterRequestId) {
+        return;
+      }
+    }
+  }
+
+  function prepareSeekPoster(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    if (!state.posterActive) {
+      state.originalPoster = video.getAttribute('poster') || '';
+    }
+
+    state.posterActive = true;
+    video.setAttribute('poster', 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==');
+  }
+
+  function restorePoster(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.posterActive) {
+      return;
+    }
+
+    if (state.posterObjectUrl) {
+      URL.revokeObjectURL(state.posterObjectUrl);
+      state.posterObjectUrl = null;
+    }
+
+    if (state.originalPoster) {
+      video.setAttribute('poster', state.originalPoster);
+    } else {
+      video.removeAttribute('poster');
+    }
+    state.posterActive = false;
+  }
+
+  async function renderPausedFrame(video) {
+    try {
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        await playPromise;
+      }
+      video.pause();
+    } catch (error) {
+    }
+  }
+
+  function handleSeekLoadedFrame(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.pendingSeekContext) {
+      return;
+    }
+
+    const pendingSeekContext = state.pendingSeekContext;
+    state.pendingSeekContext = null;
+    restorePoster(video);
+
+    state.pendingSeekTime = pendingSeekContext.targetTime;
+
+    if (!pendingSeekContext.wasPlaying) {
+      renderPausedFrame(video);
+    }
+  }
+
   function seekVideo(video, value) {
     const wasPlaying = !video.paused;
     const playbackMode = video.dataset.playbackMode;
     const state = playerStates.get(video);
+    const targetTime = parseFloat(value);
 
     if (playbackMode === 'direct') {
       if (state) {
         state.pendingSeekTime = null;
+        state.pendingSeekContext = { wasPlaying, targetTime };
       }
-      video.currentTime = parseFloat(value);
+      prepareSeekPoster(video);
+      updateSeekPoster(video, targetTime);
+      video.currentTime = targetTime;
       if (wasPlaying) {
         video.play();
       }
@@ -266,10 +386,14 @@
     }
 
     if (state) {
-      state.pendingSeekTime = parseFloat(value);
+      state.pendingSeekTime = targetTime;
+      state.pendingSeekContext = { wasPlaying, targetTime };
       updateTimeDisplay(video, state.totalDuration || video.duration, state.timeDisplay);
       updateSeekBar(video, state.seekBar, state.totalDuration || video.duration);
     }
+
+    prepareSeekPoster(video);
+    updateSeekPoster(video, targetTime);
 
     const currentUrl = video.currentSrc || video.src || video.getAttribute('src');
     const url = new URL(currentUrl, window.location.href);
@@ -420,6 +544,10 @@
 
     video.dataset.allWebPlayerInitialized = 'true';
 
+    if (!video.hasAttribute('preload')) {
+      video.preload = 'none';
+    }
+
     if (!video.id) {
       video.id = `allWebPlayer-${index + 1}`;
     }
@@ -448,7 +576,7 @@
 
     const toggleButton = document.createElement('button');
     toggleButton.type = 'button';
-    toggleButton.textContent = 'Play';
+    toggleButton.textContent = '▶︎';
 
     const seekBack30Button = document.createElement('button');
     seekBack30Button.type = 'button';
@@ -468,14 +596,17 @@
 
     const fullscreenButton = document.createElement('button');
     fullscreenButton.type = 'button';
-    fullscreenButton.textContent = 'Fullscreen';
+    fullscreenButton.textContent = '⛶';
 
     const volumeGroup = document.createElement('div');
     volumeGroup.className = 'allWebPlayer-volume';
 
     const muteButton = document.createElement('button');
     muteButton.type = 'button';
-    muteButton.textContent = 'Mute';
+    muteButton.textContent = '🔇';
+
+    const volumePopup = document.createElement('div');
+    volumePopup.className = 'allWebPlayer-volume-popup';
 
     const volumeSlider = document.createElement('input');
     volumeSlider.type = 'range';
@@ -485,9 +616,11 @@
     volumeSlider.value = String(Math.round(getSafeVolume(video) * 100));
     volumeSlider.setAttribute('aria-label', 'Volume');
 
-    volumeGroup.append(muteButton, volumeSlider);
+    volumePopup.appendChild(volumeSlider);
+    volumeGroup.append(muteButton, volumePopup);
 
     const seekBar = document.createElement('input');
+    seekBar.id = 'seekBar';
     seekBar.type = 'range';
     seekBar.min = '0';
     seekBar.max = '100';
@@ -514,15 +647,16 @@
     errorDiv.className = 'allWebPlayer-error';
     errorDiv.hidden = true;
 
+    /* CONTROLS ORDER! */
     controls.append(
       toggleButton,
       seekBack30Button,
       seekBack5Button,
       seekForward5Button,
       seekForward30Button,
+      volumeGroup,
       timeDisplay,
       seekBar,
-      volumeGroup,
       fullscreenButton,
     );
 
@@ -546,8 +680,13 @@
       errorDiv,
       totalDuration: null,
       pendingSeekTime: null,
+      pendingSeekContext: null,
       hideControlsTimer: null,
       lastVolume: getSafeVolume(video) > 0 ? getSafeVolume(video) : 1,
+      originalPoster: video.getAttribute('poster') || '',
+      posterActive: false,
+      posterRequestId: 0,
+      posterObjectUrl: null,
     };
     playerStates.set(video, state);
 
@@ -595,7 +734,13 @@
     video.addEventListener('play', () => updatePlayPauseButton(video, toggleButton));
     video.addEventListener('pause', () => updatePlayPauseButton(video, toggleButton));
     video.addEventListener('volumechange', () => updateVolumeControls(video));
+    video.addEventListener('seeked', () => {
+      if (video.dataset.playbackMode === 'direct') {
+        handleSeekLoadedFrame(video);
+      }
+    });
     video.addEventListener('error', async () => {
+      restorePoster(video);
       await showServerOrMediaError(video, 'Media file is corrupt or unsupported');
     });
     video.addEventListener('loadedmetadata', () => {
@@ -606,6 +751,12 @@
       }
       updateTimeDisplay(video, state.totalDuration || video.duration, timeDisplay);
       updateSeekBar(video, seekBar, state.totalDuration || video.duration);
+    });
+    video.addEventListener('loadeddata', () => {
+      handleSeekLoadedFrame(video);
+    });
+    video.addEventListener('canplay', () => {
+      handleSeekLoadedFrame(video);
     });
     video.addEventListener('timeupdate', () => {
       const totalDuration = state.totalDuration || video.duration;

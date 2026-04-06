@@ -30,7 +30,7 @@ video.allWebPlayer {
 .allWebPlayer-controls {
     border-radius: 6px;
     width: 100%;
-    height: 50px;
+    /* height: 50px; */
     display: flex;
     gap: 0.5rem;
     padding: 0 0.75rem;
@@ -58,6 +58,19 @@ video.allWebPlayer {
     opacity: 1;
 }
 
+.allWebPlayer-controls button {
+    border: none;
+    background-color: rgba(255, 255, 255, 0.1);
+    color: white;
+    cursor: pointer;
+    border-radius: 666px;
+    padding: 0.5em;
+}
+
+.allWebPlayer-controls button:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
 .allWebPlayer-controls .time {
     display: flex;
     align-items: center;
@@ -65,19 +78,57 @@ video.allWebPlayer {
     gap: 0;
 }
 
-.allWebPlayer-controls input[type="range"] {
+.allWebPlayer-controls #seekBar {
     width: 100%;
 }
 
+/* container of mute/unmute and vol slider */
+/* stack vertical please */
 .allWebPlayer-volume {
-    display: flex;
+    position: relative;
+    display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    min-width: 180px;
+    justify-content: center;
+    flex: 0 0 auto;
+    border-radius: 666px;
 }
 
-.allWebPlayer-volume input[type="range"] {
-    width: 120px;
+.allWebPlayer-volume button {
+    position: relative;
+    z-index: 1;
+}
+
+.allWebPlayer-volume-popup {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1.75rem;
+    height: 10rem;
+    padding: 0 0 1.5em 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(5px);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-50%);
+    transition: opacity 0.25s ease;
+}
+
+.allWebPlayer-volume:hover .allWebPlayer-volume-popup {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.allWebPlayer-volume-popup input[type="range"] {
+    width: 110px;
+    margin: 0;
+    display: block;
+    transform: rotate(-90deg);
+    transform-origin: center;
 }
 
 .allWebPlayer-error {
