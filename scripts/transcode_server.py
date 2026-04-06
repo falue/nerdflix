@@ -273,7 +273,7 @@ def ffmpeg_cmd_audio_only(filepath: Path, seek_time: Optional[float] = None) -> 
     cmd = ffmpeg_base_input_args(filepath, seek_time)
 
     cmd.extend([
-        "-c:v", "copy",
+        *get_active_video_encoder_args(),
         "-c:a", DEFAULT_AUDIO_CODEC,
         "-ac", "2",
         "-b:a", "128k",
