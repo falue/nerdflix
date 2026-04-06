@@ -9,6 +9,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Iterator, Optional
+from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
 
@@ -20,6 +21,7 @@ app = Flask(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_ROOT = (BASE_DIR / "media").resolve()
+OUTPUT_ROOT = (BASE_DIR / "output").resolve()
 
 FFMPEG_BIN = "ffmpeg"
 FFPROBE_BIN = "ffprobe"
@@ -38,8 +40,13 @@ ALLOWED_VIDEO_EXTENSIONS = {
     ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4", ".m4v", ".ts", ".mpeg", ".mpg"
 }
 
+ALLOWED_SUBTITLE_EXTENSIONS = {
+    ".srt", ".vtt", ".ass", ".ssa", ".sub"
+}
+
 BROWSER_FRIENDLY_VIDEO_CODECS = {"h264", "avc1"}
 BROWSER_FRIENDLY_AUDIO_CODECS = {"aac", "mp4a", "mp4a.40.2"}
+SUPPORTED_BURNABLE_SUBTITLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"}
 
 # Fragmented MP4 flags for live transcoding (efficient streaming)
 MP4_MOVFLAGS = "frag_keyframe+empty_moov+default_base_moof"
@@ -62,6 +69,7 @@ _HLS_JOBS_LOCK = threading.Lock()
 _HLS_JOBS: dict[str, "HlsJob"] = {}
 _SEGMENT_BUILD_LOCK = threading.Lock()
 _SEGMENT_BUILDS_IN_PROGRESS: set[str] = set()
+_SUBTITLES_FILTER_SUPPORTED: Optional[bool] = None
 
 # -----------------------------------------------------------------------------
 # Helpers: general
@@ -71,6 +79,25 @@ def safe_media_path(relative_path: str) -> Path:
     candidate = (MEDIA_ROOT / relative_path).resolve()
     if not str(candidate).startswith(str(MEDIA_ROOT)):
         raise ValueError("Path escapes MEDIA_ROOT")
+    return candidate
+
+
+def safe_subtitle_path(relative_path: str) -> Path:
+    normalized_path = (relative_path or "").strip()
+    if normalized_path.startswith("http://") or normalized_path.startswith("https://"):
+        parsed_url = urlparse(normalized_path)
+        normalized_path = parsed_url.path
+
+    normalized_path = normalized_path.lstrip("/")
+    candidate = (OUTPUT_ROOT / normalized_path).resolve()
+    root = OUTPUT_ROOT
+
+    if not str(candidate).startswith(str(root)):
+        raise ValueError("Path escapes subtitle roots")
+    if candidate.suffix.lower() not in ALLOWED_SUBTITLE_EXTENSIONS:
+        raise ValueError("Unsupported subtitle file")
+    if not candidate.is_file():
+        raise ValueError("Subtitle file not found")
     return candidate
 
 
@@ -126,6 +153,26 @@ def run_ffprobe(filepath: Path) -> dict:
         raise RuntimeError(f"Invalid ffprobe JSON: {e}") from e
 
 
+def ffmpeg_supports_subtitles_filter() -> bool:
+    global _SUBTITLES_FILTER_SUPPORTED
+    if _SUBTITLES_FILTER_SUPPORTED is not None:
+        return _SUBTITLES_FILTER_SUPPORTED
+
+    try:
+        result = subprocess.run(
+            [FFMPEG_BIN, "-hide_banner", "-filters"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        output = f"{result.stdout}\n{result.stderr}"
+        _SUBTITLES_FILTER_SUPPORTED = " subtitles " in output or output.strip().endswith("subtitles         V->V       Render text subtitles onto input video using the libass library.")
+    except Exception:
+        _SUBTITLES_FILTER_SUPPORTED = False
+
+    return _SUBTITLES_FILTER_SUPPORTED
+
+
 def get_first_stream(probe: dict, codec_type: str) -> Optional[dict]:
     for stream in probe.get("streams", []):
         if stream.get("codec_type") == codec_type:
@@ -138,6 +185,19 @@ def get_audio_streams(probe: dict) -> list[dict]:
         s for s in probe.get("streams", [])
         if s.get("codec_type") == "audio"
     ]
+
+
+def get_subtitle_streams(probe: dict) -> list[dict]:
+    subtitles_filter_supported = ffmpeg_supports_subtitles_filter()
+    subtitle_streams = []
+    for stream in probe.get("streams", []):
+        if stream.get("codec_type") != "subtitle":
+            continue
+        codec_name = normalize_codec_name(stream.get("codec_name"))
+        stream_copy = dict(stream)
+        stream_copy["burn_supported"] = subtitles_filter_supported and codec_name in SUPPORTED_BURNABLE_SUBTITLE_CODECS
+        subtitle_streams.append(stream_copy)
+    return subtitle_streams
 
 
 def get_container_name(probe: dict) -> str:
@@ -197,11 +257,48 @@ def decide_playback_mode(filepath: Path, probe: dict) -> str:
     return "transcode_full"
 
 
+def get_effective_playback_mode(filepath: Path, probe: dict, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> str:
+    mode = decide_playback_mode(filepath, probe)
+    if subtitle_stream_index is not None or subtitle_file is not None:
+        return "transcode_full"
+    if audio_stream_index > 0 and mode == "direct":
+        video_stream = get_first_stream(probe, "video")
+        return "transcode_audio" if is_browser_friendly_video(video_stream) else "transcode_full"
+    return mode
+
+
 # -----------------------------------------------------------------------------
 # Helpers: ffmpeg command builders
 # -----------------------------------------------------------------------------
 
-def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None) -> list[str]:
+def _parse_optional_stream_index(value: Optional[str]) -> Optional[int]:
+    if value is None or value == "":
+        return None
+    parsed = int(value)
+    if parsed < 0:
+        raise ValueError("Invalid stream index")
+    return parsed
+
+
+def ffmpeg_escape_filter_value(value: str) -> str:
+    return value.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+
+
+def build_subtitle_filter(filepath: Path, subtitle_stream_index: Optional[int]) -> Optional[str]:
+    if subtitle_stream_index is None:
+        return None
+    escaped_path = ffmpeg_escape_filter_value(str(filepath))
+    return f"subtitles=filename='{escaped_path}':si={subtitle_stream_index}"
+
+
+def build_external_subtitle_filter(subtitle_file: Optional[Path]) -> Optional[str]:
+    if subtitle_file is None:
+        return None
+    escaped_path = ffmpeg_escape_filter_value(str(subtitle_file))
+    return f"subtitles=filename='{escaped_path}'"
+
+
+def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0) -> list[str]:
     cmd = [
         FFMPEG_BIN,
         "-hide_banner",
@@ -215,7 +312,7 @@ def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None) ->
         "-fflags", "+genpts",
         "-i", str(filepath),
         "-map", "0:v:0?",
-        "-map", "0:a:0?",
+        "-map", f"0:a:{audio_stream_index}?",
         "-sn",
         "-dn",
     ])
@@ -231,14 +328,16 @@ def ffmpeg_output_mp4_pipe_args() -> list[str]:
     ]
 
 
-def get_active_video_codec(for_seek_cache: bool = False) -> str:
+def get_active_video_codec(for_seek_cache: bool = False, force_software: bool = False) -> str:
+    if force_software:
+        return DEFAULT_VIDEO_CODEC
     if USE_VIDEOTOOLBOX and not for_seek_cache:
         return VIDEOTOOLBOX_VIDEO_CODEC
     return DEFAULT_VIDEO_CODEC
 
 
-def get_active_video_encoder_args(for_seek_cache: bool = False) -> list[str]:
-    codec = get_active_video_codec(for_seek_cache=for_seek_cache)
+def get_active_video_encoder_args(for_seek_cache: bool = False, force_software: bool = False) -> list[str]:
+    codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
 
     if codec == VIDEOTOOLBOX_VIDEO_CODEC:
         args = [
@@ -269,16 +368,22 @@ def get_active_video_encoder_args(for_seek_cache: bool = False) -> list[str]:
     ]
 
 
-def ffmpeg_cmd_audio_only(filepath: Path, seek_time: Optional[float] = None) -> list[str]:
-    cmd = ffmpeg_base_input_args(filepath, seek_time)
+def ffmpeg_cmd_audio_only(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
+    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index)
+    subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
+    force_software = subtitle_filter is not None
 
     cmd.extend([
-        *get_active_video_encoder_args(),
+        *get_active_video_encoder_args(force_software=force_software),
         "-c:a", DEFAULT_AUDIO_CODEC,
         "-ac", "2",
         "-b:a", "128k",
-        *ffmpeg_output_mp4_pipe_args(),
     ])
+
+    if subtitle_filter:
+        cmd.extend(["-vf", subtitle_filter])
+
+    cmd.extend(ffmpeg_output_mp4_pipe_args())
     return cmd
 
 
@@ -385,16 +490,22 @@ def prewarm_seek_segments(filepath: Path, seek_time: float) -> None:
     threading.Thread(target=worker, daemon=True).start()
 
 
-def ffmpeg_cmd_full_transcode(filepath: Path, seek_time: Optional[float] = None) -> list[str]:
-    cmd = ffmpeg_base_input_args(filepath, seek_time)
+def ffmpeg_cmd_full_transcode(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
+    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index)
+    subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
+    force_software = subtitle_filter is not None
 
     cmd.extend([
-        *get_active_video_encoder_args(),
+        *get_active_video_encoder_args(force_software=force_software),
         "-c:a", DEFAULT_AUDIO_CODEC,
         "-ac", "2",
         "-b:a", "128k",
-        *ffmpeg_output_mp4_pipe_args(),
     ])
+
+    if subtitle_filter:
+        cmd.extend(["-vf", subtitle_filter])
+
+    cmd.extend(ffmpeg_output_mp4_pipe_args())
     return cmd
 
 
@@ -488,7 +599,7 @@ def start_ffmpeg_process(cmd: list[str]) -> subprocess.Popen:
     return subprocess.Popen(
         cmd,
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         bufsize=0,
     )
 
@@ -580,6 +691,7 @@ def _wait_for_playlist(out_dir: Path, timeout_seconds: float = 15.0) -> Path:
 
 
 def stream_process_stdout(process: subprocess.Popen) -> Iterator[bytes]:
+    stderr_chunks: list[bytes] = []
     try:
         assert process.stdout is not None
         while True:
@@ -588,6 +700,19 @@ def stream_process_stdout(process: subprocess.Popen) -> Iterator[bytes]:
                 break
             yield chunk
     finally:
+        return_code = process.poll()
+        if process.stderr:
+            try:
+                stderr_chunks.append(process.stderr.read() or b"")
+            except Exception:
+                pass
+
+        if return_code not in (None, 0):
+            stderr_output = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()
+            if stderr_output:
+                print("FFMPEG STDERR:")
+                print(stderr_output)
+
         try:
             if process.stdout:
                 process.stdout.close()
@@ -691,14 +816,25 @@ def probe_endpoint(relative_path: str):
         abort(404, "Video file not found")
 
     try:
+        audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
+        subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
+        subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
         probe = run_ffprobe(filepath)
-        mode = decide_playback_mode(filepath, probe)
+        mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file)
+    except ValueError:
+        abort(400, "Invalid stream selection")
     except Exception as e:
         abort(415, f"Media probe failed: {e}")
 
     response = jsonify({
         "path": str(filepath),
         "mode": mode,
+        "supports_subtitle_burn": ffmpeg_supports_subtitles_filter(),
+        "selected_audio_stream": audio_stream_index,
+        "selected_subtitle_stream": subtitle_stream_index,
+        "selected_subtitle_file": str(subtitle_file) if subtitle_file else None,
+        "audio_streams": get_audio_streams(probe),
+        "subtitle_streams": get_subtitle_streams(probe),
         "probe": probe,
     })
     for k, v in build_cors_headers().items():
@@ -819,8 +955,15 @@ def movie_stream(relative_path: str):
             pass  # Invalid seek time, ignore
 
     try:
+        audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
+        subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
+        subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
+    except ValueError:
+        abort(400, "Invalid stream selection")
+
+    try:
         probe = run_ffprobe(filepath)
-        mode = decide_playback_mode(filepath, probe)
+        mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file)
     except Exception as e:
         abort(415, f"Invalid or unsupported media file: {e}")
 
@@ -855,9 +998,9 @@ def movie_stream(relative_path: str):
         return ("", 200, headers)
 
     if mode == "transcode_audio":
-        cmd = ffmpeg_cmd_audio_only(filepath, seek_time)
+        cmd = ffmpeg_cmd_audio_only(filepath, seek_time, audio_stream_index, subtitle_stream_index, subtitle_file)
     else:
-        cmd = ffmpeg_cmd_full_transcode(filepath, seek_time)
+        cmd = ffmpeg_cmd_full_transcode(filepath, seek_time, audio_stream_index, subtitle_stream_index, subtitle_file)
 
     process = start_ffmpeg_process(cmd)
 

@@ -22,6 +22,8 @@
     window.currentMediaId = '{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}';
 </script>
 
+<script id="series-player-config" type="application/json">{{ {'originalLanguage': original_language}|tojson }}</script>
+
 <div class="video-container" style="margin-top: 2rem; ">
         <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
         <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
@@ -423,6 +425,44 @@ function toggleWatched() {
     window.toggleWatched = toggleWatched;
     window.markAsWatched = markAsWatched;
     window.showNotification = showNotification;
+
+    function seriesPlayerTimeUpdate({ currentTime }) {
+    }
+
+    function seriesPlayerEnded() {
+        console.log('Episode ended');
+    }
+
+    function seriesPlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
+        return nextSubtitleFile || nextSubtitleStream;
+    }
+
+    function seriesPlayerChooseAudio({ nextAudioStream, selectedOption }) {
+        return nextAudioStream;
+    }
+
+    document.addEventListener('DOMContentLoaded', async function() {
+        if (!window.AllWebPlayer) {
+            console.log('AllWebPlayer not found');
+            return;
+        }
+
+        const seriesPlayerConfigElement = document.getElementById('series-player-config');
+        const seriesPlayerConfig = seriesPlayerConfigElement ? JSON.parse(seriesPlayerConfigElement.textContent) : { originalLanguage: '' };
+
+        await window.AllWebPlayer.init({
+            swapPosterOnSeek: true,
+            parentClasses: 'focusable',
+            parentStyle: '',
+            disableFullscreen: false,
+            startTime: 0,
+            preferredAudioLanguage: seriesPlayerConfig.originalLanguage,
+            onTimeUpdate: seriesPlayerTimeUpdate,
+            onEnded: seriesPlayerEnded,
+            onSelectSubtitleTrack: seriesPlayerSelectSubtitleTrack,
+            onChooseAudio: seriesPlayerChooseAudio,
+        });
+    });
 </script>
 <script id="subtitle-tracks-data" type="application/json">{{ subtitle_tracks|tojson }}</script>
 {% endblock %}

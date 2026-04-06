@@ -4,6 +4,21 @@ It finds poster images, subtitles, fanart, and finds metadata like synopsis, tag
 It converts everything to mp4 if setting in `config.yaml is enabled.
 Starts a webserver to serve the generated pages - does not work when page is opened directly in browser.
 
+## FFmpeg requirement
+
+For subtitle burn-in during transcoded playback, Nerdflix requires an `ffmpeg` build with `libass` / `subtitles` filter support.
+
+The regular Homebrew `ffmpeg` formula does not include this on macOS, so embedded subtitle selection and subtitle burn-in will not work with that build.
+
+Use a libass-enabled build instead, for example `ffmpeg-full`, and verify support with:
+
+```bash
+ffmpeg -version | grep libass
+ffmpeg -filters | grep subtitles
+```
+
+You should see `libass` in the build configuration and a `subtitles` filter in the filter list.
+
 To work, the config file `config.yaml` must include valid API keys for TMDB and OpenSubtitles.
 Check there also for some basic configs.
 

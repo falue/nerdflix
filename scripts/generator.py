@@ -143,6 +143,75 @@ class HTMLGenerator:
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
             pass
         return None
+
+    def _format_audio_channels(self, channels: Any) -> Optional[str]:
+        """Format audio channel count for display"""
+        try:
+            channels_int = int(channels)
+        except (ValueError, TypeError):
+            return None
+
+        if channels_int == 1:
+            return "Mono"
+        if channels_int == 2:
+            return "Stereo"
+        if channels_int == 6:
+            return "5.1"
+        if channels_int == 8:
+            return "7.1"
+        return f"{channels_int} channels"
+
+    def _format_audio_sample_rate(self, sample_rate: Any) -> Optional[str]:
+        """Format audio sample rate for display"""
+        try:
+            return f"{int(sample_rate) / 1000:.1f} kHz"
+        except (ValueError, TypeError):
+            return None
+
+    def _format_audio_bitrate(self, bit_rate: Any) -> Optional[str]:
+        """Format audio bitrate for display"""
+        try:
+            bitrate_kbps = int(bit_rate) / 1000
+            return f"{bitrate_kbps:.0f} kbps"
+        except (ValueError, TypeError):
+            return str(bit_rate) if bit_rate else None
+
+    def _extract_audio_tracks(self, video_path: str) -> List[Dict[str, Any]]:
+        """Extract per-audio-track metadata using ffprobe"""
+        tracks: List[Dict[str, Any]] = []
+
+        try:
+            cmd_audio = [
+                'ffprobe', '-v', 'quiet', '-print_format', 'json',
+                '-show_streams', '-select_streams', 'a', video_path
+            ]
+            result_audio = subprocess.run(cmd_audio, capture_output=True, text=True, timeout=10)
+
+            if result_audio.returncode != 0:
+                return tracks
+
+            data = json.loads(result_audio.stdout)
+            audio_streams = data.get('streams', [])
+
+            for index, audio in enumerate(audio_streams, start=1):
+                tags = audio.get('tags', {}) if isinstance(audio.get('tags'), dict) else {}
+                disposition = audio.get('disposition', {}) if isinstance(audio.get('disposition'), dict) else {}
+
+                track = {
+                    'index': index,
+                    'codec': audio.get('codec_name', '').upper() if audio.get('codec_name') else None,
+                    'sample_rate': self._format_audio_sample_rate(audio.get('sample_rate')),
+                    'channels': self._format_audio_channels(audio.get('channels')),
+                    'bitrate': self._format_audio_bitrate(audio.get('bit_rate')),
+                    'language': tags.get('language') or tags.get('LANGUAGE') or 'und',
+                    'title': tags.get('title') or tags.get('TITLE') or None,
+                    'default': bool(disposition.get('default', 0)),
+                }
+                tracks.append(track)
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
+            pass
+
+        return tracks
     
     def _extract_video_details(self, video_path: str) -> Dict[str, Any]:
         """Extract comprehensive video details using ffprobe"""
@@ -203,41 +272,20 @@ class HTMLGenerator:
                         details['aspect_ratio'] = f"{simplified_width}:{simplified_height}"
             
             # Get audio stream information
-            cmd_audio = [
-                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
-                '-show_streams', '-select_streams', 'a', video_path
-            ]
-            result_audio = subprocess.run(cmd_audio, capture_output=True, text=True, timeout=10)
-            
-            if result_audio.returncode == 0:
-                data = json.loads(result_audio.stdout)
-                audio_streams = data.get('streams', [])
-                if audio_streams:
-                    # Get details from first audio stream
-                    audio = audio_streams[0]
-                    if 'codec_name' in audio:
-                        details['audio_codec'] = audio['codec_name'].upper()
-                    if 'sample_rate' in audio:
-                        details['sample_rate'] = f"{int(audio['sample_rate'])/1000:.1f} kHz"
-                    if 'channels' in audio:
-                        channels = audio['channels']
-                        if channels == 1:
-                            details['channels'] = "Mono"
-                        elif channels == 2:
-                            details['channels'] = "Stereo"
-                        elif channels == 6:
-                            details['channels'] = "5.1"
-                        else:
-                            details['channels'] = f"{channels} channels"
-                    if 'bit_rate' in audio:
-                        try:
-                            bitrate_bps = int(audio['bit_rate'])
-                            bitrate_kbps = bitrate_bps / 1000
-                            details['audio_bitrate'] = f"{bitrate_kbps:.0f} kbps"
-                        except (ValueError, TypeError):
-                            details['audio_bitrate'] = audio['bit_rate']
-                    
-                    details['audio_streams'] = len(audio_streams)
+            audio_tracks = self._extract_audio_tracks(video_path)
+            if audio_tracks:
+                first_track = audio_tracks[0]
+                if first_track.get('codec'):
+                    details['audio_codec'] = first_track['codec']
+                if first_track.get('sample_rate'):
+                    details['sample_rate'] = first_track['sample_rate']
+                if first_track.get('channels'):
+                    details['channels'] = first_track['channels']
+                if first_track.get('bitrate'):
+                    details['audio_bitrate'] = first_track['bitrate']
+
+                details['audio_streams'] = len(audio_tracks)
+                details['audio_tracks'] = audio_tracks
             
             # Get general format information
             cmd_format = [
@@ -280,107 +328,32 @@ class HTMLGenerator:
     
     def _get_subtitle_languages(self, subtitle_files: List[str]) -> List[Dict[str, str]]:
         """Extract and map subtitle languages from subtitle files"""
-        language_map = {
-            'en': 'English',
-            'es': 'Spanish', 
-            'fr': 'French',
-            'de': 'German',
-            'it': 'Italian',
-            'pt': 'Portuguese',
-            'ru': 'Russian',
-            'ja': 'Japanese',
-            'ko': 'Korean',
-            'zh': 'Chinese',
-            'ar': 'Arabic',
-            'hi': 'Hindi',
-            'sv': 'Swedish',
-            'no': 'Norwegian',
-            'da': 'Danish',
-            'fi': 'Finnish',
-            'nl': 'Dutch',
-            'pl': 'Polish',
-            'tr': 'Turkish',
-            'cs': 'Czech',
-            'hu': 'Hungarian',
-            'ro': 'Romanian',
-            'bg': 'Bulgarian',
-            'hr': 'Croatian',
-            'sr': 'Serbian',
-            'sk': 'Slovak',
-            'sl': 'Slovenian',
-            'et': 'Estonian',
-            'lv': 'Latvian',
-            'lt': 'Lithuanian',
-            'el': 'Greek',
-            'he': 'Hebrew',
-            'th': 'Thai',
-            'vi': 'Vietnamese',
-            'id': 'Indonesian',
-            'ms': 'Malay',
-            'tl': 'Filipino',
-            'uk': 'Ukrainian',
-            'fa': 'Persian',
-            'ur': 'Urdu',
-            'bn': 'Bengali',
-            'ta': 'Tamil',
-            'te': 'Telugu',
-            'mr': 'Marathi',
-            'gu': 'Gujarati',
-            'kn': 'Kannada',
-            'ml': 'Malayalam',
-            'pa': 'Punjabi',
-            'or': 'Oriya',
-            'as': 'Assamese',
-            'ne': 'Nepali',
-            'si': 'Sinhala',
-            'my': 'Myanmar',
-            'km': 'Khmer',
-            'lo': 'Lao',
-            'ka': 'Georgian',
-            'am': 'Amharic',
-            'sw': 'Swahili',
-            'zu': 'Zulu',
-            'af': 'Afrikaans',
-            'is': 'Icelandic',
-            'mt': 'Maltese',
-            'cy': 'Welsh',
-            'ga': 'Irish',
-            'gd': 'Scottish Gaelic',
-            'eu': 'Basque',
-            'ca': 'Catalan',
-            'gl': 'Galician',
-            'mt': 'Maltese'
-        }
-        
         languages = []
         seen_langs = set()
         
         for sub in subtitle_files:
-            filename = os.path.basename(sub)
-            lang = None
-            
-            # Try to extract language from filename
-            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', filename)
-            if m:
-                lang_code = m.group('lang').lower()
-                if lang_code in language_map:
-                    lang_name = language_map[lang_code]
-                    if lang_name not in seen_langs:
-                        languages.append({
-                            'code': lang_code.upper(),
-                            'name': lang_name
-                        })
-                        seen_langs.add(lang_name)
-                else:
-                    # Unknown language code, use as is
-                    if lang_code.upper() not in seen_langs:
-                        languages.append({
-                            'code': lang_code.upper(),
-                            'name': lang_code.upper()
-                        })
-                        seen_langs.add(lang_code.upper())
+            subtitle_info = self.subtitle_manager.parse_subtitle_filename(Path(sub))
+            if not subtitle_info:
+                continue
+
+            lang_code = (subtitle_info.get('language') or 'und').lower()
+            forced = bool(subtitle_info.get('forced', False))
+            label = subtitle_info.get('label') or lang_code.upper()
+            name = label if forced else label.replace(' (Forced)', '')
+            dedupe_key = f"{lang_code}:{'forced' if forced else 'normal'}"
+
+            if dedupe_key in seen_langs:
+                continue
+
+            languages.append({
+                'code': lang_code.upper(),
+                'name': name,
+                'forced': forced,
+                'format': (subtitle_info.get('format') or '').upper(),
+            })
+            seen_langs.add(dedupe_key)
         
-        return sorted(languages, key=lambda x: x['name'])
+        return sorted(languages, key=lambda x: (x.get('code') or '', x.get('name') or ''))
     
     def format_time_filter(self, seconds):
         """Format seconds as MM:SS or HH:MM:SS"""

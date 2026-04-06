@@ -110,10 +110,11 @@
                 </button>
             </div>
             
-            <!-- Hidden script to set media identifier -->
+            <script id="movie-player-meta" type="application/json">{{ {'currentMediaId': (tmdb_id or media_id), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
             <script>
-                window.currentMediaId = "{{ tmdb_id or media_id }}";
-                window.tmdbId = {{ tmdb_id or media_id or 0 }};
+                const moviePlayerMeta = JSON.parse(document.getElementById('movie-player-meta').textContent);
+                window.currentMediaId = moviePlayerMeta.currentMediaId;
+                window.tmdbId = moviePlayerMeta.tmdbId;
             </script>
         </div>
     </div>
@@ -177,16 +178,29 @@
 {% endblock %}
 
 {% block extra_js %}
+<script id="movie-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': original_language}|tojson }}</script>
 <script>
-    window.subtitleTracks = {{ subtitle_tracks|tojson }};
+    const moviePlayerConfig = JSON.parse(document.getElementById('movie-player-config').textContent);
+    window.subtitleTracks = moviePlayerConfig.subtitleTracks;
+    window.originalLanguage = moviePlayerConfig.originalLanguage;
 
     function moviePlayerTimeUpdate({ currentTime }) {
-        window.moviePlayerCurrentTime = currentTime;
-        console.log('Movie time update:', currentTime);
+        // window.moviePlayerCurrentTime = currentTime;
+        // console.log('Movie time update:', currentTime);
+        // update localStorage item:
+        // localStorage.setItem('moviePlayerCurrentTime[...]', currentTime);
     }
 
     function moviePlayerEnded() {
         console.log('Movie ended');
+    }
+
+    function moviePlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
+        return nextSubtitleFile || nextSubtitleStream;
+    }
+
+    function moviePlayerChooseAudio({ nextAudioStream, selectedOption }) {
+        return nextAudioStream;
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -198,11 +212,14 @@
         await window.AllWebPlayer.init({
             swapPosterOnSeek: true,
             parentClasses: 'focusable',
-            parentStyle: 'opacity:.5',
+            parentStyle: '',
             disableFullscreen: false,
             startTime: 0,
+            preferredAudioLanguage: window.originalLanguage,
             onTimeUpdate: moviePlayerTimeUpdate,
             onEnded: moviePlayerEnded,
+            onSelectSubtitleTrack: moviePlayerSelectSubtitleTrack,
+            onChooseAudio: moviePlayerChooseAudio,
         });
     });
 </script>

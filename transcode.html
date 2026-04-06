@@ -86,15 +86,45 @@
         src="http://localhost:9090/movies/Geostorm (2017)/Geostorm.2017.1080p.WEBRip.DDP5.1.x265.10bit-GalaxyRG265.mkv"
     ></video>
     <hr style="color:white">
+        mkv_test_files/matroska-test-files_Audio-gap.mkv
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_basic.mkv
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_Different-EBML-head-sizes-cue-less-seeking.mkv
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_Extra-unknown-junk-elements-damaged.mkv
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_Header-stripping-standard-block.mkv
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_Live-stream-recording.mkv
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_Multi-Audio-Multi-Subtitles.mkv
+        <video
+            id="video7"
+            class="allWebPlayer"
+            style="width:666px;"
+            src="http://localhost:9090/mkv_test_files/matroska-test-files_Multi-Audio-Multi-Subtitles.mkv"
+        ></video>
+        <hr style="color:white">
+        mkv_test_files/matroska-test-files_Non-default-timecodescale-aspect-ratio.mkv
+    <hr style="color:white">
 
     <script>
         function moviePlayerTimeUpdate({ currentTime }) {
+            // console.log('Movie time update:', currentTime);
             window.moviePlayerCurrentTime = currentTime;
-            console.log('Movie time update:', currentTime);
         }
 
         function moviePlayerEnded() {
             console.log('Movie ended');
+        }
+
+        function moviePlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
+            return nextSubtitleFile || nextSubtitleStream;
+        }
+
+        function moviePlayerChooseAudio({ nextAudioStream, selectedOption }) {
+            return nextAudioStream;
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
@@ -111,6 +141,8 @@
                 startTime: 0,
                 onTimeUpdate: moviePlayerTimeUpdate,
                 onEnded: moviePlayerEnded,
+                onSelectSubtitleTrack: moviePlayerSelectSubtitleTrack,
+                onChooseAudio: moviePlayerChooseAudio,
             });
         });
     </script>
