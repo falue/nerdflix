@@ -27,11 +27,12 @@ video.allWebPlayer {
     display: block;
 }
 
-.allWebPlayer-controls {
+.allWebPlayer-container .controls {
+    display: flex;
     border-radius: 666px;
     width: 100%;
     /* height: 50px; */
-    display: flex;
+    margin-top: 0.25em;
     gap: 0rem;
     padding: .25em;
     margin: .25em 0 0 0;
@@ -44,7 +45,7 @@ video.allWebPlayer {
     transition: opacity 0.35s ease;
 }
 
-.allWebPlayer-container.is-fullscreen .allWebPlayer-controls {
+.allWebPlayer-container.is-fullscreen .controls {
     position: absolute;
     margin: 0;
     left: 0;
@@ -56,22 +57,22 @@ video.allWebPlayer {
     backdrop-filter: blur(10px);
 }
 
-.allWebPlayer-container.is-fullscreen .allWebPlayer-controls.is-visible {
+.allWebPlayer-container.is-fullscreen .controls.is-visible {
     opacity: 1;
 }
 
-.allWebPlayer-controls > *:not(:has(button:disabled)) {
+.allWebPlayer-container .controls > *:not(:has(button:disabled)) {
     margin: 0 0.25em;
 }
 
-.allWebPlayer-controls *:first-child {
+.allWebPlayer-container .controls *:first-child {
     margin-left: 0 !important;
 }
-.allWebPlayer-controls *:last-child {
+.allWebPlayer-container .controls *:last-child {
     margin-right: 0 !important;
 }
 
-.allWebPlayer-controls button {
+.allWebPlayer-container .controls button {
     border: none;
     background-color: rgba(255, 255, 255, 0.3);
     color: white;
@@ -82,23 +83,23 @@ video.allWebPlayer {
     display: block;
 }
 
-.allWebPlayer-controls button:hover {
+.allWebPlayer-container .controls button:hover {
     background-color: rgba(255, 255, 255, 0.2);
 }
 
-.allWebPlayer-settingsButton {
+.allWebPlayer-container .settingsButton {
     font-size: 1rem;
     line-height: 1;
 }
 
-.allWebPlayer-selectTrigger {
+.allWebPlayer-container .selectTrigger {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
 }
 
-.allWebPlayer-selectTrigger select {
+.allWebPlayer-container .selectTrigger select {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -108,37 +109,36 @@ video.allWebPlayer {
     z-index: 1;
 }
 
-.allWebPlayer-selectTrigger button {
+.allWebPlayer-container .selectTrigger button {
     pointer-events: none;
 }
 
-.allWebPlayer-selectTrigger button:disabled,
-.allWebPlayer-selectTrigger select:disabled + button,
-.allWebPlayer-selectTrigger select:disabled ~ button {
+.allWebPlayer-container .selectTrigger button:disabled,
+.allWebPlayer-container .selectTrigger select:disabled + button,
+.allWebPlayer-container .selectTrigger select:disabled ~ button {
     /* opacity: 0.5;
     cursor: default; */
     display: none;
 }
 
-.allWebPlayer-controls .time {
+.allWebPlayer-container .controls .time {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0;
 }
 
-.allWebPlayer-controls select {
+.allWebPlayer-container .controls select {
 }
 
-.allWebPlayer-controls #seekBar {
+.allWebPlayer-container .controls #seekBar {
     flex: 1 1 auto;
     min-width: 0;
-
 }
 
 /* container of mute/unmute and vol slider */
 /* stack vertical please */
-.allWebPlayer-volume {
+.allWebPlayer-container .volume {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -147,12 +147,12 @@ video.allWebPlayer {
     border-radius: 666px;
 }
 
-.allWebPlayer-volume button {
+.allWebPlayer-container .volume button {
     position: relative;
     z-index: 1;
 }
 
-.allWebPlayer-volume-popup {
+.allWebPlayer-container .volume-popup {
     position: absolute;
     left: 50%;
     bottom: 0;
@@ -172,12 +172,12 @@ video.allWebPlayer {
     transition: opacity 0.25s ease;
 }
 
-.allWebPlayer-volume:hover .allWebPlayer-volume-popup {
+.allWebPlayer-container .volume:hover .volume-popup {
     opacity: 1;
     pointer-events: auto;
 }
 
-.allWebPlayer-volume-popup input[type="range"] {
+.allWebPlayer-container .volume-popup input[type="range"] {
     width: 110px;
     margin: 0;
     display: block;
@@ -185,7 +185,7 @@ video.allWebPlayer {
     transform-origin: center;
 }
 
-.allWebPlayer-error {
+.allWebPlayer-container .error {
     position: absolute;
     text-align: center;
     top: 0;
@@ -202,7 +202,7 @@ video.allWebPlayer {
     z-index: 10;
 }
 
-.allWebPlayer-error span:before {
+.allWebPlayer-container .error span:before {
     color:rgba(238, 76, 21, 0.876);
     content: "⚠ ";
     font-weight: bold;
@@ -210,7 +210,7 @@ video.allWebPlayer {
     vertical-align: middle;
 }
 
-.allWebPlayer-settingsPanel {
+.allWebPlayer-container .settingsPanel {
     position: absolute;
     top: 0;
     left: 0;
@@ -221,20 +221,20 @@ video.allWebPlayer {
     box-sizing: border-box;
 }
 
-.allWebPlayer-settingsPanel[hidden],
-.allWebPlayer-debugPanel[hidden] {
+.allWebPlayer-container .settingsPanel[hidden],
+.allWebPlayer-container .debugPanel[hidden] {
     display: none;
 }
 
-.allWebPlayer-settingsPanelInner,
-.allWebPlayer-debugPanelInner {
+.allWebPlayer-container .settingsPanelInner,
+.allWebPlayer-container .debugPanelInner {
     box-sizing: border-box;
     color: white;
     backdrop-filter: blur(12px);
     overflow: auto;
 }
 
-.allWebPlayer-settingsPanelInner {
+.allWebPlayer-container .settingsPanelInner {
     width: 100%;
     height: 100%;
     padding: 1rem;
@@ -244,30 +244,30 @@ video.allWebPlayer {
     background-color: rgba(0, 0, 0, 0.8);
 }
 
-.allWebPlayer-settingsHeader,
-.allWebPlayer-debugHeader {
+.allWebPlayer-container .settingsHeader,
+.allWebPlayer-container .debugHeader {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
 }
 
-.allWebPlayer-settingsHeader h3,
-.allWebPlayer-settingsPlaceholder h4,
-.allWebPlayer-debugPanelInner h3,
-.allWebPlayer-debugSection h4 {
+.allWebPlayer-container .settingsHeader h3,
+.allWebPlayer-container .settingsPlaceholder h4,
+.allWebPlayer-container .debugPanelInner h3,
+.allWebPlayer-container .debugSection h4 {
     margin: 0;
 }
 
-.allWebPlayer-settingsActions {
+.allWebPlayer-container .settingsActions {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
 }
 
-.allWebPlayer-settingsToggle,
-.allWebPlayer-settingsClose,
-.allWebPlayer-debugClose {
+.allWebPlayer-container .settingsToggle,
+.allWebPlayer-container .settingsClose,
+.allWebPlayer-container .debugClose {
     border: none;
     background-color: rgba(255, 255, 255, 0.2);
     color: white;
@@ -276,12 +276,12 @@ video.allWebPlayer {
     line-height: 1;
 }
 
-.allWebPlayer-settingsToggle,
-.allWebPlayer-settingsClose {
+.allWebPlayer-container .settingsToggle,
+.allWebPlayer-container .settingsClose {
     padding: 0.45rem 0.8rem;
 }
 
-.allWebPlayer-settingsPlaceholder {
+.allWebPlayer-container .settingsPlaceholder {
     padding: 1rem;
     border-radius: 1rem;
     background-color: rgba(255, 255, 255, 0.08);
@@ -290,12 +290,12 @@ video.allWebPlayer {
     gap: 0.5rem;
 }
 
-.allWebPlayer-settingsPlaceholder p {
+.allWebPlayer-container .settingsPlaceholder p {
     margin: 0;
     opacity: 0.8;
 }
 
-.allWebPlayer-debugPanel {
+.allWebPlayer-container .debugPanel {
     position: fixed;
     top: 0.5rem;
     right: 0.5rem;
@@ -305,7 +305,7 @@ video.allWebPlayer {
     pointer-events: none;
 }
 
-.allWebPlayer-debugPanelInner {
+.allWebPlayer-container .debugPanelInner {
     margin-left: auto;
     padding: 0.65rem 0.75rem;
     border-radius: 0.75rem;
@@ -315,12 +315,12 @@ video.allWebPlayer {
     max-height: calc(100vh - 12rem);
 }
 
-.allWebPlayer-debugClose {
+.allWebPlayer-container .debugClose {
     padding: 0.25rem 0.55rem;
     font-size: 0.8rem;
 }
 
-.allWebPlayer-debugContent {
+.allWebPlayer-container .debugContent {
     margin-top: 0.5rem;
     display: flex;
     flex-direction: column;
@@ -329,32 +329,32 @@ video.allWebPlayer {
     line-height: 1.25;
 }
 
-.allWebPlayer-debugSection {
+.allWebPlayer-container .debugSection {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
     padding-top: 0;
 }
 
-.allWebPlayer-debugColumns {
+.allWebPlayer-container .debugColumns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
 }
 
-.allWebPlayer-debugColumn {
+.allWebPlayer-container .debugColumn {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
 }
 
-.allWebPlayer-comparisonGrid {
+.allWebPlayer-container .comparisonGrid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.5rem;
 }
 
-.allWebPlayer-comparisonCard {
+.allWebPlayer-container .comparisonCard {
     padding: 0.5rem 0.6rem;
     border-radius: 0.65rem;
     background-color: rgba(255, 255, 255, 0.08);
@@ -363,59 +363,59 @@ video.allWebPlayer {
     gap: 0.3rem;
 }
 
-.allWebPlayer-comparisonValues {
+.allWebPlayer-container .comparisonValues {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.45rem;
 }
 
-.allWebPlayer-comparisonValue {
+.allWebPlayer-container .comparisonValue {
     display: flex;
     flex-direction: column;
     gap: 0.1rem;
 }
 
-.allWebPlayer-comparisonSide {
+.allWebPlayer-container .comparisonSide {
     opacity: 0.7;
     font-size: 0.65rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
-.allWebPlayer-debugSection h4 {
+.allWebPlayer-container .debugSection h4 {
     font-size: 0.74rem;
     opacity: 0.9;
 }
 
-.allWebPlayer-debugRow {
+.allWebPlayer-container .debugRow {
     display: grid;
     grid-template-columns: minmax(5.5rem, 7rem) minmax(0, 1fr);
     gap: 0.35rem;
     align-items: start;
 }
 
-.allWebPlayer-debugLabel {
+.allWebPlayer-container .debugLabel {
     opacity: 0.7;
     font-size: 0.72rem;
 }
 
-.allWebPlayer-debugValue {
+.allWebPlayer-container .debugValue {
     word-break: break-word;
     font-size: 0.76rem;
 }
 
-.allWebPlayer-debugEmpty {
+.allWebPlayer-container .debugEmpty {
     opacity: 0.8;
 }
 
 @media (max-width: 900px) {
-    .allWebPlayer-debugPanel {
+    .allWebPlayer-container .debugPanel {
         width: calc(100vw - 1rem);
     }
 
-    .allWebPlayer-debugColumns,
-    .allWebPlayer-comparisonGrid,
-    .allWebPlayer-comparisonValues {
+    .allWebPlayer-container .debugColumns,
+    .allWebPlayer-container .comparisonGrid,
+    .allWebPlayer-container .comparisonValues {
         grid-template-columns: minmax(0, 1fr);
     }
 }

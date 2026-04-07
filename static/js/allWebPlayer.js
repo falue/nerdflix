@@ -221,13 +221,13 @@
 
   function renderDebugSection(title, rows) {
     const items = rows
-      .map(({ label, value }) => `<div class="allWebPlayer-debugRow"><span class="allWebPlayer-debugLabel">${escapeHtml(label)}</span><span class="allWebPlayer-debugValue">${escapeHtml(value)}</span></div>`)
+      .map(({ label, value }) => `<div class="debugRow"><span class="debugLabel">${escapeHtml(label)}</span><span class="debugValue">${escapeHtml(value)}</span></div>`)
       .join('');
-    return `<section class="allWebPlayer-debugSection"><h4>${escapeHtml(title)}</h4>${items}</section>`;
+    return `<section class="debugSection"><h4>${escapeHtml(title)}</h4>${items}</section>`;
   }
 
   function renderComparisonCard(title, leftValue, rightValue) {
-    return `<section class="allWebPlayer-comparisonCard"><h4>${escapeHtml(title)}</h4><div class="allWebPlayer-comparisonValues"><div class="allWebPlayer-comparisonValue"><span class="allWebPlayer-comparisonSide">Original</span><strong>${escapeHtml(leftValue)}</strong></div><div class="allWebPlayer-comparisonValue"><span class="allWebPlayer-comparisonSide">Delivered</span><strong>${escapeHtml(rightValue)}</strong></div></div></section>`;
+    return `<section class="comparisonCard"><h4>${escapeHtml(title)}</h4><div class="comparisonValues"><div class="comparisonValue"><span class="comparisonSide">Original</span><strong>${escapeHtml(leftValue)}</strong></div><div class="comparisonValue"><span class="comparisonSide">Delivered</span><strong>${escapeHtml(rightValue)}</strong></div></div></section>`;
   }
 
   function renderDebugInfo(video) {
@@ -238,7 +238,7 @@
 
     const debug = state.debugInfo;
     if (!debug) {
-      state.debugContent.innerHTML = '<div class="allWebPlayer-debugEmpty">Debug info unavailable.</div>';
+      state.debugContent.innerHTML = '<div class="debugEmpty">Debug info unavailable.</div>';
       return;
     }
 
@@ -247,7 +247,7 @@
     const comparison = debug.comparison || {};
     const currentDisplayTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
 
-    const comparisonGrid = `<section class="allWebPlayer-debugSection"><h4>Comparison</h4><div class="allWebPlayer-comparisonGrid">${[
+    const comparisonGrid = `<section class="debugSection"><h4>Comparison</h4><div class="comparisonGrid">${[
       renderComparisonCard('Container', source.container || 'unknown', delivery.output_container || 'unknown'),
       renderComparisonCard('Video codec', source.video_codec || 'unknown', delivery.video_codec || 'unknown'),
       renderComparisonCard('Audio codec', source.audio_codec || 'unknown', delivery.audio_codec || 'unknown'),
@@ -291,7 +291,7 @@
       { label: 'Last updated', value: state.debugLastUpdatedAt ? new Date(state.debugLastUpdatedAt).toLocaleTimeString() : 'unknown' },
     ]);
 
-    state.debugContent.innerHTML = `${comparisonGrid}<div class="allWebPlayer-debugColumns"><div class="allWebPlayer-debugColumn">${sourceSection}</div><div class="allWebPlayer-debugColumn">${deliverySection}${comparisonSection}</div></div>`;
+    state.debugContent.innerHTML = `${comparisonGrid}<div class="debugColumns"><div class="debugColumn">${sourceSection}</div><div class="debugColumn">${deliverySection}${comparisonSection}</div></div>`;
   }
 
   async function updateDebugInfo(video, options = {}) {
@@ -314,7 +314,7 @@
         console.error('Error updating debug info:', error);
       }
       if (state.debugContent && !silent) {
-        state.debugContent.innerHTML = `<div class="allWebPlayer-debugEmpty">${escapeHtml(error?.message || 'Failed to load debug info')}</div>`;
+        state.debugContent.innerHTML = `<div class="debugEmpty">${escapeHtml(error?.message || 'Failed to load debug info')}</div>`;
       }
       return null;
     }
@@ -1211,7 +1211,7 @@
     }
 
     const controls = document.createElement('div');
-    controls.className = 'allWebPlayer-controls';
+    controls.className = 'controls';
 
     const toggleButton = document.createElement('button');
     toggleButton.type = 'button';
@@ -1238,14 +1238,14 @@
     fullscreenButton.textContent = '⛶';
 
     const volumeGroup = document.createElement('div');
-    volumeGroup.className = 'allWebPlayer-volume';
+    volumeGroup.className = 'volume';
 
     const muteButton = document.createElement('button');
     muteButton.type = 'button';
     muteButton.textContent = '🔇';
 
     const volumePopup = document.createElement('div');
-    volumePopup.className = 'allWebPlayer-volume-popup';
+    volumePopup.className = 'volume-popup';
 
     const volumeSlider = document.createElement('input');
     volumeSlider.type = 'range';
@@ -1270,7 +1270,7 @@
     totalTimeDisplay.textContent = '0:00';
 
     const audioTrigger = document.createElement('div');
-    audioTrigger.className = 'allWebPlayer-selectTrigger';
+    audioTrigger.className = 'selectTrigger';
 
     const audioButton = document.createElement('button');
     audioButton.type = 'button';
@@ -1280,7 +1280,7 @@
     audioSelect.setAttribute('aria-label', 'Audio track');
 
     const subtitleTrigger = document.createElement('div');
-    subtitleTrigger.className = 'allWebPlayer-selectTrigger';
+    subtitleTrigger.className = 'selectTrigger';
 
     const subtitleButton = document.createElement('button');
     subtitleButton.type = 'button';
@@ -1292,7 +1292,7 @@
     const settingsButton = document.createElement('button');
     settingsButton.type = 'button';
     settingsButton.textContent = '⚙';
-    settingsButton.className = 'allWebPlayer-settingsButton';
+    settingsButton.className = 'settingsButton';
     settingsButton.setAttribute('aria-label', 'Open player settings and debug info');
     settingsButton.setAttribute('aria-expanded', 'false');
 
@@ -1304,52 +1304,52 @@
     subtitleTrigger.append(subtitleSelect, subtitleButton);
 
     const settingsPanel = document.createElement('div');
-    settingsPanel.className = 'allWebPlayer-settingsPanel';
+    settingsPanel.className = 'settingsPanel';
     settingsPanel.hidden = true;
 
     const settingsPanelInner = document.createElement('div');
-    settingsPanelInner.className = 'allWebPlayer-settingsPanelInner';
+    settingsPanelInner.className = 'settingsPanelInner';
 
     const settingsHeader = document.createElement('div');
-    settingsHeader.className = 'allWebPlayer-settingsHeader';
+    settingsHeader.className = 'settingsHeader';
 
     const settingsTitle = document.createElement('h3');
     settingsTitle.textContent = 'Settings';
 
     const settingsActions = document.createElement('div');
-    settingsActions.className = 'allWebPlayer-settingsActions';
+    settingsActions.className = 'settingsActions';
 
     const debugToggleButton = document.createElement('button');
     debugToggleButton.type = 'button';
     debugToggleButton.textContent = 'Debug';
-    debugToggleButton.className = 'allWebPlayer-settingsToggle';
+    debugToggleButton.className = 'settingsToggle';
     debugToggleButton.setAttribute('aria-expanded', 'false');
 
     const settingsCloseButton = document.createElement('button');
     settingsCloseButton.type = 'button';
     settingsCloseButton.textContent = '✕';
-    settingsCloseButton.className = 'allWebPlayer-settingsClose';
+    settingsCloseButton.className = 'settingsClose';
     settingsCloseButton.setAttribute('aria-label', 'Close player settings');
 
     settingsActions.append(debugToggleButton, settingsCloseButton);
     settingsHeader.append(settingsTitle, settingsActions);
 
     const settingsPlaceholder = document.createElement('div');
-    settingsPlaceholder.className = 'allWebPlayer-settingsPlaceholder';
+    settingsPlaceholder.className = 'settingsPlaceholder';
     settingsPlaceholder.innerHTML = '<h4>More settings later</h4><p>Placeholder for subtitle offset, subtitle styling, quality options, and other player settings.</p>';
 
     settingsPanelInner.append(settingsHeader, settingsPlaceholder);
     settingsPanel.appendChild(settingsPanelInner);
 
     const debugPanel = document.createElement('div');
-    debugPanel.className = 'allWebPlayer-debugPanel';
+    debugPanel.className = 'debugPanel';
     debugPanel.hidden = true;
 
     const debugPanelInner = document.createElement('div');
-    debugPanelInner.className = 'allWebPlayer-debugPanelInner';
+    debugPanelInner.className = 'debugPanelInner';
 
     const debugHeader = document.createElement('div');
-    debugHeader.className = 'allWebPlayer-debugHeader';
+    debugHeader.className = 'debugHeader';
 
     const debugTitle = document.createElement('h3');
     debugTitle.textContent = 'Debug';
@@ -1357,19 +1357,19 @@
     const debugCloseButton = document.createElement('button');
     debugCloseButton.type = 'button';
     debugCloseButton.textContent = '✕';
-    debugCloseButton.className = 'allWebPlayer-debugClose';
+    debugCloseButton.className = 'debugClose';
     debugCloseButton.setAttribute('aria-label', 'Close debug window');
 
     const debugContent = document.createElement('div');
-    debugContent.className = 'allWebPlayer-debugContent';
-    debugContent.innerHTML = '<div class="allWebPlayer-debugEmpty">Open debug to load info.</div>';
+    debugContent.className = 'debugContent';
+    debugContent.innerHTML = '<div class="debugEmpty">Open debug to load info.</div>';
 
     debugHeader.append(debugTitle, debugCloseButton);
     debugPanelInner.append(debugHeader, debugContent);
     debugPanel.appendChild(debugPanelInner);
 
     const errorDiv = document.createElement('div');
-    errorDiv.className = 'allWebPlayer-error';
+    errorDiv.className = 'error';
 
     const errorMessage = document.createElement('span');
     errorMessage.id = 'errorText';
