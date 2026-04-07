@@ -28,12 +28,13 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-controls {
-    border-radius: 6px;
+    border-radius: 666px;
     width: 100%;
     /* height: 50px; */
     display: flex;
-    gap: 0.5rem;
-    padding: 0 0.75rem;
+    gap: 0rem;
+    padding: .25em;
+    margin: .25em 0 0 0;
     box-sizing: border-box;
     background-color: rgba(0, 0, 0, 0.8);
     align-items: center;
@@ -45,6 +46,7 @@ video.allWebPlayer {
 
 .allWebPlayer-container.is-fullscreen .allWebPlayer-controls {
     position: absolute;
+    margin: 0;
     left: 0;
     right: 0;
     bottom: 0;
@@ -58,13 +60,26 @@ video.allWebPlayer {
     opacity: 1;
 }
 
+.allWebPlayer-controls > *:not(:has(button:disabled)) {
+    margin: 0 0.25em;
+}
+
+.allWebPlayer-controls *:first-child {
+    margin-left: 0 !important;
+}
+.allWebPlayer-controls *:last-child {
+    margin-right: 0 !important;
+}
+
 .allWebPlayer-controls button {
     border: none;
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: rgba(255, 255, 255, 0.3);
     color: white;
     cursor: pointer;
     border-radius: 666px;
-    padding: 0.5em;
+    padding: 0.25em;
+    min-width: 1.755em;
+    display: block;
 }
 
 .allWebPlayer-controls button:hover {
@@ -111,7 +126,9 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-controls #seekBar {
-    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+
 }
 
 /* container of mute/unmute and vol slider */
@@ -165,18 +182,26 @@ video.allWebPlayer {
 
 .allWebPlayer-error {
     position: absolute;
-    font-family: Consolas, Monaco, 'Courier New', monospace;
     user-select: none;
-    pointer-events: none;
-    opacity: 0;
+    text-align: center;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    color:rgb(255, 64, 0);
+    padding: 1em;
+    box-sizing: border-box;
+    border-radius: 6px;
     background-color: rgba(0, 0, 0, 0.7);
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: center;
     z-index: 10;
+}
+
+.allWebPlayer-error span:before {
+    color:rgba(238, 76, 21, 0.876);
+    content: "⚠ ";
+    font-weight: bold;
+    font-size: 2em;
+    vertical-align: middle;
 }

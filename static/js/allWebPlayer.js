@@ -517,9 +517,8 @@
       return;
     }
 
-    state.errorDiv.textContent = message;
-    state.errorDiv.style.opacity = '1';
-    state.errorDiv.hidden = false;
+    state.errorMessage.textContent = message;
+    state.errorDiv.style.display = 'flex';
   }
 
   function clearError(video) {
@@ -528,9 +527,8 @@
       return;
     }
 
-    state.errorDiv.textContent = '';
-    state.errorDiv.style.opacity = '0';
-    state.errorDiv.hidden = true;
+    state.errorMessage.textContent = '';
+    state.errorDiv.style.display = 'none';
   }
 
   async function showServerOrMediaError(video, fallbackMediaMessage, error) {
@@ -1091,7 +1089,11 @@
 
     const errorDiv = document.createElement('div');
     errorDiv.className = 'allWebPlayer-error';
-    errorDiv.hidden = true;
+
+    const errorMessage = document.createElement('span');
+    errorMessage.id = 'errorText';
+
+    errorDiv.append(errorMessage);
 
     const seekBar = document.createElement('input');
     seekBar.id = 'seekBar';
@@ -1140,6 +1142,7 @@
       currentTimeDisplay,
       totalTimeDisplay,
       errorDiv,
+      errorMessage,
       options: resolvedOptions,
       totalDuration: null,
       pendingSeekTime: null,
