@@ -228,6 +228,152 @@ def is_browser_friendly_audio(stream: Optional[dict]) -> bool:
     return codec in BROWSER_FRIENDLY_AUDIO_CODECS
 
 
+def parse_optional_int(value) -> Optional[int]:
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def parse_optional_float(value) -> Optional[float]:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
+def format_bitrate_label(bitrate: Optional[float]) -> str:
+    if bitrate is None:
+        return "unknown"
+    if bitrate >= 1_000_000:
+        return f"{bitrate / 1_000_000:.2f} Mbps"
+    if bitrate >= 1_000:
+        return f"{bitrate / 1_000:.0f} kbps"
+    return f"{bitrate:.0f} bps"
+
+
+def estimate_source_video_bitrate(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict]) -> Optional[float]:
+    stream_bitrate = parse_optional_float((video_stream or {}).get("bit_rate"))
+    if stream_bitrate is not None:
+        return stream_bitrate
+
+    format_bitrate = parse_optional_float((probe.get("format", {}) or {}).get("bit_rate"))
+    audio_bitrate = parse_optional_float((audio_stream or {}).get("bit_rate")) or 0.0
+    if format_bitrate is not None:
+        estimated_video_bitrate = max(0.0, format_bitrate - audio_bitrate)
+        if estimated_video_bitrate > 0:
+            return estimated_video_bitrate
+
+    return None
+
+
+def get_target_video_bitrate(for_seek_cache: bool = False, force_software: bool = False) -> Optional[int]:
+    codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
+    if codec == VIDEOTOOLBOX_VIDEO_CODEC:
+        return 2200000 if not for_seek_cache else 1600000
+    return 1800000 if not for_seek_cache else 1500000
+
+
+def get_target_video_maxrate(for_seek_cache: bool = False, force_software: bool = False) -> Optional[int]:
+    codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
+    if codec == VIDEOTOOLBOX_VIDEO_CODEC:
+        return 2600000 if not for_seek_cache else 1900000
+    return 2200000 if not for_seek_cache else 1800000
+
+
+def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path]) -> dict:
+    video_stream = get_first_stream(probe, "video")
+    audio_streams = get_audio_streams(probe)
+    selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
+    subtitle_filter_active = subtitle_stream_index is not None or subtitle_file is not None
+    force_software = subtitle_filter_active
+    source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, selected_audio_stream)
+    delivered_video_bitrate = None if mode == "direct" else get_target_video_bitrate(force_software=force_software)
+    compression_ratio = None
+    if source_video_bitrate and delivered_video_bitrate:
+        compression_ratio = delivered_video_bitrate / source_video_bitrate
+
+    ext = filepath.suffix.lower()
+    source_container = get_container_name(probe) or ext.lstrip(".")
+    source_width = parse_optional_int((video_stream or {}).get("width"))
+    source_height = parse_optional_int((video_stream or {}).get("height"))
+    source_fps = None
+    frame_rate = (video_stream or {}).get("avg_frame_rate") or (video_stream or {}).get("r_frame_rate")
+    if isinstance(frame_rate, str) and "/" in frame_rate:
+        numerator, denominator = frame_rate.split("/", 1)
+        try:
+            denominator_value = float(denominator)
+            if denominator_value:
+                source_fps = float(numerator) / denominator_value
+        except (TypeError, ValueError, ZeroDivisionError):
+            source_fps = None
+
+    if mode == "direct":
+        delivery_label = "Direct play"
+        delivery_reason = "Browser can play the original container and codecs without transcoding."
+    elif mode == "transcode_audio":
+        delivery_label = "Video direct-compatible, live audio transcode"
+        delivery_reason = "The video stream is browser-friendly, but the selected audio path requires live transcoding."
+    else:
+        if subtitle_filter_active:
+            delivery_label = "Full live transcode with subtitle burn-in"
+            delivery_reason = "Selected subtitles require video re-encoding so the subtitles can be burned into the stream."
+        elif ext not in {".mp4", ".m4v"} or not is_mp4_container(probe):
+            delivery_label = "Full live transcode for container compatibility"
+            delivery_reason = "The original container is not directly browser-friendly, so Nerdflix transcodes it to MP4/H.264/AAC."
+        else:
+            delivery_label = "Full live transcode"
+            delivery_reason = "The original codecs are not directly browser-friendly for this playback path."
+
+    return {
+        "source": {
+            "container": source_container,
+            "path_extension": ext.lstrip("."),
+            "video_codec": normalize_codec_name((video_stream or {}).get("codec_name")) or None,
+            "audio_codec": normalize_codec_name((selected_audio_stream or {}).get("codec_name")) or None,
+            "width": source_width,
+            "height": source_height,
+            "fps": round(source_fps, 3) if source_fps is not None else None,
+            "duration_seconds": parse_optional_float((probe.get("format", {}) or {}).get("duration")),
+            "size_bytes": parse_optional_int((probe.get("format", {}) or {}).get("size")),
+            "overall_bitrate": parse_optional_float((probe.get("format", {}) or {}).get("bit_rate")),
+            "video_bitrate": source_video_bitrate,
+            "audio_bitrate": parse_optional_float((selected_audio_stream or {}).get("bit_rate")),
+        },
+        "delivery": {
+            "mode": mode,
+            "label": delivery_label,
+            "reason": delivery_reason,
+            "output_container": source_container if mode == "direct" else "mp4",
+            "video_codec": normalize_codec_name((video_stream or {}).get("codec_name")) if mode == "direct" else get_active_video_codec(force_software=force_software),
+            "audio_codec": normalize_codec_name((selected_audio_stream or {}).get("codec_name")) if mode == "direct" else DEFAULT_AUDIO_CODEC,
+            "video_encoder": None if mode == "direct" else get_active_video_codec(force_software=force_software),
+            "video_bitrate": delivered_video_bitrate,
+            "video_maxrate": None if mode == "direct" else get_target_video_maxrate(force_software=force_software),
+            "audio_bitrate": parse_optional_float((selected_audio_stream or {}).get("bit_rate")) if mode == "direct" else 128000,
+            "pixel_format": (video_stream or {}).get("pix_fmt") if mode == "direct" else "yuv420p",
+            "subtitle_burned": subtitle_filter_active,
+            "subtitle_source": "embedded" if subtitle_stream_index is not None else ("external" if subtitle_file is not None else None),
+            "selected_audio_stream": audio_stream_index,
+            "selected_subtitle_stream": subtitle_stream_index,
+            "selected_subtitle_file": str(subtitle_file) if subtitle_file else None,
+            "force_software_encode": force_software,
+            "supports_subtitle_burn": ffmpeg_supports_subtitles_filter(),
+        },
+        "comparison": {
+            "source_video_bitrate": source_video_bitrate,
+            "delivered_video_bitrate": delivered_video_bitrate,
+            "compression_ratio": compression_ratio,
+            "compression_percent": round((1 - compression_ratio) * 100, 2) if compression_ratio is not None else None,
+            "source_video_bitrate_label": format_bitrate_label(source_video_bitrate),
+            "delivered_video_bitrate_label": format_bitrate_label(delivered_video_bitrate),
+            "compression_ratio_label": f"{compression_ratio:.2f}x" if compression_ratio is not None else "unknown",
+        },
+    }
+
+
 # -----------------------------------------------------------------------------
 # Helpers: playback decision
 # -----------------------------------------------------------------------------
@@ -824,6 +970,7 @@ def probe_endpoint(relative_path: str):
         subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
         probe = run_ffprobe(filepath)
         mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file)
+        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file)
     except ValueError:
         abort(400, "Invalid stream selection")
     except Exception as e:
@@ -838,6 +985,7 @@ def probe_endpoint(relative_path: str):
         "selected_subtitle_file": str(subtitle_file) if subtitle_file else None,
         "audio_streams": get_audio_streams(probe),
         "subtitle_streams": get_subtitle_streams(probe),
+        "debug": debug,
         "probe": probe,
     })
     for k, v in build_cors_headers().items():

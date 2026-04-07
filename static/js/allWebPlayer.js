@@ -173,6 +173,212 @@
     return `http://localhost:9090/${videoPath}${query ? `?${query}` : ''}`;
   }
 
+  function formatBitrate(bitrate) {
+    const numericBitrate = Number(bitrate);
+    if (!Number.isFinite(numericBitrate) || numericBitrate <= 0) {
+      return 'unknown';
+    }
+    if (numericBitrate >= 1000000) {
+      return `${(numericBitrate / 1000000).toFixed(2)} Mbps`;
+    }
+    if (numericBitrate >= 1000) {
+      return `${Math.round(numericBitrate / 1000)} kbps`;
+    }
+    return `${Math.round(numericBitrate)} bps`;
+  }
+
+  function formatNumber(value, fractionDigits = 2) {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) {
+      return 'unknown';
+    }
+    return numericValue.toFixed(fractionDigits);
+  }
+
+  function formatFileSize(bytes) {
+    const numericBytes = Number(bytes);
+    if (!Number.isFinite(numericBytes) || numericBytes <= 0) {
+      return 'unknown';
+    }
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let value = numericBytes;
+    let unitIndex = 0;
+    while (value >= 1024 && unitIndex < units.length - 1) {
+      value /= 1024;
+      unitIndex += 1;
+    }
+    return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderDebugSection(title, rows) {
+    const items = rows
+      .map(({ label, value }) => `<div class="allWebPlayer-debugRow"><span class="allWebPlayer-debugLabel">${escapeHtml(label)}</span><span class="allWebPlayer-debugValue">${escapeHtml(value)}</span></div>`)
+      .join('');
+    return `<section class="allWebPlayer-debugSection"><h4>${escapeHtml(title)}</h4>${items}</section>`;
+  }
+
+  function renderComparisonCard(title, leftValue, rightValue) {
+    return `<section class="allWebPlayer-comparisonCard"><h4>${escapeHtml(title)}</h4><div class="allWebPlayer-comparisonValues"><div class="allWebPlayer-comparisonValue"><span class="allWebPlayer-comparisonSide">Original</span><strong>${escapeHtml(leftValue)}</strong></div><div class="allWebPlayer-comparisonValue"><span class="allWebPlayer-comparisonSide">Delivered</span><strong>${escapeHtml(rightValue)}</strong></div></div></section>`;
+  }
+
+  function renderDebugInfo(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.debugContent) {
+      return;
+    }
+
+    const debug = state.debugInfo;
+    if (!debug) {
+      state.debugContent.innerHTML = '<div class="allWebPlayer-debugEmpty">Debug info unavailable.</div>';
+      return;
+    }
+
+    const source = debug.source || {};
+    const delivery = debug.delivery || {};
+    const comparison = debug.comparison || {};
+    const currentDisplayTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
+
+    const comparisonGrid = `<section class="allWebPlayer-debugSection"><h4>Comparison</h4><div class="allWebPlayer-comparisonGrid">${[
+      renderComparisonCard('Container', source.container || 'unknown', delivery.output_container || 'unknown'),
+      renderComparisonCard('Video codec', source.video_codec || 'unknown', delivery.video_codec || 'unknown'),
+      renderComparisonCard('Audio codec', source.audio_codec || 'unknown', delivery.audio_codec || 'unknown'),
+      renderComparisonCard('Video bitrate', comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate), comparison.delivered_video_bitrate_label || formatBitrate(delivery.video_bitrate)),
+      renderComparisonCard('Audio bitrate', formatBitrate(source.audio_bitrate), formatBitrate(delivery.audio_bitrate)),
+      renderComparisonCard('Subtitle handling', 'Native/original timing', delivery.subtitle_burned ? `Burned (${delivery.subtitle_source || 'unknown'})` : 'Not burned'),
+    ].join('')}</div></section>`;
+
+    const sourceSection = renderDebugSection('Original file', [
+      { label: 'Container', value: source.container || 'unknown' },
+      { label: 'Video', value: source.video_codec || 'unknown' },
+      { label: 'Audio', value: source.audio_codec || 'unknown' },
+      { label: 'Resolution', value: source.width && source.height ? `${source.width}×${source.height}` : 'unknown' },
+      { label: 'FPS', value: Number.isFinite(Number(source.fps)) ? formatNumber(source.fps, 3) : 'unknown' },
+      { label: 'Video bitrate', value: comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate) },
+      { label: 'Overall bitrate', value: formatBitrate(source.overall_bitrate) },
+      { label: 'File size', value: formatFileSize(source.size_bytes) },
+    ]);
+
+    const deliverySection = renderDebugSection('Delivered stream', [
+      { label: 'Mode', value: delivery.label || delivery.mode || 'unknown' },
+      { label: 'Reason', value: delivery.reason || 'unknown' },
+      { label: 'Output container', value: delivery.output_container || 'unknown' },
+      { label: 'Video codec', value: delivery.video_codec || 'unknown' },
+      { label: 'Audio codec', value: delivery.audio_codec || 'unknown' },
+      { label: 'Target video bitrate', value: comparison.delivered_video_bitrate_label || formatBitrate(delivery.video_bitrate) },
+      { label: 'Target maxrate', value: formatBitrate(delivery.video_maxrate) },
+      { label: 'Audio bitrate', value: formatBitrate(delivery.audio_bitrate) },
+      { label: 'Pixel format', value: delivery.pixel_format || 'unknown' },
+      { label: 'Subtitles', value: delivery.subtitle_burned ? `Burned (${delivery.subtitle_source || 'unknown'})` : 'Not burned' },
+    ]);
+
+    const comparisonSection = renderDebugSection('Runtime', [
+      { label: 'Compression ratio', value: comparison.compression_ratio_label || 'unknown' },
+      { label: 'Compression percent', value: Number.isFinite(Number(comparison.compression_percent)) ? `${formatNumber(comparison.compression_percent, 2)}%` : 'unknown' },
+      { label: 'Playback mode', value: video.dataset.playbackMode || 'unknown' },
+      { label: 'Displayed time', value: formatDuration(currentDisplayTime) },
+      { label: 'Selected audio stream', value: Number.isInteger(state.selectedAudioStream) ? String(state.selectedAudioStream) : 'default' },
+      { label: 'Selected subtitle stream', value: Number.isInteger(state.selectedSubtitleStream) ? String(state.selectedSubtitleStream) : 'none' },
+      { label: 'Selected subtitle file', value: state.selectedSubtitleFile || 'none' },
+      { label: 'Last updated', value: state.debugLastUpdatedAt ? new Date(state.debugLastUpdatedAt).toLocaleTimeString() : 'unknown' },
+    ]);
+
+    state.debugContent.innerHTML = `${comparisonGrid}<div class="allWebPlayer-debugColumns"><div class="allWebPlayer-debugColumn">${sourceSection}</div><div class="allWebPlayer-debugColumn">${deliverySection}${comparisonSection}</div></div>`;
+  }
+
+  async function updateDebugInfo(video, options = {}) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return null;
+    }
+
+    const { silent = false } = options;
+    const videoPath = video.dataset.videoPath || getVideoPath(video);
+
+    try {
+      const playbackInfo = await getPlaybackInfo(videoPath, video);
+      state.debugInfo = playbackInfo.debug || null;
+      state.debugLastUpdatedAt = Date.now();
+      renderDebugInfo(video);
+      return playbackInfo;
+    } catch (error) {
+      if (!silent) {
+        console.error('Error updating debug info:', error);
+      }
+      if (state.debugContent && !silent) {
+        state.debugContent.innerHTML = `<div class="allWebPlayer-debugEmpty">${escapeHtml(error?.message || 'Failed to load debug info')}</div>`;
+      }
+      return null;
+    }
+  }
+
+  function stopDebugPolling(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.debugRefreshTimer) {
+      return;
+    }
+    window.clearInterval(state.debugRefreshTimer);
+    state.debugRefreshTimer = null;
+  }
+
+  function startDebugPolling(video) {
+    const state = playerStates.get(video);
+    if (!state || state.debugRefreshTimer) {
+      return;
+    }
+    state.debugRefreshTimer = window.setInterval(() => {
+      updateDebugInfo(video, { silent: true });
+    }, 500);
+  }
+
+  function setDebugPanelOpen(video, isOpen) {
+    const state = playerStates.get(video);
+    if (!state || !state.debugPanel || !state.debugToggleButton) {
+      return;
+    }
+
+    state.isDebugPanelOpen = Boolean(isOpen);
+    state.debugPanel.hidden = !state.isDebugPanelOpen;
+    state.debugToggleButton.setAttribute('aria-expanded', state.isDebugPanelOpen ? 'true' : 'false');
+
+    if (state.isDebugPanelOpen && state.isSettingsPanelOpen) {
+      state.isSettingsPanelOpen = false;
+      state.settingsPanel.hidden = true;
+      state.settingsButton.setAttribute('aria-expanded', 'false');
+    }
+
+    if (state.isDebugPanelOpen) {
+      renderDebugInfo(video);
+      updateDebugInfo(video, { silent: true });
+      startDebugPolling(video);
+    } else {
+      stopDebugPolling(video);
+    }
+  }
+
+  function setSettingsPanelOpen(video, isOpen) {
+    const state = playerStates.get(video);
+    if (!state || !state.settingsPanel || !state.settingsButton) {
+      return;
+    }
+
+    state.isSettingsPanelOpen = Boolean(isOpen);
+    state.settingsPanel.hidden = !state.isSettingsPanelOpen;
+    state.settingsButton.setAttribute('aria-expanded', state.isSettingsPanelOpen ? 'true' : 'false');
+
+    if (!state.isSettingsPanelOpen) {
+      setDebugPanelOpen(video, false);
+    }
+  }
+
   function choosePreferredAudioStream(audioStreams, preferredLanguage) {
     if (!Array.isArray(audioStreams) || audioStreams.length === 0) {
       return 0;
@@ -368,10 +574,13 @@
     state.availableAudioStreams = playbackInfo.audio_streams || [];
     state.availableSubtitleStreams = playbackInfo.subtitle_streams || [];
     state.serverSupportsSubtitleBurn = playbackInfo.supports_subtitle_burn !== false;
+    state.debugInfo = playbackInfo.debug || null;
+    state.debugLastUpdatedAt = Date.now();
     video.dataset.playbackMode = playbackInfo.mode || 'transcode_full';
     syncNativeTextTracks(video);
     syncAudioSelect(video);
     syncSubtitleSelect(video);
+    renderDebugInfo(video);
 
     const targetTime = preserveTime ? getDisplayCurrentTime(video, state.totalDuration || video.duration) : null;
     const nextUrl = buildPlaybackUrl(video, targetTime);
@@ -1080,12 +1289,84 @@
     const subtitleSelect = document.createElement('select');
     subtitleSelect.setAttribute('aria-label', 'Subtitle track');
 
+    const settingsButton = document.createElement('button');
+    settingsButton.type = 'button';
+    settingsButton.textContent = '⚙';
+    settingsButton.className = 'allWebPlayer-settingsButton';
+    settingsButton.setAttribute('aria-label', 'Open player settings and debug info');
+    settingsButton.setAttribute('aria-expanded', 'false');
+
     volumePopup.appendChild(volumeSlider);
     volumeGroup.append(muteButton, volumePopup);
 
     timeDisplay.append(currentTimeDisplay, separatorDisplay, totalTimeDisplay);
     audioTrigger.append(audioSelect, audioButton);
     subtitleTrigger.append(subtitleSelect, subtitleButton);
+
+    const settingsPanel = document.createElement('div');
+    settingsPanel.className = 'allWebPlayer-settingsPanel';
+    settingsPanel.hidden = true;
+
+    const settingsPanelInner = document.createElement('div');
+    settingsPanelInner.className = 'allWebPlayer-settingsPanelInner';
+
+    const settingsHeader = document.createElement('div');
+    settingsHeader.className = 'allWebPlayer-settingsHeader';
+
+    const settingsTitle = document.createElement('h3');
+    settingsTitle.textContent = 'Settings';
+
+    const settingsActions = document.createElement('div');
+    settingsActions.className = 'allWebPlayer-settingsActions';
+
+    const debugToggleButton = document.createElement('button');
+    debugToggleButton.type = 'button';
+    debugToggleButton.textContent = 'Debug';
+    debugToggleButton.className = 'allWebPlayer-settingsToggle';
+    debugToggleButton.setAttribute('aria-expanded', 'false');
+
+    const settingsCloseButton = document.createElement('button');
+    settingsCloseButton.type = 'button';
+    settingsCloseButton.textContent = '✕';
+    settingsCloseButton.className = 'allWebPlayer-settingsClose';
+    settingsCloseButton.setAttribute('aria-label', 'Close player settings');
+
+    settingsActions.append(debugToggleButton, settingsCloseButton);
+    settingsHeader.append(settingsTitle, settingsActions);
+
+    const settingsPlaceholder = document.createElement('div');
+    settingsPlaceholder.className = 'allWebPlayer-settingsPlaceholder';
+    settingsPlaceholder.innerHTML = '<h4>More settings later</h4><p>Placeholder for subtitle offset, subtitle styling, quality options, and other player settings.</p>';
+
+    settingsPanelInner.append(settingsHeader, settingsPlaceholder);
+    settingsPanel.appendChild(settingsPanelInner);
+
+    const debugPanel = document.createElement('div');
+    debugPanel.className = 'allWebPlayer-debugPanel';
+    debugPanel.hidden = true;
+
+    const debugPanelInner = document.createElement('div');
+    debugPanelInner.className = 'allWebPlayer-debugPanelInner';
+
+    const debugHeader = document.createElement('div');
+    debugHeader.className = 'allWebPlayer-debugHeader';
+
+    const debugTitle = document.createElement('h3');
+    debugTitle.textContent = 'Debug';
+
+    const debugCloseButton = document.createElement('button');
+    debugCloseButton.type = 'button';
+    debugCloseButton.textContent = '✕';
+    debugCloseButton.className = 'allWebPlayer-debugClose';
+    debugCloseButton.setAttribute('aria-label', 'Close debug window');
+
+    const debugContent = document.createElement('div');
+    debugContent.className = 'allWebPlayer-debugContent';
+    debugContent.innerHTML = '<div class="allWebPlayer-debugEmpty">Open debug to load info.</div>';
+
+    debugHeader.append(debugTitle, debugCloseButton);
+    debugPanelInner.append(debugHeader, debugContent);
+    debugPanel.appendChild(debugPanelInner);
 
     const errorDiv = document.createElement('div');
     errorDiv.className = 'allWebPlayer-error';
@@ -1119,11 +1400,14 @@
     if (!resolvedOptions.disableFullscreen) {
       controls.append(fullscreenButton);
     }
+    controls.append(settingsButton);
 
     const parent = video.parentNode;
     parent.insertBefore(container, video);
     container.appendChild(video);
     container.appendChild(controls);
+    container.appendChild(settingsPanel);
+    container.appendChild(debugPanel);
     container.appendChild(errorDiv);
 
     const state = {
@@ -1137,6 +1421,11 @@
       audioSelect,
       subtitleButton,
       subtitleSelect,
+      settingsButton,
+      settingsPanel,
+      debugToggleButton,
+      debugPanel,
+      debugContent,
       seekBar,
       timeDisplay,
       currentTimeDisplay,
@@ -1161,6 +1450,11 @@
       selectedAudioStream: resolvedOptions.audioStream,
       selectedSubtitleStream: resolvedOptions.subtitleStream,
       selectedSubtitleFile: chooseSubtitleFile(externalSubtitleFiles, resolvedOptions.subtitleFile),
+      debugInfo: null,
+      debugLastUpdatedAt: null,
+      debugRefreshTimer: null,
+      isSettingsPanelOpen: false,
+      isDebugPanelOpen: false,
     };
     playerStates.set(video, state);
 
@@ -1206,6 +1500,22 @@
 
     volumeSlider.addEventListener('input', () => {
       setVideoVolume(video, volumeSlider.value);
+    });
+
+    settingsButton.addEventListener('click', () => {
+      setSettingsPanelOpen(video, !state.isSettingsPanelOpen);
+    });
+
+    debugToggleButton.addEventListener('click', () => {
+      setDebugPanelOpen(video, true);
+    });
+
+    debugCloseButton.addEventListener('click', () => {
+      setDebugPanelOpen(video, false);
+    });
+
+    settingsCloseButton.addEventListener('click', () => {
+      setSettingsPanelOpen(video, false);
     });
 
     audioSelect.addEventListener('change', async () => {
@@ -1290,6 +1600,9 @@
       const totalDuration = state.totalDuration || video.duration;
       updateTimeDisplay(video, totalDuration, timeDisplay);
       updateSeekBar(video, seekBar, totalDuration);
+      if (state.isDebugPanelOpen) {
+        renderDebugInfo(video);
+      }
       invokePlayerHandler(state.options.onTimeUpdate, video, {
         audioStreams: state.availableAudioStreams,
         subtitleStreams: state.availableSubtitleStreams,
@@ -1315,6 +1628,8 @@
       state.availableAudioStreams = playbackInfo.audio_streams || [];
       state.availableSubtitleStreams = playbackInfo.subtitle_streams || [];
       state.serverSupportsSubtitleBurn = playbackInfo.supports_subtitle_burn !== false;
+      state.debugInfo = playbackInfo.debug || null;
+      state.debugLastUpdatedAt = Date.now();
 
       if (!Number.isInteger(state.selectedAudioStream)) {
         state.selectedAudioStream = choosePreferredAudioStream(state.availableAudioStreams, resolvedOptions.preferredAudioLanguage);
@@ -1329,6 +1644,7 @@
       syncNativeTextTracks(video);
       syncAudioSelect(video);
       syncSubtitleSelect(video);
+      renderDebugInfo(video);
       await applyInitialStartTime(video);
     } catch (error) {
       console.error('Error getting playback mode:', error);
@@ -1358,6 +1674,16 @@
 
     updatePlayPauseButton(video, toggleButton);
     updateVolumeControls(video);
+
+    video.addEventListener('emptied', () => {
+      if (!state.isDebugPanelOpen) {
+        stopDebugPolling(video);
+      }
+    });
+
+    window.addEventListener('beforeunload', () => {
+      stopDebugPolling(video);
+    }, { once: true });
   }
 
   async function initWebPlayers(targetOrOptions = 'video.allWebPlayer', maybeOptions = {}) {
