@@ -178,7 +178,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script id="movie-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': original_language}|tojson }}</script>
+<script id="movie-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
 <script>
     const moviePlayerConfig = JSON.parse(document.getElementById('movie-player-config').textContent);
     window.subtitleTracks = moviePlayerConfig.subtitleTracks;

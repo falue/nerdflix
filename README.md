@@ -35,6 +35,11 @@ Also also the summaries are blurred on first sight as to not spoil the movie/ser
 ./stop.sh     # Stops all services
 ```
 
+### Check transcode server log
+```
+tail -f /tmp/transcode_server.log
+```
+
 ## Adding Media
 Put videos in `media/movies/` or `media/series/` as folders. The hierarchy looks as follows:
 ```

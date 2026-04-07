@@ -491,6 +491,7 @@ def get_active_video_encoder_args(for_seek_cache: bool = False, force_software: 
     if codec == VIDEOTOOLBOX_VIDEO_CODEC:
         args = [
             "-c:v", codec,
+            "-allow_sw", "1",
             "-realtime", "true",
             "-pix_fmt", "yuv420p",
             "-b:v", "2200k" if not for_seek_cache else "1600k",
@@ -499,8 +500,6 @@ def get_active_video_encoder_args(for_seek_cache: bool = False, force_software: 
             "-g", "48",
             "-keyint_min", "48",
         ]
-        if for_seek_cache:
-            args.extend(["-allow_sw", "1"])
         return args
 
     return [
