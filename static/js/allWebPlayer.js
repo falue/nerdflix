@@ -549,7 +549,7 @@
   async function getVideoDuration(videoPath, video) {
     const data = await fetchJsonOrThrow(
       `http://localhost:9090/duration/${videoPath}`,
-      'Failed to get video duration',
+      'Failed to get video', // this is the first error that fails.
       video,
     );
     return data.duration;

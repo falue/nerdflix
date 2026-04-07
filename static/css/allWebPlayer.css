@@ -182,7 +182,6 @@ video.allWebPlayer {
 
 .allWebPlayer-error {
     position: absolute;
-    user-select: none;
     text-align: center;
     top: 0;
     left: 0;
