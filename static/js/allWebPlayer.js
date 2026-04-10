@@ -247,6 +247,28 @@
     const comparison = debug.comparison || {};
     const currentDisplayTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
 
+    if (!state.isDebugExpanded) {
+      const deliveredVideoBitrateLabel = comparison.delivered_video_bitrate_label || formatBitrate(delivery.video_bitrate);
+      const compressionPercentLabel = Number.isFinite(Number(comparison.compression_percent))
+        ? `${formatNumber(comparison.compression_percent, 2)}%`
+        : 'unknown';
+
+      const compactSection = renderDebugSection('Now playing', [
+        { label: 'Container', value: source.container || 'unknown' },
+        { label: 'Resolution', value: source.width && source.height ? `${source.width}×${source.height}` : 'unknown' },
+        { label: 'Video bitrate', value: comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate) },
+        { label: 'Audio bitrate', value: formatBitrate(source.audio_bitrate) },
+        { label: 'Mode', value: delivery.label || delivery.mode || 'unknown' },
+        { label: 'Target v.bitrate', value: deliveredVideoBitrateLabel },
+        { label: 'Maxrate', value: formatBitrate(delivery.video_maxrate) },
+        { label: 'Compression', value: compressionPercentLabel },
+        { label: 'Delivered a.bitrate', value: formatBitrate(delivery.audio_bitrate) },
+      ]);
+
+      state.debugContent.innerHTML = compactSection;
+      return;
+    }
+
     const comparisonGrid = `<section class="debugSection"><h4>Comparison</h4><div class="comparisonGrid">${[
       renderComparisonCard('Container', source.container || 'unknown', delivery.output_container || 'unknown'),
       renderComparisonCard('Video codec', source.video_codec || 'unknown', delivery.video_codec || 'unknown'),
@@ -348,6 +370,15 @@
     state.isDebugPanelOpen = Boolean(isOpen);
     state.debugPanel.hidden = !state.isDebugPanelOpen;
     state.debugToggleButton.setAttribute('aria-expanded', state.isDebugPanelOpen ? 'true' : 'false');
+
+    if (state.isDebugPanelOpen) {
+      state.isDebugExpanded = false;
+      state.debugPanel.classList.remove('isExpanded');
+      if (state.debugExpandButton) {
+        state.debugExpandButton.setAttribute('aria-expanded', 'false');
+        state.debugExpandButton.textContent = '⤢';
+      }
+    }
 
     if (state.isDebugPanelOpen && state.isSettingsPanelOpen) {
       state.isSettingsPanelOpen = false;
@@ -1354,6 +1385,13 @@
     const debugTitle = document.createElement('h3');
     debugTitle.textContent = 'Debug';
 
+    const debugExpandButton = document.createElement('button');
+    debugExpandButton.type = 'button';
+    debugExpandButton.textContent = '⤢';
+    debugExpandButton.className = 'debugExpand';
+    debugExpandButton.setAttribute('aria-label', 'Expand debug window');
+    debugExpandButton.setAttribute('aria-expanded', 'false');
+
     const debugCloseButton = document.createElement('button');
     debugCloseButton.type = 'button';
     debugCloseButton.textContent = '✕';
@@ -1364,7 +1402,7 @@
     debugContent.className = 'debugContent';
     debugContent.innerHTML = '<div class="debugEmpty">Open debug to load info.</div>';
 
-    debugHeader.append(debugTitle, debugCloseButton);
+    debugHeader.append(debugTitle, debugExpandButton, debugCloseButton);
     debugPanelInner.append(debugHeader, debugContent);
     debugPanel.appendChild(debugPanelInner);
 
@@ -1425,6 +1463,7 @@
       settingsPanel,
       debugToggleButton,
       debugPanel,
+      debugExpandButton,
       debugContent,
       seekBar,
       timeDisplay,
@@ -1455,6 +1494,7 @@
       debugRefreshTimer: null,
       isSettingsPanelOpen: false,
       isDebugPanelOpen: false,
+      isDebugExpanded: false,
     };
     playerStates.set(video, state);
 
@@ -1512,6 +1552,17 @@
 
     debugCloseButton.addEventListener('click', () => {
       setDebugPanelOpen(video, false);
+    });
+
+    debugExpandButton.addEventListener('click', () => {
+      state.isDebugExpanded = !state.isDebugExpanded;
+      state.debugPanel.classList.toggle('isExpanded', state.isDebugExpanded);
+      debugExpandButton.setAttribute('aria-expanded', state.isDebugExpanded ? 'true' : 'false');
+      debugExpandButton.textContent = state.isDebugExpanded ? '⤡' : '⤢';
+      debugExpandButton.setAttribute('aria-label', state.isDebugExpanded ? 'Collapse debug window' : 'Expand debug window');
+      if (state.isDebugPanelOpen) {
+        renderDebugInfo(video);
+      }
     });
 
     settingsCloseButton.addEventListener('click', () => {
