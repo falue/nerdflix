@@ -219,9 +219,46 @@
       .replace(/'/g, '&#39;');
   }
 
+  function getModeToneClass(mode) {
+    const normalized = String(mode || '').trim().toLowerCase();
+    if (!normalized) {
+      return '';
+    }
+    if (normalized === 'direct') {
+      return 'toneGood';
+    }
+    if (normalized === 'transcode_audio') {
+      return 'toneWarn';
+    }
+    if (normalized === 'transcode_full') {
+      return 'toneBad';
+    }
+    return 'toneWarn';
+  }
+
+  function getCompressionToneClass(compressionPercent) {
+    const numeric = Number(compressionPercent);
+    if (!Number.isFinite(numeric)) {
+      return '';
+    }
+    if (numeric <= 30) {
+      return 'toneGood';
+    }
+    if (numeric <= 60) {
+      return 'toneWarn';
+    }
+    if (numeric <= 80) {
+      return 'toneWarn2';
+    }
+    return 'toneBad';
+  }
+
   function renderDebugSection(title, rows) {
     const items = rows
-      .map(({ label, value }) => `<div class="debugRow"><span class="debugLabel">${escapeHtml(label)}</span><span class="debugValue">${escapeHtml(value)}</span></div>`)
+      .map(({ label, value, valueClass = '' }) => {
+        const extraValueClass = valueClass ? ` ${String(valueClass)}` : '';
+        return `<div class="debugRow"><span class="debugLabel">${escapeHtml(label)}</span><span class="debugValue${extraValueClass}">${escapeHtml(value)}</span></div>`;
+      })
       .join('');
     return `<section class="debugSection"><h4>${escapeHtml(title)}</h4>${items}</section>`;
   }
@@ -253,15 +290,18 @@
         ? `${formatNumber(comparison.compression_percent, 2)}%`
         : 'unknown';
 
+      const modeToneClass = getModeToneClass(video.dataset.playbackMode || delivery.mode);
+      const compressionToneClass = getCompressionToneClass(comparison.compression_percent);
+
       const compactSection = renderDebugSection('Now playing', [
         { label: 'Container', value: source.container || 'unknown' },
         { label: 'Resolution', value: source.width && source.height ? `${source.width}×${source.height}` : 'unknown' },
         { label: 'Video bitrate', value: comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate) },
         { label: 'Audio bitrate', value: formatBitrate(source.audio_bitrate) },
-        { label: 'Mode', value: delivery.label || delivery.mode || 'unknown' },
+        { label: 'Mode', value: delivery.label || delivery.mode || 'unknown', valueClass: modeToneClass },
         { label: 'Target v.bitrate', value: deliveredVideoBitrateLabel },
         { label: 'Maxrate', value: formatBitrate(delivery.video_maxrate) },
-        { label: 'Compression', value: compressionPercentLabel },
+        { label: 'Compression', value: compressionPercentLabel, valueClass: compressionToneClass },
         { label: 'Delivered a.bitrate', value: formatBitrate(delivery.audio_bitrate) },
       ]);
 
@@ -290,7 +330,7 @@
     ]);
 
     const deliverySection = renderDebugSection('Delivered stream', [
-      { label: 'Mode', value: delivery.label || delivery.mode || 'unknown' },
+      { label: 'Mode', value: delivery.label || delivery.mode || 'unknown', valueClass: getModeToneClass(video.dataset.playbackMode || delivery.mode) },
       { label: 'Reason', value: delivery.reason || 'unknown' },
       { label: 'Output container', value: delivery.output_container || 'unknown' },
       { label: 'Video codec', value: delivery.video_codec || 'unknown' },
@@ -304,8 +344,8 @@
 
     const comparisonSection = renderDebugSection('Runtime', [
       { label: 'Compression ratio', value: comparison.compression_ratio_label || 'unknown' },
-      { label: 'Compression percent', value: Number.isFinite(Number(comparison.compression_percent)) ? `${formatNumber(comparison.compression_percent, 2)}%` : 'unknown' },
-      { label: 'Playback mode', value: video.dataset.playbackMode || 'unknown' },
+      { label: 'Compression percent', value: Number.isFinite(Number(comparison.compression_percent)) ? `${formatNumber(comparison.compression_percent, 2)}%` : 'unknown', valueClass: getCompressionToneClass(comparison.compression_percent) },
+      { label: 'Playback mode', value: video.dataset.playbackMode || 'unknown', valueClass: getModeToneClass(video.dataset.playbackMode) },
       { label: 'Displayed time', value: formatDuration(currentDisplayTime) },
       { label: 'Selected audio stream', value: Number.isInteger(state.selectedAudioStream) ? String(state.selectedAudioStream) : 'default' },
       { label: 'Selected subtitle stream', value: Number.isInteger(state.selectedSubtitleStream) ? String(state.selectedSubtitleStream) : 'none' },
@@ -870,11 +910,11 @@
     state.volumeSlider.value = String(Math.round(effectiveVolume * 100));
 
     if (video.muted || effectiveVolume === 0) {
-      state.muteButton.textContent = '🔈';
+      state.muteButton.textContent = '🔇';
       return;
     }
 
-    state.muteButton.textContent = '🔇';
+    state.muteButton.textContent = '🔈';
   }
 
   function getDisplayCurrentTime(video, totalDuration) {
@@ -1505,7 +1545,7 @@
       bindFullscreenVisibility(video);
     }
 
-    toggleButton.addEventListener('click', async () => {
+    const togglePlayback = async () => {
       if (video.paused) {
         try {
           clearError(video);
@@ -1517,7 +1557,10 @@
       } else {
         video.pause();
       }
-    });
+    };
+
+    toggleButton.addEventListener('click', togglePlayback);
+    video.addEventListener('click', togglePlayback);
 
     seekBack30Button.addEventListener('click', () => skipBy(video, -30));
     seekBack5Button.addEventListener('click', () => skipBy(video, -5));

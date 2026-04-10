@@ -417,6 +417,22 @@ video.allWebPlayer {
     font-size: 0.72rem;
 }
 
+.allWebPlayer-container .debugValue.toneGood {
+    color: rgba(124, 255, 175, 0.95);
+}
+
+.allWebPlayer-container .debugValue.toneWarn {
+    color: rgba(255, 224, 130, 0.95);
+}
+
+.allWebPlayer-container .debugValue.toneWarn2 {
+    color: rgba(255, 170, 90, 0.95);
+}
+
+.allWebPlayer-container .debugValue.toneBad {
+    color: rgba(255, 120, 120, 0.95);
+}
+
 .allWebPlayer-container .debugValue {
     word-break: break-word;
     font-size: 0.76rem;
