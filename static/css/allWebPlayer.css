@@ -127,6 +127,14 @@ video.allWebPlayer {
     justify-content: center;
     gap: 0;
 }
+.allWebPlayer-container .controls .time .current {
+}
+.allWebPlayer-container .controls .time .separator {
+    margin: 0 0.125em;
+    opacity: .5;
+}
+.allWebPlayer-container .controls .time .total {
+}
 
 .allWebPlayer-container .controls select {
 }
@@ -196,6 +204,7 @@ video.allWebPlayer {
     box-sizing: border-box;
     border-radius: 6px;
     background-color: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(8px);
     display: none;
     align-items: center;
     justify-content: center;

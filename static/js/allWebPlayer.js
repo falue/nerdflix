@@ -294,14 +294,14 @@
       const compressionToneClass = getCompressionToneClass(comparison.compression_percent);
 
       const compactSection = renderDebugSection('Now playing', [
+        { label: 'Mode', value: delivery.label || delivery.mode || 'unknown', valueClass: modeToneClass },
+        { label: 'Compression', value: compressionPercentLabel, valueClass: compressionToneClass },
+        { label: 'Maxrate', value: formatBitrate(delivery.video_maxrate) },
+        { label: 'Video bitrate', value: comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate) },
+        { label: 'Target v.bitrate', value: deliveredVideoBitrateLabel },
         { label: 'Container', value: source.container || 'unknown' },
         { label: 'Resolution', value: source.width && source.height ? `${source.width}×${source.height}` : 'unknown' },
-        { label: 'Video bitrate', value: comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate) },
         { label: 'Audio bitrate', value: formatBitrate(source.audio_bitrate) },
-        { label: 'Mode', value: delivery.label || delivery.mode || 'unknown', valueClass: modeToneClass },
-        { label: 'Target v.bitrate', value: deliveredVideoBitrateLabel },
-        { label: 'Maxrate', value: formatBitrate(delivery.video_maxrate) },
-        { label: 'Compression', value: compressionPercentLabel, valueClass: compressionToneClass },
         { label: 'Delivered a.bitrate', value: formatBitrate(delivery.audio_bitrate) },
       ]);
 
@@ -936,6 +936,15 @@
     const current = getDisplayCurrentTime(video, totalDuration);
     timeDisplay.current.textContent = formatDuration(current);
     timeDisplay.total.textContent = formatDuration(totalDuration);
+
+    if (timeDisplay.end) {
+      if (Number.isFinite(totalDuration) && totalDuration > 0) {
+        const remaining = Math.max(0, totalDuration - current);
+        timeDisplay.end.textContent = `-${formatDuration(remaining)}`;
+      } else {
+        timeDisplay.end.textContent = '0:00';
+      }
+    }
   }
 
   function updateSeekBar(video, seekBar, totalDuration) {
@@ -1332,13 +1341,18 @@
     const currentTimeDisplay = document.createElement('span');
     currentTimeDisplay.className = 'current';
     currentTimeDisplay.textContent = '0:00';
-
+    
     const separatorDisplay = document.createElement('span');
+    separatorDisplay.className = 'separator';
     separatorDisplay.textContent = ' / ';
 
     const totalTimeDisplay = document.createElement('span');
     totalTimeDisplay.className = 'total';
     totalTimeDisplay.textContent = '0:00';
+
+    const endTimeDisplay = document.createElement('span');
+    endTimeDisplay.className = 'end';
+    endTimeDisplay.textContent = '0:00';
 
     const audioTrigger = document.createElement('div');
     audioTrigger.className = 'selectTrigger';
@@ -1473,6 +1487,7 @@
       subtitleTrigger,
       timeDisplay,
       seekBar,
+      endTimeDisplay,
     );
 
     if (!resolvedOptions.disableFullscreen) {
@@ -1509,6 +1524,7 @@
       timeDisplay,
       currentTimeDisplay,
       totalTimeDisplay,
+      endTimeDisplay,
       errorDiv,
       errorMessage,
       options: resolvedOptions,
@@ -1540,6 +1556,7 @@
 
     timeDisplay.current = currentTimeDisplay;
     timeDisplay.total = totalTimeDisplay;
+    timeDisplay.end = endTimeDisplay;
     setControlsVisible(video, true);
     if (!resolvedOptions.disableFullscreen) {
       bindFullscreenVisibility(video);
