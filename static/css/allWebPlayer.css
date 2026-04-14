@@ -72,6 +72,10 @@ video.allWebPlayer {
     margin-right: 0 !important;
 }
 
+.allWebPlayer-container button {
+    font-family: inherit;
+}
+
 .allWebPlayer-container .controls button {
     border: none;
     background-color: rgba(255, 255, 255, 0.3);
@@ -219,6 +223,15 @@ video.allWebPlayer {
     vertical-align: middle;
 }
 
+.allWebPlayer-container .error button {
+    border: none;
+    background-color: rgba(255, 255, 255, 0.18);
+    color: white;
+    border-radius: 666px;
+    padding: 0.5rem 0.9rem;
+    cursor: pointer;
+}
+
 .allWebPlayer-container .settingsPanel {
     position: absolute;
     top: 0;
@@ -292,6 +305,7 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-container .settingsPlaceholder {
+    font-size: .75em;
     padding: 1rem;
     border-radius: 1rem;
     background-color: rgba(255, 255, 255, 0.08);
@@ -303,6 +317,23 @@ video.allWebPlayer {
 .allWebPlayer-container .settingsPlaceholder p {
     margin: 0;
     opacity: 0.8;
+}
+
+.allWebPlayer-container .subtitleOffsetGroup {
+    display: grid;
+    grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto auto;
+    gap: 0.6rem;
+    align-items: center;
+}
+
+.allWebPlayer-container .subtitleOffsetValue {
+    min-width: 3.5rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.allWebPlayer-container .subtitleOffsetGroup input[type="range"] {
+    width: 100%;
 }
 
 .allWebPlayer-container .debugPanel {
@@ -454,6 +485,10 @@ video.allWebPlayer {
 @media (max-width: 900px) {
     .allWebPlayer-container .debugPanel {
         width: calc(100vw - 1rem);
+    }
+
+    .allWebPlayer-container .subtitleOffsetGroup {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .allWebPlayer-container .debugColumns,

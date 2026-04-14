@@ -1,6 +1,7 @@
 (() => {
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
+  const subtitleCueOffsetState = new WeakMap();
   let serverReachableCache = null;
   const defaultOptions = {
     swapPosterOnSeek: true,
@@ -173,6 +174,59 @@
     return `http://localhost:9090/${videoPath}${query ? `?${query}` : ''}`;
   }
 
+  function getLoadedRangeEnd(video) {
+    try {
+      if (!video.buffered || video.buffered.length <= 0) {
+        return Number.isFinite(video.duration) ? video.duration : 0;
+      }
+      return video.buffered.end(video.buffered.length - 1);
+    } catch (error) {
+      return Number.isFinite(video.duration) ? video.duration : 0;
+    }
+  }
+
+  function rememberLoadedSeekWindow(video) {
+    const state = playerStates.get(video);
+    if (!state || video.dataset.playbackMode === 'direct' || !Number.isFinite(state.pendingSeekTime)) {
+      return;
+    }
+
+    const rangeEnd = getLoadedRangeEnd(video);
+    if (!Number.isFinite(rangeEnd) || rangeEnd <= 0) {
+      return;
+    }
+
+    const start = Math.max(0, state.pendingSeekTime);
+    const end = start + rangeEnd;
+    if (!Number.isFinite(end) || end <= start) {
+      return;
+    }
+
+    state.loadedSeekWindows = (state.loadedSeekWindows || [])
+      .filter((windowEntry) => windowEntry && Number.isFinite(windowEntry.start) && Number.isFinite(windowEntry.end) && windowEntry.end > windowEntry.start)
+      .filter((windowEntry) => windowEntry.url !== (video.currentSrc || video.src || ''));
+    state.loadedSeekWindows.unshift({
+      start,
+      end,
+      url: video.currentSrc || video.src || '',
+    });
+    state.loadedSeekWindows = state.loadedSeekWindows.slice(0, 8);
+  }
+
+  function findReusableSeekWindow(video, targetTime) {
+    const state = playerStates.get(video);
+    if (!state || !Array.isArray(state.loadedSeekWindows)) {
+      return null;
+    }
+
+    return state.loadedSeekWindows.find((windowEntry) => {
+      if (!windowEntry || !windowEntry.url) {
+        return false;
+      }
+      return targetTime >= windowEntry.start && targetTime <= windowEntry.end;
+    }) || null;
+  }
+
   function formatBitrate(bitrate) {
     const numericBitrate = Number(bitrate);
     if (!Number.isFinite(numericBitrate) || numericBitrate <= 0) {
@@ -241,10 +295,13 @@
     if (!Number.isFinite(numeric)) {
       return '';
     }
-    if (numeric <= 30) {
+    if (numeric < 0) {
+      return 'toneWarn2';
+    }
+    if (numeric >= 70) {
       return 'toneGood';
     }
-    if (numeric <= 60) {
+    if (numeric >= 40) {
       return 'toneWarn';
     }
     if (numeric <= 80) {
@@ -284,18 +341,27 @@
     const comparison = debug.comparison || {};
     const currentDisplayTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
 
+    const numericCompressionPercent = Number(comparison.compression_percent);
+    const hasCompressionPercent = Number.isFinite(numericCompressionPercent);
+    const compressionLabel = hasCompressionPercent
+      ? (numericCompressionPercent < 0 ? 'Bitrate increase' : 'Compression')
+      : 'Compression';
+    const compressionPercentLabel = hasCompressionPercent
+      ? `${formatNumber(Math.abs(numericCompressionPercent), 2)}%`
+      : 'unknown';
+    const compressionDetailsLabel = hasCompressionPercent
+      ? `${numericCompressionPercent < 0 ? 'Expansion' : 'Compression'} ${formatNumber(Math.abs(numericCompressionPercent), 2)}%`
+      : 'unknown';
+
     if (!state.isDebugExpanded) {
       const deliveredVideoBitrateLabel = comparison.delivered_video_bitrate_label || formatBitrate(delivery.video_bitrate);
-      const compressionPercentLabel = Number.isFinite(Number(comparison.compression_percent))
-        ? `${formatNumber(comparison.compression_percent, 2)}%`
-        : 'unknown';
 
       const modeToneClass = getModeToneClass(video.dataset.playbackMode || delivery.mode);
       const compressionToneClass = getCompressionToneClass(comparison.compression_percent);
 
       const compactSection = renderDebugSection('Now playing', [
         { label: 'Mode', value: delivery.label || delivery.mode || 'unknown', valueClass: modeToneClass },
-        { label: 'Compression', value: compressionPercentLabel, valueClass: compressionToneClass },
+        { label: compressionLabel, value: compressionPercentLabel, valueClass: compressionToneClass },
         { label: 'Maxrate', value: formatBitrate(delivery.video_maxrate) },
         { label: 'Video bitrate', value: comparison.source_video_bitrate_label || formatBitrate(source.video_bitrate) },
         { label: 'Target v.bitrate', value: deliveredVideoBitrateLabel },
@@ -344,7 +410,7 @@
 
     const comparisonSection = renderDebugSection('Runtime', [
       { label: 'Compression ratio', value: comparison.compression_ratio_label || 'unknown' },
-      { label: 'Compression percent', value: Number.isFinite(Number(comparison.compression_percent)) ? `${formatNumber(comparison.compression_percent, 2)}%` : 'unknown', valueClass: getCompressionToneClass(comparison.compression_percent) },
+      { label: 'Bitrate delta', value: compressionDetailsLabel, valueClass: getCompressionToneClass(comparison.compression_percent) },
       { label: 'Playback mode', value: video.dataset.playbackMode || 'unknown', valueClass: getModeToneClass(video.dataset.playbackMode) },
       { label: 'Displayed time', value: formatDuration(currentDisplayTime) },
       { label: 'Selected audio stream', value: Number.isInteger(state.selectedAudioStream) ? String(state.selectedAudioStream) : 'default' },
@@ -513,7 +579,7 @@
 
   function canUseNativeExternalSubtitles(video) {
     const state = playerStates.get(video);
-    return Boolean(state) && state.serverSupportsSubtitleBurn === false && video.dataset.playbackMode === 'direct';
+    return Boolean(state) && video.dataset.playbackMode === 'direct';
   }
 
   function syncAudioSelect(video) {
@@ -623,6 +689,46 @@
         });
       }
     }
+
+    applySubtitleOffset(video);
+  }
+
+  function applySubtitleOffset(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    const offset = Number(state.subtitleOffsetSeconds) || 0;
+    const nativeTracks = Array.from(video.textTracks || []);
+    nativeTracks.forEach((track) => {
+      const cues = Array.from(track?.cues || []);
+      cues.forEach((cue) => {
+        const existingState = subtitleCueOffsetState.get(cue) || {
+          startTime: cue.startTime,
+          endTime: cue.endTime,
+        };
+        subtitleCueOffsetState.set(cue, existingState);
+        cue.startTime = Math.max(0, existingState.startTime + offset);
+        cue.endTime = Math.max(cue.startTime, existingState.endTime + offset);
+      });
+    });
+  }
+
+  function setSubtitleOffset(video, offsetSeconds) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    state.subtitleOffsetSeconds = Math.max(-30, Math.min(30, Number(offsetSeconds) || 0));
+    if (state.subtitleOffsetSlider) {
+      state.subtitleOffsetSlider.value = String(state.subtitleOffsetSeconds);
+    }
+    if (state.subtitleOffsetValue) {
+      state.subtitleOffsetValue.textContent = `${state.subtitleOffsetSeconds > 0 ? '+' : ''}${state.subtitleOffsetSeconds.toFixed(1)}s`;
+    }
+    applySubtitleOffset(video);
   }
 
   async function getPlaybackInfo(videoPath, video) {
@@ -798,6 +904,9 @@
     }
 
     state.errorMessage.textContent = message;
+    if (state.retryButton) {
+      state.retryButton.hidden = false;
+    }
     state.errorDiv.style.display = 'flex';
   }
 
@@ -808,7 +917,28 @@
     }
 
     state.errorMessage.textContent = '';
+    if (state.retryButton) {
+      state.retryButton.hidden = true;
+    }
     state.errorDiv.style.display = 'none';
+  }
+
+  async function retryPlayback(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    clearError(video);
+    const targetTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
+    try {
+      await refreshPlaybackState(video, false);
+      const nextUrl = buildPlaybackUrl(video, targetTime);
+      video.src = nextUrl;
+      video.load();
+    } catch (error) {
+      await showServerOrMediaError(video, 'Failed to recover playback', error);
+    }
   }
 
   async function showServerOrMediaError(video, fallbackMediaMessage, error) {
@@ -1075,6 +1205,7 @@
     restorePoster(video);
 
     state.pendingSeekTime = pendingSeekContext.targetTime;
+    rememberLoadedSeekWindow(video);
 
     if (!pendingSeekContext.wasPlaying) {
       renderPausedFrame(video);
@@ -1097,6 +1228,31 @@
       video.currentTime = targetTime;
       if (wasPlaying) {
         video.play();
+      }
+      return;
+    }
+
+    const reusableWindow = findReusableSeekWindow(video, targetTime);
+    if (reusableWindow) {
+      if (state) {
+        state.pendingSeekTime = reusableWindow.start;
+        state.pendingSeekContext = { wasPlaying, targetTime };
+      }
+      const localTarget = Math.max(0, targetTime - reusableWindow.start);
+      if ((video.currentSrc || video.src || '') !== reusableWindow.url) {
+        video.src = reusableWindow.url;
+        video.load();
+        video.addEventListener('loadedmetadata', () => {
+          video.currentTime = localTarget;
+          if (wasPlaying) {
+            video.play();
+          }
+        }, { once: true });
+      } else {
+        video.currentTime = localTarget;
+        if (wasPlaying) {
+          video.play();
+        }
       }
       return;
     }
@@ -1421,7 +1577,37 @@
 
     const settingsPlaceholder = document.createElement('div');
     settingsPlaceholder.className = 'settingsPlaceholder';
-    settingsPlaceholder.innerHTML = '<h4>More settings later</h4><p>Placeholder for subtitle offset, subtitle styling, quality options, and other player settings.</p>';
+
+    const settingsPlaceholderTitle = document.createElement('h4');
+    settingsPlaceholderTitle.textContent = 'Playback settings';
+
+    const settingsPlaceholderText = document.createElement('p');
+    settingsPlaceholderText.textContent = 'Native subtitles can be shifted to stay in sync after seeking.';
+
+    const subtitleOffsetGroup = document.createElement('div');
+    subtitleOffsetGroup.className = 'subtitleOffsetGroup';
+
+    const subtitleOffsetLabel = document.createElement('label');
+    subtitleOffsetLabel.textContent = 'Subtitle offset';
+
+    const subtitleOffsetSlider = document.createElement('input');
+    subtitleOffsetSlider.type = 'range';
+    subtitleOffsetSlider.min = '-30';
+    subtitleOffsetSlider.max = '30';
+    subtitleOffsetSlider.step = '0.5';
+    subtitleOffsetSlider.value = '0';
+
+    const subtitleOffsetValue = document.createElement('span');
+    subtitleOffsetValue.className = 'subtitleOffsetValue';
+    subtitleOffsetValue.textContent = '0.0s';
+
+    const subtitleOffsetReset = document.createElement('button');
+    subtitleOffsetReset.type = 'button';
+    subtitleOffsetReset.textContent = 'Reset';
+    subtitleOffsetReset.className = 'settingsToggle';
+
+    subtitleOffsetGroup.append(subtitleOffsetLabel, subtitleOffsetSlider, subtitleOffsetValue, subtitleOffsetReset);
+    settingsPlaceholder.append(settingsPlaceholderTitle, settingsPlaceholderText, subtitleOffsetGroup);
 
     settingsPanelInner.append(settingsHeader, settingsPlaceholder);
     settingsPanel.appendChild(settingsPanelInner);
@@ -1456,7 +1642,11 @@
     debugContent.className = 'debugContent';
     debugContent.innerHTML = '<div class="debugEmpty">Open debug to load info.</div>';
 
-    debugHeader.append(debugTitle, debugExpandButton, debugCloseButton);
+    const debugHeaderActions = document.createElement('div');
+    debugHeaderActions.style = "gap: 0.5rem; display:flex";
+    debugHeaderActions.append(debugExpandButton, debugCloseButton);
+
+    debugHeader.append(debugTitle, debugHeaderActions);
     debugPanelInner.append(debugHeader, debugContent);
     debugPanel.appendChild(debugPanelInner);
 
@@ -1466,7 +1656,12 @@
     const errorMessage = document.createElement('span');
     errorMessage.id = 'errorText';
 
-    errorDiv.append(errorMessage);
+    const retryButton = document.createElement('button');
+    retryButton.type = 'button';
+    retryButton.textContent = 'Retry';
+    retryButton.hidden = true;
+
+    errorDiv.append(errorMessage, retryButton);
 
     const seekBar = document.createElement('input');
     seekBar.id = 'seekBar';
@@ -1527,6 +1722,7 @@
       endTimeDisplay,
       errorDiv,
       errorMessage,
+      retryButton,
       options: resolvedOptions,
       totalDuration: null,
       pendingSeekTime: null,
@@ -1551,6 +1747,10 @@
       isSettingsPanelOpen: false,
       isDebugPanelOpen: false,
       isDebugExpanded: false,
+      loadedSeekWindows: [],
+      subtitleOffsetSeconds: 0,
+      subtitleOffsetSlider,
+      subtitleOffsetValue,
     };
     playerStates.set(video, state);
 
@@ -1629,6 +1829,18 @@
       setSettingsPanelOpen(video, false);
     });
 
+    subtitleOffsetSlider.addEventListener('input', () => {
+      setSubtitleOffset(video, subtitleOffsetSlider.value);
+    });
+
+    subtitleOffsetReset.addEventListener('click', () => {
+      setSubtitleOffset(video, 0);
+    });
+
+    retryButton.addEventListener('click', async () => {
+      await retryPlayback(video);
+    });
+
     audioSelect.addEventListener('change', async () => {
       const selectedAudioStream = parseOptionalStreamIndex(audioSelect.value) ?? 0;
       const selectionResult = invokeSelectionHandler(state.options.onChooseAudio, video, {
@@ -1683,6 +1895,9 @@
     video.addEventListener('play', () => updatePlayPauseButton(video, toggleButton));
     video.addEventListener('pause', () => updatePlayPauseButton(video, toggleButton));
     video.addEventListener('volumechange', () => updateVolumeControls(video));
+    video.addEventListener('loadedmetadata', () => {
+      applySubtitleOffset(video);
+    });
     video.addEventListener('seeked', () => {
       if (video.dataset.playbackMode === 'direct') {
         handleSeekLoadedFrame(video);
@@ -1690,7 +1905,7 @@
     });
     video.addEventListener('error', async () => {
       restorePoster(video);
-      await showServerOrMediaError(video, 'Media file is corrupt or unsupported');
+      await showServerOrMediaError(video, 'Media file is corrupt, unavailable, or the transcoder failed');
     });
     video.addEventListener('loadedmetadata', () => {
       const totalDuration = state.totalDuration || video.duration;
@@ -1706,6 +1921,9 @@
     });
     video.addEventListener('canplay', () => {
       handleSeekLoadedFrame(video);
+    });
+    video.addEventListener('progress', () => {
+      rememberLoadedSeekWindow(video);
     });
     video.addEventListener('timeupdate', () => {
       const totalDuration = state.totalDuration || video.duration;
