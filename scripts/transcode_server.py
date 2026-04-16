@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import io
 import json
+import math
 import subprocess
 import os
 import errno
@@ -64,8 +65,10 @@ STILL_CACHE_DIR = Path("/tmp/transcode_stills")
 STILL_CACHE_DIR.mkdir(exist_ok=True)
 
 HLS_SEGMENT_TIME_SECONDS = 4
-HLS_START_BUCKET_SECONDS = 30
+HLS_START_BUCKET_SECONDS = 10
 HLS_JOB_TTL_SECONDS = 900
+MAX_HLS_JOBS = 8
+ACTIVE_JOB_PROTECT_SECONDS = 120
 SEGMENT_CACHE_TTL_SECONDS = 3600
 STILL_CACHE_TTL_SECONDS = 1800
 MAX_DELIVERED_VIDEO_BITRATE = 12000000
@@ -73,6 +76,7 @@ MIN_DELIVERED_VIDEO_BITRATE = 2200000
 
 _HLS_JOBS_LOCK = threading.Lock()
 _HLS_JOBS: dict[str, "HlsJob"] = {}
+_HLS_JOB_PARAMS: dict[str, dict] = {}
 _SEGMENT_BUILD_LOCK = threading.Lock()
 _SEGMENT_BUILDS_IN_PROGRESS: set[str] = set()
 _SUBTITLES_FILTER_SUPPORTED: Optional[bool] = None
@@ -546,7 +550,6 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
         args = [
             "-c:v", codec,
             "-allow_sw", "1",
-            "-realtime", "true",
             "-pix_fmt", "yuv420p",
             "-b:v", str(bitrate),
             "-maxrate", str(maxrate),
@@ -554,6 +557,7 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
             "-g", "48",
             "-keyint_min", "48",
             "-profile:v", "high",
+            "-level:v", "4.1",
         ]
         return args
 
@@ -592,6 +596,38 @@ def ffmpeg_cmd_audio_only(filepath: Path, probe: dict, seek_time: Optional[float
         cmd.extend(["-vf", subtitle_filter])
 
     cmd.extend(ffmpeg_output_mp4_pipe_args())
+    return cmd
+
+
+def ffmpeg_cmd_hls_transcode(filepath: Path, probe: dict, out_dir: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
+    subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
+    force_software = subtitle_filter is not None
+    video_stream = get_first_stream(probe, "video")
+    audio_streams = get_audio_streams(probe)
+    selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
+    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software)
+    playlist_path = out_dir / "index.m3u8"
+    segment_pattern = str(out_dir / "seg_%06d.ts")
+
+    cmd = ffmpeg_base_input_args(filepath, float(start_time), audio_stream_index, accurate_seek=subtitle_filter is not None)
+    cmd.extend([
+        *build_video_encoder_args(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software),
+        "-c:a", DEFAULT_AUDIO_CODEC,
+        "-ac", "2",
+        "-b:a", "192k",
+        "-f", "hls",
+        "-hls_time", str(HLS_SEGMENT_TIME_SECONDS),
+        "-hls_list_size", "0",
+        "-hls_allow_cache", "1",
+        "-hls_playlist_type", "event",
+        "-hls_flags", "independent_segments",
+        "-hls_segment_filename", segment_pattern,
+    ])
+
+    if subtitle_filter:
+        cmd.extend(["-vf", subtitle_filter])
+
+    cmd.append(str(playlist_path))
     return cmd
 
 
@@ -824,10 +860,12 @@ def start_ffmpeg_process(cmd: list[str]) -> subprocess.Popen:
 
 
 class HlsJob:
-    def __init__(self, job_id: str, out_dir: Path, process: subprocess.Popen):
+    def __init__(self, job_id: str, out_dir: Path, process: subprocess.Popen, probe: dict, file_start_time: int):
         self.job_id = job_id
         self.out_dir = out_dir
         self.process = process
+        self.probe = probe
+        self.file_start_time = file_start_time
         self.started_at = time.time()
         self.last_accessed_at = self.started_at
 
@@ -904,11 +942,21 @@ def _hls_out_dir(job_id: str) -> Path:
     return (HLS_CACHE_DIR / job_id).resolve()
 
 
-def _start_hls_job_if_needed(filepath: Path, start_time: int) -> HlsJob:
+def _start_hls_job_if_needed(filepath: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> HlsJob:
     maintenance_tick()
-    job_id = _hls_job_id(filepath, start_time)
+    subtitle_key = str(subtitle_file) if subtitle_file is not None else f"stream:{subtitle_stream_index}" if subtitle_stream_index is not None else "none"
+    job_hash = hashlib.md5(f"{filepath}|{start_time}|{audio_stream_index}|{subtitle_key}".encode()).hexdigest()[:12]
+    job_id = f"{job_hash}_{start_time}"
     out_dir = _hls_out_dir(job_id)
-    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Always persist params so the segment endpoint can auto-restart evicted jobs.
+    _HLS_JOB_PARAMS[job_id] = {
+        "filepath": filepath,
+        "start_time": start_time,
+        "audio_stream_index": audio_stream_index,
+        "subtitle_stream_index": subtitle_stream_index,
+        "subtitle_file": subtitle_file,
+    }
 
     with _HLS_JOBS_LOCK:
         existing = _HLS_JOBS.get(job_id)
@@ -920,47 +968,40 @@ def _start_hls_job_if_needed(filepath: Path, start_time: int) -> HlsJob:
         if existing is not None and existing.process.poll() is not None:
             _HLS_JOBS.pop(job_id, None)
 
-        playlist_path = out_dir / "index.m3u8"
-        segment_pattern = str(out_dir / "seg_%06d.ts")
+        if out_dir.exists():
+            cleanup_path_tree(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        # Evict oldest job when at capacity, but protect recently-active jobs.
+        if len(_HLS_JOBS) >= MAX_HLS_JOBS:
+            try:
+                now_t = time.time()
+                inactive = [j for j in _HLS_JOBS.values() if now_t - j.last_accessed_at > ACTIVE_JOB_PROTECT_SECONDS]
+                candidates = inactive if inactive else list(_HLS_JOBS.values())
+                oldest = min(candidates, key=lambda j: j.last_accessed_at)
+                if oldest.job_id != job_id:
+                    _HLS_JOBS.pop(oldest.job_id, None)
+                    try:
+                        if oldest.process.poll() is None:
+                            oldest.process.kill()
+                    except Exception:
+                        pass
+                    cleanup_path_tree(oldest.out_dir)
+            except Exception:
+                pass
 
         probe = run_ffprobe(filepath)
-        video_stream = get_first_stream(probe, "video")
-        audio_stream = get_first_stream(probe, "audio")
-        bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, audio_stream, for_seek_cache=True)
-        cmd = [
-            FFMPEG_BIN,
-            "-hide_banner",
-            "-loglevel", "warning",
-            "-ss", str(start_time),
-            "-i", str(filepath),
-            "-map", "0:v:0?",
-            "-map", "0:a:0?",
-            "-sn",
-            "-dn",
-            "-c:v", DEFAULT_VIDEO_CODEC,
-            "-preset", DEFAULT_PRESET,
-            "-tune", "fastdecode",
-            "-pix_fmt", "yuv420p",
-            "-crf", "21",
-            "-b:v", str(bitrate),
-            "-maxrate", str(maxrate),
-            "-bufsize", str(bufsize),
-            "-g", "48",
-            "-keyint_min", "48",
-            "-c:a", DEFAULT_AUDIO_CODEC,
-            "-ac", "2",
-            "-f", "hls",
-            "-hls_time", str(HLS_SEGMENT_TIME_SECONDS),
-            "-hls_list_size", "0",
-            "-hls_allow_cache", "1",
-            "-hls_flags", "independent_segments+append_list+program_date_time",
-            "-hls_segment_filename", segment_pattern,
-            str(playlist_path),
-        ]
+        cmd = ffmpeg_cmd_hls_transcode(filepath, probe, out_dir, start_time, audio_stream_index, subtitle_stream_index, subtitle_file)
 
-        process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            cleanup_path_tree(out_dir)
+            if exc.errno == errno.EMFILE:
+                raise RuntimeError("Transcoder temporarily busy (too many open files). Please try again shortly.") from exc
+            raise
 
-        job = HlsJob(job_id=job_id, out_dir=out_dir, process=process)
+        job = HlsJob(job_id=job_id, out_dir=out_dir, process=process, probe=probe, file_start_time=start_time)
         _HLS_JOBS[job_id] = job
         return job
 
@@ -973,6 +1014,43 @@ def _wait_for_playlist(out_dir: Path, timeout_seconds: float = 15.0) -> Path:
             return playlist_path
         time.sleep(0.05)
     return playlist_path
+
+
+def _segment_is_complete(seg_path: Path) -> bool:
+    """A segment is complete once ffmpeg has written the next segment or
+    updated the playlist to include this segment's filename."""
+    if not seg_path.exists() or seg_path.stat().st_size == 0:
+        return False
+    # Check via ffmpeg's own playlist: segment listed there means fully written.
+    playlist_path = seg_path.parent / "index.m3u8"
+    if playlist_path.exists():
+        try:
+            with open(playlist_path, "r", encoding="utf-8", errors="replace") as f:
+                if seg_path.name in f.read():
+                    return True
+        except Exception:
+            pass
+    # Fallback: next segment has real data → this one is complete.
+    # ffmpeg creates/opens the next file before finishing the current one,
+    # so existence alone is not enough — require at least one TS packet (188 B).
+    name = seg_path.name  # seg_000007.ts
+    try:
+        num = int(name.replace("seg_", "").replace(".ts", ""))
+        next_path = seg_path.parent / f"seg_{num + 1:06d}.ts"
+        if next_path.exists() and next_path.stat().st_size >= 188:
+            return True
+    except (ValueError, OSError):
+        pass
+    return False
+
+
+def _wait_for_segment(seg_path: Path, timeout_seconds: float = 8.0) -> bool:
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        if _segment_is_complete(seg_path):
+            return True
+        time.sleep(0.1)
+    return _segment_is_complete(seg_path)
 
 
 def stream_process_stdout(process: subprocess.Popen) -> Iterator[bytes]:
@@ -1170,6 +1248,13 @@ def hls_playlist(relative_path: str):
     if not is_allowed_video_file(filepath):
         abort(404, "Video file not found")
 
+    try:
+        audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
+        subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
+        subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
+    except ValueError:
+        abort(400, "Invalid stream selection")
+
     t = request.args.get("t")
     start_time = 0
     if t is not None:
@@ -1178,28 +1263,69 @@ def hls_playlist(relative_path: str):
         except ValueError:
             start_time = 0
 
-    job = _start_hls_job_if_needed(filepath, start_time)
+    try:
+        job = _start_hls_job_if_needed(filepath, start_time, audio_stream_index, subtitle_stream_index, subtitle_file)
+    except RuntimeError as exc:
+        return _cors_text_response(str(exc), "text/plain", status=503)
     job.last_accessed_at = time.time()
-    playlist_path = _wait_for_playlist(job.out_dir)
 
-    if not playlist_path.exists() or playlist_path.stat().st_size == 0:
-        return _cors_text_response("#EXTM3U\n#EXT-X-VERSION:3\n", "application/vnd.apple.mpegurl", status=503)
+    body = _build_vod_playlist(job)
+    resp = _cors_text_response(body, "application/vnd.apple.mpegurl")
+    resp.headers["Cache-Control"] = "no-store, no-cache"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 
-    # Rewrite segment URIs to go through our server route.
+
+def _build_vod_playlist(job: "HlsJob") -> str:
+    """Build a complete VOD playlist with #EXT-X-ENDLIST so HLS.js treats it
+    as on-demand (not live), guaranteeing playback starts from position 0.
+    Segments that ffmpeg hasn't produced yet return 503 and HLS.js retries.
+    """
+    seg_duration = HLS_SEGMENT_TIME_SECONDS
     job_id = job.job_id
-    lines: list[str] = []
-    with open(playlist_path, "r", encoding="utf-8", errors="replace") as f:
-        for line in f:
-            line = line.rstrip("\n")
-            if line.startswith("#") or not line:
-                lines.append(line)
-            else:
-                # segment file name
-                seg = line
-                lines.append(f"/hls-seg/{job_id}/{seg}")
+    file_start_time = job.file_start_time
 
-    body = "\n".join(lines) + "\n"
-    return _cors_text_response(body, "application/vnd.apple.mpegurl")
+    total_duration: Optional[float] = None
+    try:
+        raw = (job.probe.get("format", {}) or {}).get("duration")
+        if raw is not None:
+            total_duration = float(raw)
+    except (TypeError, ValueError):
+        pass
+
+    lines = [
+        "#EXTM3U",
+        "#EXT-X-VERSION:6",
+        f"#EXT-X-TARGETDURATION:{seg_duration}",
+        "#EXT-X-MEDIA-SEQUENCE:0",
+        "#EXT-X-INDEPENDENT-SEGMENTS",
+    ]
+
+    if total_duration is not None and total_duration > file_start_time:
+        content_duration = total_duration - file_start_time
+        total_segs = math.ceil(content_duration / seg_duration)
+        for i in range(total_segs):
+            if i < total_segs - 1:
+                seg_dur = float(seg_duration)
+            else:
+                seg_dur = max(0.001, content_duration - i * seg_duration)
+            lines.append(f"#EXTINF:{seg_dur:.6f},")
+            lines.append(f"/hls-seg/{job_id}/seg_{i:06d}.ts")
+        lines.append("#EXT-X-ENDLIST")
+    else:
+        # Duration unknown: fall back to EVENT stream (ffmpeg-generated playlist).
+        lines.insert(4, "#EXT-X-PLAYLIST-TYPE:EVENT")
+        playlist_path = job.out_dir / "index.m3u8"
+        if playlist_path.exists():
+            with open(playlist_path, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.rstrip("\n")
+                    if line.startswith("#") or not line:
+                        continue
+                    lines.append(f"#EXTINF:{float(seg_duration):.6f},")
+                    lines.append(f"/hls-seg/{job_id}/{line}")
+
+    return "\n".join(lines) + "\n"
 
 
 @app.route("/hls-seg/<job_id>/<path:segment_name>", methods=["GET", "OPTIONS"])
@@ -1217,12 +1343,81 @@ def hls_segment(job_id: str, segment_name: str):
         if job is not None:
             job.last_accessed_at = time.time()
 
-    if not seg_path.exists():
-        abort(404, "Segment not found")
+    if not _segment_is_complete(seg_path):
+        if job is not None and job.process.poll() is None:
+            # Job is running — wait for ffmpeg to finish this segment.
+            if _wait_for_segment(seg_path):
+                pass
+            else:
+                return _cors_text_response("Segment still encoding", "text/plain", status=503)
+        else:
+            # Job is gone or dead — try to restart it from stored params.
+            params = _HLS_JOB_PARAMS.get(job_id)
+            if params:
+                try:
+                    _start_hls_job_if_needed(**params)
+                except Exception:
+                    pass
+            return _cors_text_response("Job restarted, retry shortly", "text/plain", status=503)
 
     resp = send_file(seg_path, mimetype="video/MP2T", conditional=True)
     resp.headers["Cache-Control"] = "no-store"
     return apply_cors_headers(resp)
+
+
+@app.route("/subtitles/<path:relative_path>", methods=["GET", "OPTIONS"])
+def subtitles_endpoint(relative_path: str):
+    if request.method == "OPTIONS":
+        return ("", 204, build_cors_headers())
+
+    try:
+        filepath = safe_media_path(relative_path)
+    except ValueError:
+        abort(403, "Invalid path")
+
+    if not is_allowed_video_file(filepath):
+        abort(404, "Video file not found")
+
+    try:
+        stream_index = _parse_optional_stream_index(request.args.get("stream")) or 0
+    except ValueError:
+        abort(400, "Invalid stream index")
+
+    cmd = [
+        FFMPEG_BIN,
+        "-hide_banner", "-loglevel", "warning",
+        "-i", str(filepath),
+        "-map", f"0:s:{stream_index}",
+        "-f", "webvtt",
+        "pipe:1",
+    ]
+
+    try:
+        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError as exc:
+        if exc.errno == errno.EMFILE:
+            abort(503, "Server busy")
+        raise
+
+    def generate():
+        try:
+            while True:
+                chunk = process.stdout.read(8192)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                process.stdout.close()
+            except Exception:
+                pass
+            try:
+                process.kill()
+            except Exception:
+                pass
+
+    headers = {"Content-Type": "text/vtt; charset=utf-8", **build_cors_headers()}
+    return Response(generate(), status=200, headers=headers, direct_passthrough=True)
 
 
 @app.route("/<path:relative_path>", methods=["GET", "HEAD", "OPTIONS"])

@@ -646,10 +646,7 @@ class MediaLibrary {
     
     loadProgress(mediaId) {
         const progress = this.getMediaProgress(mediaId);
-        const video = document.querySelector('video');
-        if (video && progress.timeWatched) {
-            video.currentTime = progress.timeWatched;
-        }
+        window.mediaProgressStartTime = progress.timeWatched || 0;
     }
     
     loadUserProgress() {

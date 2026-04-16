@@ -2,6 +2,9 @@
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
   const subtitleCueOffsetState = new WeakMap();
+  const HLS_BUCKET_SECONDS = 10;
+  const HLS_JS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+  let hlsLibraryPromise = null;
   let serverReachableCache = null;
   const defaultOptions = {
     swapPosterOnSeek: true,
@@ -79,6 +82,17 @@
     return parsed;
   }
 
+  function resolveConfiguredStartTime(mergedOptions) {
+    if (Number.isFinite(Number(mergedOptions.startTime))) {
+      return Math.max(0, Number(mergedOptions.startTime));
+    }
+    const progressStartTime = Number(window.mediaProgressStartTime);
+    if (Number.isFinite(progressStartTime) && progressStartTime > 0) {
+      return Math.max(0, progressStartTime);
+    }
+    return null;
+  }
+
   function normalizeOptions(video, options = {}) {
     const datasetOptions = getDatasetOptions(video);
     const mergedOptions = {
@@ -91,7 +105,7 @@
     mergedOptions.disableFullscreen = parseBooleanOption(mergedOptions.disableFullscreen, defaultOptions.disableFullscreen);
     mergedOptions.parentClasses = typeof mergedOptions.parentClasses === 'string' ? mergedOptions.parentClasses : '';
     mergedOptions.parentStyle = typeof mergedOptions.parentStyle === 'string' ? mergedOptions.parentStyle : '';
-    mergedOptions.startTime = Number.isFinite(Number(mergedOptions.startTime)) ? Math.max(0, Number(mergedOptions.startTime)) : null;
+    mergedOptions.startTime = resolveConfiguredStartTime(mergedOptions);
     mergedOptions.audioStream = parseOptionalStreamIndex(mergedOptions.audioStream);
     mergedOptions.subtitleStream = parseOptionalStreamIndex(mergedOptions.subtitleStream);
     mergedOptions.subtitleFile = typeof mergedOptions.subtitleFile === 'string' ? mergedOptions.subtitleFile.trim() : '';
@@ -111,7 +125,7 @@
     return language.trim().toLowerCase().split(/[-_]/)[0];
   }
 
-  function getSelectedStreamParams(state) {
+  function getSelectedStreamParams(state, { excludeSubtitles = false } = {}) {
     const params = new URLSearchParams();
     if (!state) {
       return params;
@@ -119,11 +133,13 @@
     if (Number.isInteger(state.selectedAudioStream) && state.selectedAudioStream >= 0) {
       params.set('audio', String(state.selectedAudioStream));
     }
-    if (Number.isInteger(state.selectedSubtitleStream) && state.selectedSubtitleStream >= 0) {
-      params.set('sub', String(state.selectedSubtitleStream));
-    }
-    if (state.selectedSubtitleFile) {
-      params.set('subfile', state.selectedSubtitleFile);
+    if (!excludeSubtitles) {
+      if (Number.isInteger(state.selectedSubtitleStream) && state.selectedSubtitleStream >= 0) {
+        params.set('sub', String(state.selectedSubtitleStream));
+      }
+      if (state.selectedSubtitleFile) {
+        params.set('subfile', state.selectedSubtitleFile);
+      }
     }
     return params;
   }
@@ -172,6 +188,356 @@
     }
     const query = params.toString();
     return `http://localhost:9090/${videoPath}${query ? `?${query}` : ''}`;
+  }
+
+  function buildHlsPlaybackUrl(video, seekTime = null) {
+    const state = playerStates.get(video);
+    const videoPath = video.dataset.videoPath || getVideoPath(video);
+    const params = getSelectedStreamParams(state, { excludeSubtitles: true });
+    if (Number.isFinite(seekTime) && seekTime >= 0) {
+      params.set('t', String(seekTime));
+    }
+    const query = params.toString();
+    return `http://localhost:9090/hls/${videoPath}${query ? `?${query}` : ''}`;
+  }
+
+  function buildSubtitleVttUrl(video, streamIndex) {
+    const videoPath = video.dataset.videoPath || getVideoPath(video);
+    return `http://localhost:9090/subtitles/${videoPath}?stream=${streamIndex}`;
+  }
+
+  function getTranscodeBucketStart(targetTime) {
+    const numericTarget = Number(targetTime);
+    if (!Number.isFinite(numericTarget) || numericTarget <= 0) {
+      return 0;
+    }
+    return Math.floor(numericTarget / HLS_BUCKET_SECONDS) * HLS_BUCKET_SECONDS;
+  }
+
+  function shouldUseSegmentedPlayback(video) {
+    const mode = String(video.dataset.playbackMode || '').trim().toLowerCase();
+    return mode === 'transcode_audio' || mode === 'transcode_full';
+  }
+
+  async function ensureHlsLibrary() {
+    if (window.Hls) {
+      return window.Hls;
+    }
+    if (hlsLibraryPromise) {
+      return hlsLibraryPromise;
+    }
+    hlsLibraryPromise = new Promise((resolve, reject) => {
+      const existingScript = document.querySelector(`script[data-allwebplayer-hls="1"]`);
+      if (existingScript) {
+        existingScript.addEventListener('load', () => resolve(window.Hls || null), { once: true });
+        existingScript.addEventListener('error', () => reject(new Error('Failed to load HLS playback library')), { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = HLS_JS_URL;
+      script.async = true;
+      script.dataset.allwebplayerHls = '1';
+      script.addEventListener('load', () => {
+        if (window.Hls) {
+          resolve(window.Hls);
+          return;
+        }
+        reject(new Error('HLS playback library loaded but window.Hls is unavailable'));
+      }, { once: true });
+      script.addEventListener('error', () => reject(new Error('Failed to load HLS playback library')), { once: true });
+      document.head.appendChild(script);
+    }).catch((error) => {
+      hlsLibraryPromise = null;
+      throw error;
+    });
+    return hlsLibraryPromise;
+  }
+
+  function destroyHlsInstance(state) {
+    if (!state?.hlsInstance) {
+      return;
+    }
+    try {
+      state.hlsInstance.destroy();
+    } catch (error) {
+    }
+    state.hlsInstance = null;
+  }
+
+  function attachHlsNativeSubtitle(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    if (!shouldUseSegmentedPlayback(video)) {
+      if (state.hlsNativeSubtitleTrack) {
+        try { state.hlsNativeSubtitleTrack.remove(); } catch (e) {}
+        state.hlsNativeSubtitleTrack = null;
+        state.hlsNativeSubtitleUrl = null;
+      }
+      return;
+    }
+
+    const streamIndex = state.selectedSubtitleStream;
+    let vttUrl = null;
+    if (Number.isInteger(streamIndex) && streamIndex >= 0) {
+      vttUrl = buildSubtitleVttUrl(video, streamIndex);
+    }
+
+    if (state.hlsNativeSubtitleUrl === vttUrl) {
+      updateHlsSubtitleOffset(video);
+      return;
+    }
+
+    if (state.hlsNativeSubtitleTrack) {
+      try { state.hlsNativeSubtitleTrack.remove(); } catch (e) {}
+      state.hlsNativeSubtitleTrack = null;
+    }
+    state.hlsNativeSubtitleUrl = vttUrl;
+
+    if (!vttUrl) {
+      return;
+    }
+
+    const trackEl = document.createElement('track');
+    trackEl.kind = 'subtitles';
+    trackEl.label = 'Subtitles';
+    trackEl.setAttribute('crossorigin', 'anonymous');
+    trackEl.src = vttUrl;
+    video.appendChild(trackEl);
+    state.hlsNativeSubtitleTrack = trackEl;
+    trackEl.track.mode = 'showing';
+
+    trackEl.addEventListener('load', () => {
+      updateHlsSubtitleOffset(video);
+    }, { once: true });
+  }
+
+  function updateHlsSubtitleOffset(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+    if (shouldUseSegmentedPlayback(video)) {
+      state.seekSubtitleOffset = -(Number.isFinite(state.segmentStartTime) ? state.segmentStartTime : 0);
+    } else {
+      state.seekSubtitleOffset = 0;
+    }
+    applySubtitleOffset(video);
+  }
+
+  function markPlaybackReady(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+    state.isAttachingPlayback = false;
+    state.lastAttachErrorAt = 0;
+  }
+
+  function setLoading(video, isLoading) {
+    const state = playerStates.get(video);
+    if (!state) return;
+    state.container.classList.toggle('loading', isLoading);
+  }
+
+  function resolveLocalPlaybackTarget(absoluteSeekTime, segmentStartTime, preservePlayState) {
+    if (Number.isFinite(absoluteSeekTime)) {
+      return Math.max(0, absoluteSeekTime - segmentStartTime);
+    }
+    if (!preservePlayState) {
+      return 0;
+    }
+    return null;
+  }
+
+  async function attachPlaybackSource(video, sourceUrl, preservePlayState = false, absoluteSeekTime = null) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+
+    const currentAbsoluteSeekTime = Number.isFinite(absoluteSeekTime) ? absoluteSeekTime : null;
+    const currentBucketStart = Number.isFinite(currentAbsoluteSeekTime) ? getTranscodeBucketStart(currentAbsoluteSeekTime) : getTranscodeBucketStart(state.segmentStartTime ?? 0);
+    const currentAttachKey = `${sourceUrl}|${currentBucketStart}|${preservePlayState ? 'play' : 'pause'}`;
+    if (state.attachInFlightPromise && state.attachRequestKey === currentAttachKey) {
+      return state.attachInFlightPromise;
+    }
+    if (!state.isAttachingPlayback && state.currentPlaybackUrl === sourceUrl && shouldUseSegmentedPlayback(video) && state.segmentStartTime === currentBucketStart) {
+      if (Number.isFinite(currentAbsoluteSeekTime)) {
+        const localTarget = Math.max(0, currentAbsoluteSeekTime - currentBucketStart);
+        if (Math.abs((video.currentTime || 0) - localTarget) > 0.35) {
+          video.currentTime = localTarget;
+        }
+      }
+      if (preservePlayState && video.paused) {
+        video.play().catch(() => {});
+      }
+      return;
+    }
+
+    state.container.classList.add('loading');
+    state.isAttachingPlayback = true;
+    state.attachRequestKey = currentAttachKey;
+    state.attachGeneration = (state.attachGeneration || 0) + 1;
+    const attachGeneration = state.attachGeneration;
+
+    const finishAttach = async () => {
+      state.attachInFlightPromise = null;
+      if (state.attachGeneration === attachGeneration) {
+        markPlaybackReady(video);
+      }
+    };
+
+    state.attachInFlightPromise = (async () => {
+      clearError(video);
+
+      const shouldSegment = shouldUseSegmentedPlayback(video);
+      if (!shouldSegment) {
+        destroyHlsInstance(state);
+        state.segmentStartTime = 0;
+        state.currentPlaybackUrl = sourceUrl;
+        if ((video.currentSrc || video.src || video.getAttribute('src') || '') !== sourceUrl) {
+          if (!preservePlayState) {
+            try {
+              video.currentTime = 0;
+            } catch (error) {
+            }
+          }
+          video.src = sourceUrl;
+          video.load();
+        }
+        if (preservePlayState) {
+          video.addEventListener('loadedmetadata', () => video.play().catch(() => {}), { once: true });
+        }
+        return;
+      }
+
+      const segmentStartTime = currentBucketStart;
+      state.segmentStartTime = segmentStartTime;
+      state.pendingSeekTime = segmentStartTime;
+      state.loadedSeekWindows = [];
+
+      const canUseNativeHls = video.canPlayType('application/vnd.apple.mpegurl');
+      if (canUseNativeHls) {
+        destroyHlsInstance(state);
+        state.currentPlaybackUrl = sourceUrl;
+        if ((video.currentSrc || video.src || video.getAttribute('src') || '') !== sourceUrl) {
+          if (!preservePlayState) {
+            try {
+              video.currentTime = 0;
+            } catch (error) {
+            }
+          }
+          video.src = sourceUrl;
+          video.load();
+        }
+        const localTarget = resolveLocalPlaybackTarget(currentAbsoluteSeekTime, segmentStartTime, preservePlayState);
+        video.addEventListener('loadedmetadata', () => {
+          if (state.attachGeneration !== attachGeneration) {
+            return;
+          }
+          if (Number.isFinite(localTarget)) {
+            video.currentTime = localTarget;
+          }
+          if (preservePlayState) {
+            video.play().catch(() => {});
+          }
+          updateHlsSubtitleOffset(video);
+        }, { once: true });
+        return;
+      }
+
+      const Hls = await ensureHlsLibrary();
+      if (!Hls || !Hls.isSupported()) {
+        throw new Error('This browser does not support segmented HLS playback for transcoded media');
+      }
+
+      destroyHlsInstance(state);
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        autoStartLoad: false,
+        backBufferLength: 90,
+        maxBufferLength: 60,
+        maxMaxBufferLength: 120,
+        manifestLoadingMaxRetry: 4,
+        levelLoadingMaxRetry: 4,
+        fragLoadingMaxRetry: 8,
+        fragLoadingRetryDelay: 300,
+      });
+      state.hlsInstance = hls;
+      state.currentPlaybackUrl = sourceUrl;
+
+      let hlsMediaErrorCount = 0;
+      hls.on(Hls.Events.ERROR, async (_event, data) => {
+        if (state.attachGeneration !== attachGeneration || !data?.fatal) {
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          try {
+            hls.startLoad();
+            return;
+          } catch (error) {
+          }
+        }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hlsMediaErrorCount += 1;
+          if (hlsMediaErrorCount === 1) {
+            try {
+              hls.recoverMediaError();
+              return;
+            } catch (error) {
+            }
+          } else if (hlsMediaErrorCount === 2) {
+            try {
+              hls.swapAudioCodec();
+              hls.recoverMediaError();
+              return;
+            } catch (error) {
+            }
+          }
+        }
+        state.lastAttachErrorAt = Date.now();
+        await showServerOrMediaError(video, 'Segmented playback failed. Try seeking to a different position.', new Error(data.details || 'HLS playback failed'));
+      });
+
+      const localTarget = resolveLocalPlaybackTarget(currentAbsoluteSeekTime, segmentStartTime, preservePlayState);
+      if (Number.isFinite(localTarget) && !preservePlayState) {
+        try {
+          video.currentTime = localTarget;
+        } catch (error) {
+        }
+      }
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+        if (state.attachGeneration !== attachGeneration) {
+          return;
+        }
+        hls.loadSource(sourceUrl);
+      });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (state.attachGeneration !== attachGeneration) {
+          return;
+        }
+        const startAt = Number.isFinite(localTarget) ? localTarget : 0;
+        hls.startLoad(startAt);
+        if (Number.isFinite(localTarget)) {
+          video.currentTime = localTarget;
+        }
+        if (preservePlayState) {
+          video.play().catch(() => {});
+        }
+        updateHlsSubtitleOffset(video);
+      });
+    })();
+
+    try {
+      await state.attachInFlightPromise;
+    } finally {
+      await finishAttach();
+    }
   }
 
   function getLoadedRangeEnd(video) {
@@ -632,8 +998,9 @@
     offOption.textContent = 'Subtitles off';
     state.subtitleSelect.appendChild(offOption);
 
+    const useNativeSubsForHls = shouldUseSegmentedPlayback(video);
     (state.availableSubtitleStreams || []).forEach((stream, index) => {
-      if (stream?.burn_supported === false) {
+      if (!useNativeSubsForHls && stream?.burn_supported === false) {
         return;
       }
       const option = document.createElement('option');
@@ -674,6 +1041,16 @@
       return;
     }
 
+    if (shouldUseSegmentedPlayback(video)) {
+      attachHlsNativeSubtitle(video);
+      const nativeTracks = Array.from(video.textTracks || []);
+      const hlsTrackObj = state.hlsNativeSubtitleTrack?.track ?? null;
+      nativeTracks.forEach((track) => {
+        track.mode = (track === hlsTrackObj) ? 'showing' : 'disabled';
+      });
+      return;
+    }
+
     const shouldDisableTracks = video.dataset.playbackMode !== 'direct' || Boolean(state.selectedSubtitleStream) || Boolean(state.selectedSubtitleFile);
     const nativeTracks = Array.from(video.textTracks || []);
     nativeTracks.forEach((track) => {
@@ -699,7 +1076,7 @@
       return;
     }
 
-    const offset = Number(state.subtitleOffsetSeconds) || 0;
+    const offset = (Number(state.seekSubtitleOffset) || 0) + (Number(state.subtitleOffsetSeconds) || 0);
     const nativeTracks = Array.from(video.textTracks || []);
     nativeTracks.forEach((track) => {
       const cues = Array.from(track?.cues || []);
@@ -760,15 +1137,12 @@
     renderDebugInfo(video);
 
     const targetTime = preserveTime ? getDisplayCurrentTime(video, state.totalDuration || video.duration) : null;
-    const nextUrl = buildPlaybackUrl(video, targetTime);
-    const currentUrl = video.currentSrc || video.src || video.getAttribute('src') || '';
-    if (currentUrl !== nextUrl) {
+    const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, targetTime) : buildPlaybackUrl(video, targetTime);
+    const currentUrl = state.currentPlaybackUrl || video.currentSrc || video.src || video.getAttribute('src') || '';
+    if (currentUrl !== nextUrl || shouldUseSegmentedPlayback(video)) {
       const wasPlaying = preserveTime ? !video.paused : false;
-      video.src = nextUrl;
-      video.load();
-      if (wasPlaying) {
-        video.addEventListener('loadedmetadata', () => video.play(), { once: true });
-      }
+      await attachPlaybackSource(video, nextUrl, wasPlaying, targetTime);
+      state.currentPlaybackUrl = nextUrl;
     }
 
     return playbackInfo;
@@ -933,9 +1307,8 @@
     const targetTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
     try {
       await refreshPlaybackState(video, false);
-      const nextUrl = buildPlaybackUrl(video, targetTime);
-      video.src = nextUrl;
-      video.load();
+      const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, targetTime) : buildPlaybackUrl(video, targetTime);
+      await attachPlaybackSource(video, nextUrl, !video.paused, targetTime);
     } catch (error) {
       await showServerOrMediaError(video, 'Failed to recover playback', error);
     }
@@ -1055,7 +1428,8 @@
 
     if (video.dataset.playbackMode !== 'direct' && Number.isFinite(state.pendingSeekTime)) {
       const localCurrent = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const displayCurrent = state.pendingSeekTime + localCurrent;
+      const baseTime = Number.isFinite(state.segmentStartTime) ? state.segmentStartTime : state.pendingSeekTime;
+      const displayCurrent = baseTime + localCurrent;
       return Number.isFinite(totalDuration) ? Math.min(displayCurrent, totalDuration) : displayCurrent;
     }
 
@@ -1142,7 +1516,10 @@
       }
 
       state.posterObjectUrl = URL.createObjectURL(blob);
-      video.setAttribute('poster', state.posterObjectUrl);
+      if (state.posterOverlay && state.posterActive) {
+        state.posterOverlay.style.backgroundImage = `url("${state.posterObjectUrl}")`;
+        state.posterOverlay.classList.remove('hidden');
+      }
     } catch (error) {
       if (state.posterRequestId !== posterRequestId) {
         return;
@@ -1161,26 +1538,20 @@
     }
 
     state.posterActive = true;
-    video.setAttribute('poster', 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==');
   }
 
   function restorePoster(video) {
     const state = playerStates.get(video);
-    if (!state || !state.posterActive) {
-      return;
-    }
+    if (!state) return;
 
     if (state.posterObjectUrl) {
       URL.revokeObjectURL(state.posterObjectUrl);
       state.posterObjectUrl = null;
     }
-
-    if (state.originalPoster) {
-      video.setAttribute('poster', state.originalPoster);
-    } else {
-      video.removeAttribute('poster');
-    }
     state.posterActive = false;
+    if (state.posterOverlay) {
+      state.posterOverlay.classList.add('hidden');
+    }
   }
 
   async function renderPausedFrame(video) {
@@ -1202,10 +1573,13 @@
 
     const pendingSeekContext = state.pendingSeekContext;
     state.pendingSeekContext = null;
-    restorePoster(video);
 
     state.pendingSeekTime = pendingSeekContext.targetTime;
+    if (shouldUseSegmentedPlayback(video)) {
+      state.segmentStartTime = getTranscodeBucketStart(pendingSeekContext.targetTime);
+    }
     rememberLoadedSeekWindow(video);
+    updateHlsSubtitleOffset(video);
 
     if (!pendingSeekContext.wasPlaying) {
       renderPausedFrame(video);
@@ -1229,6 +1603,38 @@
       if (wasPlaying) {
         video.play();
       }
+      return;
+    }
+
+    if (shouldUseSegmentedPlayback(video)) {
+      const currentBucketStart = Number.isFinite(state?.segmentStartTime) ? state.segmentStartTime : getTranscodeBucketStart(getDisplayCurrentTime(video, state?.totalDuration || video.duration));
+      const targetBucketStart = getTranscodeBucketStart(targetTime);
+      if (currentBucketStart === targetBucketStart) {
+        if (state) {
+          state.pendingSeekTime = currentBucketStart;
+          state.segmentStartTime = currentBucketStart;
+          state.pendingSeekContext = { wasPlaying, targetTime };
+        }
+        video.currentTime = Math.max(0, targetTime - currentBucketStart);
+        if (wasPlaying) {
+          video.play().catch(() => {});
+        }
+        return;
+      }
+      if (state) {
+        state.pendingSeekTime = targetBucketStart;
+        state.segmentStartTime = targetBucketStart;
+        state.pendingSeekContext = { wasPlaying, targetTime };
+        updateTimeDisplay(video, state.totalDuration || video.duration, state.timeDisplay);
+        updateSeekBar(video, state.seekBar, state.totalDuration || video.duration);
+      }
+      prepareSeekPoster(video);
+      updateSeekPoster(video, targetTime);
+      const nextUrl = buildHlsPlaybackUrl(video, targetTime);
+      attachPlaybackSource(video, nextUrl, wasPlaying, targetTime).catch(async (error) => {
+        restorePoster(video);
+        await showServerOrMediaError(video, 'Segmented seek failed', error);
+      });
       return;
     }
 
@@ -1430,7 +1836,7 @@
     const sourceWidth = getVideoWidthValue(video);
 
     const container = document.createElement('div');
-    container.className = 'allWebPlayer-container';
+    container.className = 'allWebPlayer-container loading';
     const parentClasses = resolvedOptions.parentClasses
       .split(/\s+/)
       .map((className) => className.trim())
@@ -1663,6 +2069,14 @@
 
     errorDiv.append(errorMessage, retryButton);
 
+    const initialPosterSrc = video.getAttribute('poster') || '';
+    const posterOverlay = document.createElement('div');
+    posterOverlay.className = 'poster-overlay';
+    if (initialPosterSrc) {
+      posterOverlay.style.backgroundImage = `url("${initialPosterSrc}")`;
+      video.removeAttribute('poster');
+    }
+
     const seekBar = document.createElement('input');
     seekBar.id = 'seekBar';
     seekBar.type = 'range';
@@ -1693,6 +2107,7 @@
     const parent = video.parentNode;
     parent.insertBefore(container, video);
     container.appendChild(video);
+    container.appendChild(posterOverlay);
     container.appendChild(controls);
     container.appendChild(settingsPanel);
     container.appendChild(debugPanel);
@@ -1729,7 +2144,9 @@
       pendingSeekContext: null,
       hideControlsTimer: null,
       lastVolume: getSafeVolume(video) > 0 ? getSafeVolume(video) : 1,
-      originalPoster: video.getAttribute('poster') || '',
+      posterOverlay,
+      originalPosterUrl: initialPosterSrc ? `url("${initialPosterSrc}")` : '',
+      originalPoster: initialPosterSrc,
       posterActive: false,
       posterRequestId: 0,
       posterObjectUrl: null,
@@ -1747,10 +2164,20 @@
       isSettingsPanelOpen: false,
       isDebugPanelOpen: false,
       isDebugExpanded: false,
+      currentPlaybackUrl: '',
+      hlsInstance: null,
+      isAttachingPlayback: false,
+      attachInFlightPromise: null,
+      attachRequestKey: '',
+      attachGeneration: 0,
+      lastAttachErrorAt: 0,
+      segmentStartTime: 0,
       loadedSeekWindows: [],
-      subtitleOffsetSeconds: 0,
+      seekSubtitleOffset: 0,
       subtitleOffsetSlider,
       subtitleOffsetValue,
+      hlsNativeSubtitleTrack: null,
+      hlsNativeSubtitleUrl: null,
     };
     playerStates.set(video, state);
 
@@ -1905,6 +2332,10 @@
       }
     });
     video.addEventListener('error', async () => {
+      const currentState = playerStates.get(video);
+      if (currentState?.hlsInstance) {
+        return;
+      }
       restorePoster(video);
       await showServerOrMediaError(video, 'Media file is corrupt, unavailable, or the transcoder failed');
     });
@@ -1920,8 +2351,16 @@
     video.addEventListener('loadeddata', () => {
       handleSeekLoadedFrame(video);
     });
+    video.addEventListener('waiting', () => {
+      setLoading(video, true);
+    });
+    video.addEventListener('playing', () => {
+      restorePoster(video);
+      setLoading(video, false);
+    });
     video.addEventListener('canplay', () => {
       handleSeekLoadedFrame(video);
+      setLoading(video, false);
     });
     video.addEventListener('progress', () => {
       rememberLoadedSeekWindow(video);
@@ -1975,6 +2414,11 @@
       syncAudioSelect(video);
       syncSubtitleSelect(video);
       renderDebugInfo(video);
+      if (!state.currentPlaybackUrl) {
+        const initialUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, resolvedOptions.startTime) : buildPlaybackUrl(video, resolvedOptions.startTime);
+        await attachPlaybackSource(video, initialUrl, false, resolvedOptions.startTime);
+        state.currentPlaybackUrl = initialUrl;
+      }
       await applyInitialStartTime(video);
     } catch (error) {
       console.error('Error getting playback mode:', error);
@@ -2064,6 +2508,9 @@
       }
       syncSubtitleSelect(video);
       syncNativeTextTracks(video);
+      if (shouldUseSegmentedPlayback(video)) {
+        return state;
+      }
       return refreshPlaybackState(video, true);
     },
     setSubtitleFile: async (video, subtitleFile) => {
@@ -2083,4 +2530,11 @@
       return refreshPlaybackState(video, true);
     },
   };
+
+  window.addEventListener('beforeunload', () => {
+    document.querySelectorAll('video.allWebPlayer').forEach((video) => {
+      const state = playerStates.get(video);
+      destroyHlsInstance(state);
+    });
+  });
 })();

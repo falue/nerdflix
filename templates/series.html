@@ -17,15 +17,17 @@
     
     {% if is_episode_page %}
     <h4 style="color: #aaa; margin-bottom: 0.5rem;">S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}</h4>
-<!-- Set current media ID for episode pages -->
-<script>
-    window.currentMediaId = '{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}';
-</script>
+    <script id="series-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
+    <script>
+        const seriesPlayerMeta = JSON.parse(document.getElementById('series-player-meta').textContent);
+        window.currentMediaId = seriesPlayerMeta.currentMediaId;
+        window.tmdbId = seriesPlayerMeta.tmdbId;
+    </script>
 
-<script id="series-player-config" type="application/json">{{ {'originalLanguage': (original_language|default('', true))}|tojson }}</script>
-
-<div class="video-container" style="margin-top: 2rem; ">
+    <div class="video-container" style="margin-top: 2rem; ">
         <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
+        <div id="player-smarttv" onclick="if (typeof player !== 'undefined') { player.play(); player.requestFullscreen(); }">
+        </div>
         <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% if video_files and video_files|length > 0 %}
             {% for video in video_files %}
@@ -291,6 +293,16 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script id="series-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
+<script>
+    const seriesPlayerConfig = JSON.parse(document.getElementById('series-player-config').textContent);
+    window.subtitleTracks = seriesPlayerConfig.subtitleTracks;
+    window.originalLanguage = seriesPlayerConfig.originalLanguage;
+</script>
+
 <script>
 function toggleWatched() {
         if (!window.currentMediaId) return;
@@ -447,16 +459,13 @@ function toggleWatched() {
             return;
         }
 
-        const seriesPlayerConfigElement = document.getElementById('series-player-config');
-        const seriesPlayerConfig = seriesPlayerConfigElement ? JSON.parse(seriesPlayerConfigElement.textContent) : { originalLanguage: '' };
-
         await window.AllWebPlayer.init({
             swapPosterOnSeek: true,
             parentClasses: 'focusable',
             parentStyle: '',
             disableFullscreen: false,
             startTime: 0,
-            preferredAudioLanguage: seriesPlayerConfig.originalLanguage,
+            preferredAudioLanguage: window.originalLanguage,
             onTimeUpdate: seriesPlayerTimeUpdate,
             onEnded: seriesPlayerEnded,
             onSelectSubtitleTrack: seriesPlayerSelectSubtitleTrack,
@@ -464,5 +473,4 @@ function toggleWatched() {
         });
     });
 </script>
-<script id="subtitle-tracks-data" type="application/json">{{ subtitle_tracks|tojson }}</script>
 {% endblock %}

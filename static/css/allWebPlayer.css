@@ -20,11 +20,75 @@
     object-fit: contain;
 }
 
+.allWebPlayer-container.loading:after,
+.allWebPlayer-container.loading:before {
+    content: "";
+    width: 4em;
+    height: 4em;
+    background-image: url(../images/allWebPlayer-icons/moon.svg);
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    opacity: 0.9;
+    mix-blend-mode: difference;
+}
+.allWebPlayer-container.loading:before {
+    animation: spin 1s linear infinite;
+    /* https://angel-rs.github.io/css-color-filter-generator/ */
+    filter: blur(1px) brightness(0) saturate(100%) invert(29%) sepia(29%) saturate(1740%) hue-rotate(320deg) brightness(118%) contrast(87%);
+}
+.allWebPlayer-container.loading:after {
+    z-index: 11;
+    animation: spinBackwards 1666ms linear infinite;
+    /* https://angel-rs.github.io/css-color-filter-generator/ */
+    filter: blur(1px) brightness(0) saturate(100%) invert(47%) sepia(62%) saturate(2721%) hue-rotate(184deg) brightness(100%) contrast(91%);
+}
+
+@keyframes spin {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes spinBackwards {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+    to {
+        transform: translate(-50%, -50%) rotate(-360deg);
+    }
+}
+
 video.allWebPlayer {
     width: 100%;
     aspect-ratio: 16/9;
     background-color: black;
     display: block;
+}
+
+.allWebPlayer-container .poster-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    aspect-ratio: 16/9;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+    pointer-events: none;
+    z-index: 2;
+    transition: opacity 0.2s ease;
+}
+.allWebPlayer-container .poster-overlay.hidden {
+    opacity: 0;
 }
 
 .allWebPlayer-container .controls {

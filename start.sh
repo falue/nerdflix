@@ -59,14 +59,17 @@ else
     fi
 fi
 
+# Use the homebrew python3 that has Flask installed
+PYTHON3=$(which python3.13 2>/dev/null || which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3)
+
 # Start Python media server with watcher and WebSocket
 echo "🎬 Starting Python media server with file watcher..."
-python3 main.py server --no-caddy > /tmp/media_server.log 2>&1 &
+$PYTHON3 main.py server --no-caddy > /tmp/media_server.log 2>&1 &
 MEDIA_SERVER_PID=$!
 
 # Start transcode server
 echo "🎞️  Starting transcode server..."
-python3 scripts/transcode_server.py > /tmp/transcode_server.log 2>&1 &
+$PYTHON3 scripts/transcode_server.py > /tmp/transcode_server.log 2>&1 &
 TRANSCODE_SERVER_PID=$!
 
 # Wait a moment for media server to start
