@@ -156,9 +156,9 @@
 
     try {
       const resolvedUrl = new URL(trimmed, window.location.href);
-      return resolvedUrl.pathname;
+      return decodeURIComponent(resolvedUrl.pathname);
     } catch (error) {
-      return trimmed;
+      return decodeURIComponent(trimmed);
     }
   }
 
@@ -272,17 +272,35 @@
 
     if (!shouldUseSegmentedPlayback(video)) {
       if (state.hlsNativeSubtitleTrack) {
+        try { state.hlsNativeSubtitleTrack.track.mode = 'disabled'; } catch (e) {}
         try { state.hlsNativeSubtitleTrack.remove(); } catch (e) {}
         state.hlsNativeSubtitleTrack = null;
         state.hlsNativeSubtitleUrl = null;
+        if (state.hlsNativeSubtitleBlobUrl) {
+          URL.revokeObjectURL(state.hlsNativeSubtitleBlobUrl);
+          state.hlsNativeSubtitleBlobUrl = null;
+        }
       }
       return;
     }
+
+    // Remove any <track> elements not managed by us (e.g. from the HTML template)
+    // so the browser cannot auto-enable them alongside our managed track.
+    Array.from(video.querySelectorAll('track')).forEach((el) => {
+      if (el !== state.hlsNativeSubtitleTrack) {
+        try { el.track.mode = 'disabled'; } catch (e) {}
+        try { el.remove(); } catch (e) {}
+      }
+    });
 
     const streamIndex = state.selectedSubtitleStream;
     let vttUrl = null;
     if (Number.isInteger(streamIndex) && streamIndex >= 0) {
       vttUrl = buildSubtitleVttUrl(video, streamIndex);
+    } else if (state.selectedSubtitleFile) {
+      try {
+        vttUrl = new URL(state.selectedSubtitleFile, window.location.href).href;
+      } catch (e) {}
     }
 
     if (state.hlsNativeSubtitleUrl === vttUrl) {
@@ -291,8 +309,13 @@
     }
 
     if (state.hlsNativeSubtitleTrack) {
+      try { state.hlsNativeSubtitleTrack.track.mode = 'disabled'; } catch (e) {}
       try { state.hlsNativeSubtitleTrack.remove(); } catch (e) {}
       state.hlsNativeSubtitleTrack = null;
+      if (state.hlsNativeSubtitleBlobUrl) {
+        URL.revokeObjectURL(state.hlsNativeSubtitleBlobUrl);
+        state.hlsNativeSubtitleBlobUrl = null;
+      }
     }
     state.hlsNativeSubtitleUrl = vttUrl;
 
@@ -303,15 +326,28 @@
     const trackEl = document.createElement('track');
     trackEl.kind = 'subtitles';
     trackEl.label = 'Subtitles';
-    trackEl.setAttribute('crossorigin', 'anonymous');
-    trackEl.src = vttUrl;
     video.appendChild(trackEl);
     state.hlsNativeSubtitleTrack = trackEl;
-    trackEl.track.mode = 'showing';
 
-    trackEl.addEventListener('load', () => {
-      updateHlsSubtitleOffset(video);
-    }, { once: true });
+    // Fetch the VTT via JS (CORS fetch works) then hand the track a blob: URL
+    // to avoid browsers blocking cross-origin <track src> loading.
+    fetch(vttUrl)
+      .then((r) => r.ok ? r.blob() : Promise.reject(r.status))
+      .then((blob) => {
+        if (state.hlsNativeSubtitleTrack !== trackEl) {
+          return;
+        }
+        if (state.hlsNativeSubtitleBlobUrl) {
+          URL.revokeObjectURL(state.hlsNativeSubtitleBlobUrl);
+        }
+        state.hlsNativeSubtitleBlobUrl = URL.createObjectURL(blob);
+        trackEl.src = state.hlsNativeSubtitleBlobUrl;
+        trackEl.track.mode = 'showing';
+        trackEl.addEventListener('load', () => {
+          updateHlsSubtitleOffset(video);
+        }, { once: true });
+      })
+      .catch(() => {});
   }
 
   function updateHlsSubtitleOffset(video) {
@@ -1089,6 +1125,11 @@
         cue.startTime = Math.max(0, existingState.startTime + offset);
         cue.endTime = Math.max(cue.startTime, existingState.endTime + offset);
       });
+      // Force the browser to re-evaluate which cue is active at the current time.
+      if (track.mode === 'showing') {
+        track.mode = 'hidden';
+        track.mode = 'showing';
+      }
     });
   }
 
@@ -2182,6 +2223,7 @@
       subtitleOffsetValue,
       hlsNativeSubtitleTrack: null,
       hlsNativeSubtitleUrl: null,
+      hlsNativeSubtitleBlobUrl: null,
     };
     playerStates.set(video, state);
 
@@ -2528,7 +2570,7 @@
       }
       syncSubtitleSelect(video);
       syncNativeTextTracks(video);
-      if (canUseNativeExternalSubtitles(video)) {
+      if (canUseNativeExternalSubtitles(video) || shouldUseSegmentedPlayback(video)) {
         return state;
       }
       return refreshPlaybackState(video, true);

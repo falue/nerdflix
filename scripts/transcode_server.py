@@ -100,10 +100,11 @@ def safe_subtitle_path(relative_path: str) -> Path:
         normalized_path = parsed_url.path
 
     normalized_path = normalized_path.lstrip("/")
-    candidate = (OUTPUT_ROOT / normalized_path).resolve()
-    root = OUTPUT_ROOT
+    # Subtitle files may live in the media tree or the output tree.
+    candidate = (BASE_DIR / normalized_path).resolve()
+    allowed_roots = (str(MEDIA_ROOT), str(OUTPUT_ROOT))
 
-    if not str(candidate).startswith(str(root)):
+    if not any(str(candidate).startswith(r) for r in allowed_roots):
         raise ValueError("Path escapes subtitle roots")
     if candidate.suffix.lower() not in ALLOWED_SUBTITLE_EXTENSIONS:
         raise ValueError("Unsupported subtitle file")
@@ -127,6 +128,13 @@ def build_cors_headers() -> dict[str, str]:
 def apply_cors_headers(response):
     for k, v in build_cors_headers().items():
         response.headers[k] = v
+    return response
+
+
+@app.after_request
+def _add_cors_to_all(response):
+    for k, v in build_cors_headers().items():
+        response.headers.setdefault(k, v)
     return response
 
 
