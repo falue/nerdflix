@@ -1581,7 +1581,7 @@
     rememberLoadedSeekWindow(video);
     updateHlsSubtitleOffset(video);
 
-    if (!pendingSeekContext.wasPlaying) {
+    if (!pendingSeekContext.wasPlaying && video.paused) {
       renderPausedFrame(video);
     }
   }
