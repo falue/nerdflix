@@ -1,4 +1,5 @@
 (() => {
+  const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
   const subtitleCueOffsetState = new WeakMap();
@@ -176,7 +177,7 @@
   function buildProbeUrl(videoPath, state) {
     const params = getSelectedStreamParams(state);
     const query = params.toString();
-    return `http://localhost:9090/probe/${videoPath}${query ? `?${query}` : ''}`;
+    return `${TRANSCODE_BASE}/probe/${videoPath}${query ? `?${query}` : ''}`;
   }
 
   function buildPlaybackUrl(video, seekTime = null) {
@@ -187,7 +188,7 @@
       params.set('t', String(seekTime));
     }
     const query = params.toString();
-    return `http://localhost:9090/${videoPath}${query ? `?${query}` : ''}`;
+    return `${TRANSCODE_BASE}/${videoPath}${query ? `?${query}` : ''}`;
   }
 
   function buildHlsPlaybackUrl(video, seekTime = null) {
@@ -198,12 +199,12 @@
       params.set('t', String(seekTime));
     }
     const query = params.toString();
-    return `http://localhost:9090/hls/${videoPath}${query ? `?${query}` : ''}`;
+    return `${TRANSCODE_BASE}/hls/${videoPath}${query ? `?${query}` : ''}`;
   }
 
   function buildSubtitleVttUrl(video, streamIndex) {
     const videoPath = video.dataset.videoPath || getVideoPath(video);
-    return `http://localhost:9090/subtitles/${videoPath}?stream=${streamIndex}`;
+    return `${TRANSCODE_BASE}/subtitles/${videoPath}?stream=${streamIndex}`;
   }
 
   function getTranscodeBucketStart(targetTime) {
@@ -1248,7 +1249,7 @@
     }
 
     try {
-      const response = await fetch('http://localhost:9090/health');
+      const response = await fetch(`${TRANSCODE_BASE}/health`);
       serverReachableCache = response.ok;
       return serverReachableCache;
     } catch (error) {
@@ -1266,7 +1267,7 @@
       err.isNetworkError = true;
       const serverReachable = await checkServerReachable();
       if (!serverReachable) {
-        err.message = 'Media server is not reachable at http://localhost:9090';
+        err.message = `Media server is not reachable at ${TRANSCODE_BASE}`;
       } else if (!err.message || err.message === 'Failed to fetch') {
         err.message = `${fallbackMessage} (request failed, unsupported media or CORS error)`;
       }
@@ -1363,7 +1364,7 @@
 
     const serverReachable = await checkServerReachable();
     if (!serverReachable) {
-      setError(video, 'Media server is not reachable at http://localhost:9090');
+      setError(video, `Media server is not reachable at ${TRANSCODE_BASE}`);
       return;
     }
 
@@ -1372,7 +1373,7 @@
 
   async function getVideoDuration(videoPath, video) {
     const data = await fetchJsonOrThrow(
-      `http://localhost:9090/duration/${videoPath}`,
+      `${TRANSCODE_BASE}/duration/${videoPath}`,
       'Failed to get video', // this is the first error that fails.
       video,
     );
@@ -1405,7 +1406,7 @@
       return url.pathname.replace(/^\//, '').replace(/^media\//, '');
     } catch (error) {
       return src
-        .replace('http://localhost:9090/', '')
+        .replace(TRANSCODE_BASE + '/', '')
         .replace(/^\//, '')
         .replace(/^media\//, '')
         .split('?')[0]
@@ -1514,7 +1515,7 @@
     if (Number.isFinite(height) && height > 0) {
       params.set('h', String(Math.round(height)));
     }
-    return `http://localhost:9090/still/${videoPath}?${params.toString()}`;
+    return `${TRANSCODE_BASE}/still/${videoPath}?${params.toString()}`;
   }
 
   function getPreviewDimensions(video) {

@@ -16,7 +16,7 @@
         </div>
         <video class="allWebPlayer" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% for video in video_files %}
-            <source src="http://localhost:9090{{video.path}}">
+            <source src="{{video.path}}">
             {% endfor %}
             
             {% if subtitle_tracks and subtitle_tracks|length > 0 %}

@@ -31,7 +31,7 @@
         <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
             {% if video_files and video_files|length > 0 %}
             {% for video in video_files %}
-            <source src="http://localhost:9090{{video.path}}">
+            <source src="{{video.path}}">
             {% endfor %}
             {% endif %}
             
