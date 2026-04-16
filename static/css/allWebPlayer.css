@@ -139,25 +139,22 @@ video.allWebPlayer {
 .allWebPlayer-container button {
     font-family: inherit;
 }
+.allWebPlayer-container button:focus {
+    outline: none;
+}
 
-.allWebPlayer-container .controls button {
+.allWebPlayer-container button {
     border: none;
     background-color: rgba(255, 255, 255, 0.3);
-    color: white;
+    color: inherit; /* important! */
     cursor: pointer;
     border-radius: 666px;
     padding: 0.25em;
-    min-width: 1.755em;
     display: block;
 }
 
 .allWebPlayer-container .controls button:hover {
     background-color: rgba(255, 255, 255, 0.2);
-}
-
-.allWebPlayer-container .settingsButton {
-    font-size: 1rem;
-    line-height: 1;
 }
 
 .allWebPlayer-container .selectTrigger {
@@ -220,6 +217,74 @@ video.allWebPlayer {
     min-width: 0;
 }
 
+/* Player control button icons */
+/* Source: https://www.svgrepo.com/collection/wolf-kit-solid-glyph-icons */
+.allWebPlayer-container .iconButton {
+    width: 1.6rem;
+}
+.allWebPlayer-container .iconButton:before {
+    content: "██";
+    white-space: nowrap;
+    color: inherit;
+    user-select: none;
+    mask-size: 60%;
+    mask-repeat: no-repeat;
+    mask-position: .125em center;
+}
+
+/* Play/pause */
+.allWebPlayer-container .playButton:before {
+    mask-image: url(../images/allWebPlayer-icons/media-play.svg);
+}
+.allWebPlayer-container .playButton.playing:before {
+    mask-image: url(../images/allWebPlayer-icons/media-pause.svg);
+}
+/* Seek back 30s */
+.allWebPlayer-container .seekBack30Button:before {
+    mask-image: url(../images/allWebPlayer-icons/media-backward-fast.svg);
+}
+/* Seek back 5s */
+.allWebPlayer-container .seekBack5Button:before {
+    mask-image: url(../images/allWebPlayer-icons/media-backward.svg);
+}
+/* Seek forward 5s */
+.allWebPlayer-container .seekForward5Button:before {
+    mask-image: url(../images/allWebPlayer-icons/media-forward.svg);
+}
+/* Seek forward 30s */
+.allWebPlayer-container .seekForward30Button:before {
+    mask-image: url(../images/allWebPlayer-icons/media-forward-fast.svg);
+}
+/* Fullscreen */
+.allWebPlayer-container .fullscreenButton:before {
+    mask-image: url(../images/allWebPlayer-icons/fullscreen-alt.svg);
+}
+.allWebPlayer-container.is-fullscreen .fullscreenButton:before {
+    mask-image: url(../images/allWebPlayer-icons/fullscreen-exit-alt.svg);
+}
+/* Mute */
+.allWebPlayer-container .muteButton:before {
+    mask-image: url(../images/allWebPlayer-icons/speaker-wave-2.svg);
+}
+.allWebPlayer-container .muteButton.muted:before {
+    mask-image: url(../images/allWebPlayer-icons/speaker-xmark.svg);
+}
+/* Language */
+.allWebPlayer-container .audioButton:before {
+    mask-image: url(../images/allWebPlayer-icons/language-alphabet-translation.svg);
+}
+/* Subtitles */
+.allWebPlayer-container .subtitleButton:before {
+    mask-image: url(../images/allWebPlayer-icons/subtitles.svg);
+}
+/* Settings */
+.allWebPlayer-container .settingsButton:before {
+    mask-image: url(../images/allWebPlayer-icons/gear.svg);
+}
+.allWebPlayer-container .settingsCloseButton:before {
+    mask-image: url(../images/allWebPlayer-icons/xmark-small.svg);
+}
+
 /* container of mute/unmute and vol slider */
 /* stack vertical please */
 .allWebPlayer-container .volume {
@@ -229,6 +294,7 @@ video.allWebPlayer {
     justify-content: center;
     flex: 0 0 auto;
     border-radius: 666px;
+    z-index: 3;
 }
 
 .allWebPlayer-container .volume button {

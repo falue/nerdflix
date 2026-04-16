@@ -442,8 +442,6 @@ a:focus {
 .video-container {
     position: relative;
     width: 100%;
-    background: #000;
-    border-radius: 8px;
     overflow: hidden;
     outline: none;
 }

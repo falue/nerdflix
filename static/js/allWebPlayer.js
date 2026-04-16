@@ -1392,7 +1392,7 @@
   }
 
   function updatePlayPauseButton(video, button) {
-    button.textContent = video.paused ? '▶︎' : '⏸︎';
+    button.classList.toggle('playing', !video.paused);
   }
 
   function getSafeVolume(video) {
@@ -1412,12 +1412,7 @@
     const effectiveVolume = video.muted ? 0 : currentVolume;
     state.volumeSlider.value = String(Math.round(effectiveVolume * 100));
 
-    if (video.muted || effectiveVolume === 0) {
-      state.muteButton.textContent = '🔇';
-      return;
-    }
-
-    state.muteButton.textContent = '🔈';
+    state.muteButton.classList.toggle('muted', video.muted || effectiveVolume === 0);
   }
 
   function getDisplayCurrentTime(video, totalDuration) {
@@ -1857,34 +1852,41 @@
 
     const toggleButton = document.createElement('button');
     toggleButton.type = 'button';
-    toggleButton.textContent = '▶︎';
+    toggleButton.className = 'playButton iconButton';
+    // toggleButton.textContent = '▶︎';
 
     const seekBack30Button = document.createElement('button');
     seekBack30Button.type = 'button';
-    seekBack30Button.textContent = '-30s';
+    seekBack30Button.className = 'seekBack30Button iconButton';
+    // seekBack30Button.textContent = '-30s';
 
     const seekBack5Button = document.createElement('button');
     seekBack5Button.type = 'button';
-    seekBack5Button.textContent = '-5s';
+    seekBack5Button.className = 'seekBack5Button iconButton';
+    // seekBack5Button.textContent = '-5s';
 
     const seekForward5Button = document.createElement('button');
     seekForward5Button.type = 'button';
-    seekForward5Button.textContent = '+5s';
+    seekForward5Button.className = 'seekForward5Button iconButton';
+    // seekForward5Button.textContent = '+5s';
 
     const seekForward30Button = document.createElement('button');
     seekForward30Button.type = 'button';
-    seekForward30Button.textContent = '+30s';
+    seekForward30Button.className = 'seekForward30Button iconButton';
+    // seekForward30Button.textContent = '+30s';
 
     const fullscreenButton = document.createElement('button');
     fullscreenButton.type = 'button';
-    fullscreenButton.textContent = '⛶';
+    fullscreenButton.className = 'fullscreenButton iconButton';
+    // fullscreenButton.textContent = '⛶';
 
     const volumeGroup = document.createElement('div');
     volumeGroup.className = 'volume';
 
     const muteButton = document.createElement('button');
     muteButton.type = 'button';
-    muteButton.textContent = '🔇';
+    muteButton.className = 'muteButton iconButton';
+    // muteButton.textContent = '🔇';
 
     const volumePopup = document.createElement('div');
     volumePopup.className = 'volume-popup';
@@ -1921,7 +1923,8 @@
 
     const audioButton = document.createElement('button');
     audioButton.type = 'button';
-    audioButton.textContent = 'Audio';
+    audioButton.className = 'audioButton iconButton';
+    // audioButton.textContent = 'Audio';
 
     const audioSelect = document.createElement('select');
     audioSelect.setAttribute('aria-label', 'Audio track');
@@ -1931,15 +1934,16 @@
 
     const subtitleButton = document.createElement('button');
     subtitleButton.type = 'button';
-    subtitleButton.textContent = 'Subtitles';
+    subtitleButton.className = 'subtitleButton iconButton';
+    // subtitleButton.textContent = 'Subtitles';
 
     const subtitleSelect = document.createElement('select');
     subtitleSelect.setAttribute('aria-label', 'Subtitle track');
 
     const settingsButton = document.createElement('button');
     settingsButton.type = 'button';
-    settingsButton.textContent = '⚙';
-    settingsButton.className = 'settingsButton';
+    // settingsButton.textContent = '⚙';
+    settingsButton.className = 'settingsButton iconButton';
     settingsButton.setAttribute('aria-label', 'Open player settings and debug info');
     settingsButton.setAttribute('aria-expanded', 'false');
 
@@ -1974,8 +1978,8 @@
 
     const settingsCloseButton = document.createElement('button');
     settingsCloseButton.type = 'button';
-    settingsCloseButton.textContent = '✕';
-    settingsCloseButton.className = 'settingsClose';
+    // settingsCloseButton.textContent = '✕';
+    settingsCloseButton.className = 'settingsCloseButton iconButton';
     settingsCloseButton.setAttribute('aria-label', 'Close player settings');
 
     settingsActions.append(debugToggleButton, settingsCloseButton);
