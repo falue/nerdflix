@@ -1062,8 +1062,8 @@
     return Number.isFinite(video.currentTime) ? video.currentTime : 0;
   }
 
-  function updateTimeDisplay(video, totalDuration, timeDisplay) {
-    const current = getDisplayCurrentTime(video, totalDuration);
+  function updateTimeDisplay(video, totalDuration, timeDisplay, current = getDisplayCurrentTime(video, totalDuration)) {
+    // const current = getDisplayCurrentTime(video, totalDuration);
     timeDisplay.current.textContent = formatDuration(current);
     timeDisplay.total.textContent = formatDuration(totalDuration);
 
@@ -1796,6 +1796,7 @@
 
     seekBar.addEventListener('input', () => {
       scheduleSeek(video, seekBar.value);
+      updateTimeDisplay(video, state.totalDuration || video.duration, timeDisplay, seekBar.value);
     });
 
     volumeSlider.addEventListener('input', () => {

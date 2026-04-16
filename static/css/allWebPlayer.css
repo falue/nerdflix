@@ -132,12 +132,20 @@ video.allWebPlayer {
     gap: 0;
 }
 .allWebPlayer-container .controls .time .current {
+    min-width:58px;
+    text-align: center;
 }
 .allWebPlayer-container .controls .time .separator {
-    margin: 0 0.125em;
+    margin: 0 0.25em;
     opacity: .5;
 }
 .allWebPlayer-container .controls .time .total {
+    min-width:58px;
+    text-align: center;
+}
+.allWebPlayer-container .controls .end {
+    min-width:58px;
+    text-align: center;
 }
 
 .allWebPlayer-container .controls select {
@@ -200,6 +208,7 @@ video.allWebPlayer {
 .allWebPlayer-container .error {
     position: absolute;
     text-align: center;
+    gap:0.5em;
     top: 0;
     left: 0;
     width: 100%;
