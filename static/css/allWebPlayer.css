@@ -74,6 +74,10 @@ video.allWebPlayer {
     display: block;
 }
 
+.allWebPlayer-container.is-fullscreen .poster-overlay {
+    aspect-ratio: initial;
+    height: 100%;
+}
 .allWebPlayer-container .poster-overlay {
     position: absolute;
     top: 0;
@@ -115,10 +119,12 @@ video.allWebPlayer {
     left: 0;
     right: 0;
     bottom: 0;
-    width: 100%;
+    width: calc(100% - 8em);
+    margin: 2em 4em;
     opacity: 0;
-    background-color: rgba(0, 0, 0, 0);
+    background-color: rgba(125,125,125,0.2);
     backdrop-filter: blur(10px);
+    font-size: 2em;
 }
 
 .allWebPlayer-container.is-fullscreen .controls.is-visible {
