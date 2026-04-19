@@ -15,8 +15,8 @@ const defaultKeymap = {
     // Video player shortcuts (only work when player exists)
     'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
     'seek_forward_short': {value: 'ArrowRight', modifiers: [], comment: 'Seek forward (short)'},
-    'seek_backward_long': {value: 'ArrowUp', modifiers: [], comment: 'Seek backward (long)'},
-    'seek_forward_long': {value: 'ArrowDown', modifiers: [], comment: 'Seek forward (long)'},
+    'seek_backward_long': {value: 'ArrowLeft', modifiers: ['Alt'], comment: 'Seek backward (long)'},
+    'seek_forward_long': {value: 'ArrowRight', modifiers: ['Alt'], comment: 'Seek forward (long)'},
     'toggle_playpause': {value: ' ', modifiers: [], comment: 'Toggle play/pause'},
     'toggle_playpause_alt': {value: 'Enter', modifiers: [], comment: 'Alt. toggle play/pause'},
     'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen'},
