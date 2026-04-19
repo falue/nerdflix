@@ -886,31 +886,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.currentMediaId = mediaId;
             }
         });
-        
-        // Add right-click handler for marking as watched/unwatched
+
+        // Hidden power-user shortcut: right-click an episode to toggle watched.
+        // markAsWatched() toggles (mark ↔ clear) and persists to localStorage itself —
+        // do NOT write progressData again here or a stale snapshot will clobber it.
         link.addEventListener('contextmenu', (e) => {
             e.preventDefault();
             const mediaId = link.getAttribute('data-media-id');
             if (mediaId) {
-                const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-                const currentProgress = progressData[mediaId];
-                const isCurrentlyWatched = currentProgress && currentProgress.watched;
-                
-                if (isCurrentlyWatched) {
-                    // Unwatch the episode
-                    progressData[mediaId] = {
-                        percentage: 0,
-                        timeWatched: 0,
-                        watched: false,
-                        lastUpdated: new Date().toISOString()
-                    };
-                    window.mediaLibrary.updateWatchedStatus(mediaId, false);
-                    window.mediaLibrary.showNotification('Marked as unwatched');
-                } else {
-                    // Mark as watched
-                    window.mediaLibrary.markAsWatched(mediaId);
-                }
-                localStorage.setItem('media_progress', JSON.stringify(progressData));
+                window.mediaLibrary.markAsWatched(mediaId);
             }
         });
     });
