@@ -550,9 +550,26 @@ def get_active_video_encoder_args(for_seek_cache: bool = False, force_software: 
     raise RuntimeError("Dynamic encoder args require probe context")
 
 
+def _h264_level_for_stream(video_stream: Optional[dict]) -> str:
+    # Choose an H.264 level that can fit the source resolution.
+    # MaxFS (macroblocks): L4.1=8192+pad→9216, L5.0=22080, L5.1=36864, L5.2=36864.
+    try:
+        width = int((video_stream or {}).get("width") or 0)
+        height = int((video_stream or {}).get("height") or 0)
+    except (TypeError, ValueError):
+        width = height = 0
+    mbs = ((width + 15) // 16) * ((height + 15) // 16)
+    if mbs <= 8192:
+        return "4.1"
+    if mbs <= 22080:
+        return "5.0"
+    return "5.1"
+
+
 def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False) -> list[str]:
     codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
     bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software)
+    level = _h264_level_for_stream(video_stream)
 
     if codec == VIDEOTOOLBOX_VIDEO_CODEC:
         args = [
@@ -565,7 +582,7 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
             "-g", "48",
             "-keyint_min", "48",
             "-profile:v", "high",
-            "-level:v", "4.1",
+            "-level:v", level,
         ]
         return args
 
