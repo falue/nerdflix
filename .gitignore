@@ -53,6 +53,7 @@ thumbnails/
 .windsurf/
 _tools/
 .tmdb_cache.json
+P/
 
 # Temporary files
 index.html
