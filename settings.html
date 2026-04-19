@@ -187,6 +187,7 @@
         </div>
     </div>
 
+    <script src="/static/js/qrcode-generator.js"></script>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script src="/static/js/websocket-client.js"></script>
     <script>
@@ -416,16 +417,51 @@
                             </button>
                         </span>
                     </div>
-                    <div style="margin-top: 15px; padding: 10px; background: rgba(0, 123, 255, 0.1); border-radius: 6px; font-size: 0.9rem; color: #aaa;">
-                        💡 Use this URL from other devices on the same network to access your media library.
+                    <div style="margin-top: 15px; display: flex; align-items: center; gap: 15px; padding: 15px; background: #fff; border-radius: 6px;">
+                        <canvas id="networkQrCanvas" style="display: block; border-radius: 4px;"></canvas>
+                        <div style="color: #333; font-size: 0.9rem;">
+                            Scan this QR code with your phone or other device to open the library directly.
+                        </div>
                     </div>
                 `;
+
+                renderQrToCanvas(document.getElementById('networkQrCanvas'), url, 160, 2);
             } catch (error) {
                 console.error('Network info error:', error);
                 networkInfo.innerHTML = '<p style="color: #dc3545;">Failed to load network information</p>';
             }
         }
         
+        // Render a QR code into a <canvas> element using qrcode-generator.
+        function renderQrToCanvas(canvas, text, size, margin) {
+            if (!canvas || typeof qrcode !== 'function') return;
+            const qr = qrcode(0, 'M'); // auto type, medium error correction
+            qr.addData(text);
+            qr.make();
+            const count = qr.getModuleCount();
+            const m = Math.max(0, margin | 0);
+            const totalModules = count + m * 2;
+            const cell = Math.max(1, Math.floor(size / totalModules));
+            const pixel = cell * totalModules;
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = pixel * dpr;
+            canvas.height = pixel * dpr;
+            canvas.style.width = pixel + 'px';
+            canvas.style.height = pixel + 'px';
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, pixel, pixel);
+            ctx.fillStyle = '#000';
+            for (let r = 0; r < count; r++) {
+                for (let c = 0; c < count; c++) {
+                    if (qr.isDark(r, c)) {
+                        ctx.fillRect((c + m) * cell, (r + m) * cell, cell, cell);
+                    }
+                }
+            }
+        }
+
         // Copy to clipboard function
         function copyToClipboard(text) {
             navigator.clipboard.writeText(text).then(() => {
