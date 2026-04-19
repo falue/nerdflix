@@ -244,9 +244,37 @@ video.allWebPlayer {
 .allWebPlayer-container .controls select {
 }
 
+/* MAIN TIMELINE RANGE BAR */
 .allWebPlayer-container .controls #seekBar {
     flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
+    border-radius: 666px;
+    width: 80px;
+    -webkit-appearance: none;
+    appearance: none;
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
+.allWebPlayer-container .controls #seekBar::-webkit-slider-runnable-track {
+    height: 1em;
+    -webkit-appearance: none;
+    color: #2196F3;
+    margin-top: 1px;
+}
+
+.allWebPlayer-container .controls #seekBar::-webkit-slider-thumb {
+    width: .25em;
+    -webkit-appearance: none;
+    height: 1em;
+    cursor: ew-resize;
+    background: white;
+    box-shadow:
+        /* .1em .1em 0 black ,
+        -.1em -.1em 0 black ,
+        .1em -.1em 0 black ,
+        -.1em .1em 0 black , */
+        -100.125vw 0 0 100vw #2196F3; /* "been there before"-bar */
 }
 
 /* Player control button icons */
