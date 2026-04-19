@@ -369,15 +369,16 @@ class MetadataManager:
         except Exception as e:
             print(f"Error saving cache {cache_file}: {e}")
     
-    def search_movie_tmdb(self, title: str, year: Optional[int] = None) -> Optional[Dict]:
+    def search_movie_tmdb(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[Dict]:
         """Search for movie on TMDB"""
         if not self.tmdb:
             return None
         
         cache_key = f"movie_{title}_{year or ''}"
-        cached = self.load_from_cache('tmdb', cache_key)
-        if cached:
-            return cached
+        if not force_refresh:
+            cached = self.load_from_cache('tmdb', cache_key)
+            if cached and isinstance(cached, dict) and cached.get('id'):
+                return cached
         
         try:
             movie = Movie()
@@ -423,23 +424,26 @@ class MetadataManager:
                     'vote_count': getattr(result, 'vote_count', 0)
                 }
                 
-                self.save_to_cache('tmdb', cache_key, movie_dict)
-                return movie_dict
+                # Only cache valid results with a real TMDB id
+                if movie_dict.get('id'):
+                    self.save_to_cache('tmdb', cache_key, movie_dict)
+                    return movie_dict
         except Exception as e:
             print(f"TMDB search error for {title}: {e}")
         
         return None
     
-    def get_movie_details_tmdb(self, tmdb_id: int) -> Optional[Dict]:
+    def get_movie_details_tmdb(self, tmdb_id: int, force_refresh: bool = False) -> Optional[Dict]:
         """Get detailed movie info from TMDB"""
         if not self.tmdb:
             return None
         
         cache_key = f"movie_details_{tmdb_id}"
-        cached = self.load_from_cache('tmdb', cache_key)
-        if cached:
-            if isinstance(cached, dict) and cached.get('original_language'):
-                return cached
+        if not force_refresh:
+            cached = self.load_from_cache('tmdb', cache_key)
+            if cached:
+                if isinstance(cached, dict) and cached.get('original_language'):
+                    return cached
         
         try:
             movie = Movie()
@@ -921,13 +925,13 @@ class MetadataManager:
         reparsed = minidom.parseString(rough_string)
         return reparsed.toprettyxml(indent="  ")
     
-    def create_movie_metadata(self, title: str, year: Optional[int] = None) -> Optional[MovieMetadata]:
+    def create_movie_metadata(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[MovieMetadata]:
         """Create movie metadata from TMDB"""
         if not self.tmdb:
             return None
         
         # Search for movie
-        search_data = self.search_movie_tmdb(title, year)
+        search_data = self.search_movie_tmdb(title, year, force_refresh=force_refresh)
         if not search_data:
             return None
         
@@ -936,7 +940,7 @@ class MetadataManager:
         if not tmdb_id:
             return None
         
-        details_data = self.get_movie_details_tmdb(tmdb_id)
+        details_data = self.get_movie_details_tmdb(tmdb_id, force_refresh=force_refresh)
         if not details_data:
             return None
         
@@ -991,7 +995,7 @@ class MetadataManager:
             tmdb_id=None
         )
 
-    def create_series_metadata(self, title: str, year: Optional[int] = None) -> Optional[SeriesMetadata]:
+    def create_series_metadata(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[SeriesMetadata]:
         """Create series metadata from TMDB"""
         if not self.tmdb:
             return None

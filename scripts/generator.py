@@ -536,26 +536,55 @@ class HTMLGenerator:
             media_dir = Path(item.path)
             fallback_file = media_dir / ".fallback"
             if fallback_file.exists():
-                print(f"Found fallback flag for {item.title}, retrying metadata fetch...")
-                try:
-                    # Try to fetch real metadata
-                    if item.is_series:
-                        retry_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
-                    else:
-                        retry_metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
-                    
+                print(f"Found fallback flag for {item.title}, retrying metadata fetch (blank slate)...")
+                # Blank slate: remove stale NFO + images so fresh ones are written
+                for stale in ('movie.nfo', 'tvshow.nfo', 'poster.jpg', 'fanart.jpg'):
+                    p = media_dir / stale
+                    if p.exists():
+                        try:
+                            p.unlink()
+                        except Exception:
+                            pass
+
+                # Build candidate search titles: folder name first (usually cleaner),
+                # then the parsed item.title as fallback. Strip a trailing "(YYYY)".
+                folder_name = media_dir.name
+                m_year = re.match(r'^(.*?)\s*\((\d{4})\)\s*$', folder_name)
+                folder_title = m_year.group(1).strip() if m_year else folder_name.strip()
+                folder_year = int(m_year.group(2)) if m_year else None
+
+                candidates = []
+                seen = set()
+                for (t, y) in [(folder_title, folder_year or item.year),
+                               (item.title, item.year)]:
+                    if t and (t, y) not in seen:
+                        candidates.append((t, y))
+                        seen.add((t, y))
+
+                retry_metadata = None
+                for cand_title, cand_year in candidates:
+                    print(f"  trying TMDB search: '{cand_title}' ({cand_year})")
+                    try:
+                        if item.is_series:
+                            retry_metadata = self.metadata_manager.create_series_metadata(
+                                cand_title, cand_year, force_refresh=True)
+                        else:
+                            retry_metadata = self.metadata_manager.create_movie_metadata(
+                                cand_title, cand_year, force_refresh=True)
+                    except Exception as e:
+                        print(f"  retry error: {e}")
+                        retry_metadata = None
                     if retry_metadata:
-                        print(f"Successfully fetched real metadata for {item.title}")
-                        self.metadata_manager.save_metadata(retry_metadata, item.path)
-                        # Remove fallback flag on success
-                        fallback_file.unlink()
-                        print(f"Removed fallback flag for {item.title}")
-                        metadata = retry_metadata
-                    else:
-                        print(f"Still no metadata available for {item.title}, keeping fallback")
-                        metadata = self.metadata_manager.load_metadata(item.path)
-                except Exception as e:
-                    print(f"Retry failed for {item.title}: {e}")
+                        break
+
+                if retry_metadata:
+                    print(f"Successfully fetched real metadata for {item.title}")
+                    self.metadata_manager.save_metadata(retry_metadata, item.path)
+                    fallback_file.unlink()
+                    print(f"Removed fallback flag for {item.title}")
+                    metadata = retry_metadata
+                else:
+                    print(f"Still no metadata available for {item.title}, keeping fallback")
                     metadata = self.metadata_manager.load_metadata(item.path)
             else:
                 # Normal metadata loading
