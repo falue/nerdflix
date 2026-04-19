@@ -507,6 +507,18 @@ class MediaLibrary {
         }
     }
     
+    clearProgress(mediaId) {
+        const progressData = this.getProgressData();
+        if (!(mediaId in progressData)) return;
+        delete progressData[mediaId];
+        localStorage.setItem('media_progress', JSON.stringify(progressData));
+        this.updateProgressIndicator(mediaId, 0);
+        this.updateWatchedStatus(mediaId, false);
+        if (mediaId === window.currentMediaId && typeof updateWatchButton === 'function') {
+            updateWatchButton(false);
+        }
+    }
+
     getProgressData() {
         const saved = localStorage.getItem('media_progress');
         if (saved) {
@@ -647,44 +659,28 @@ class MediaLibrary {
     }
     
     markAsWatched(mediaId) {
-        // Get existing progress data
-        const progressData = this.getProgressData();
-        
-        // Check if already watched to toggle
-        const currentProgress = progressData[mediaId];
-        const isCurrentlyWatched = currentProgress && currentProgress.watched;
-        
-        if (isCurrentlyWatched) {
-            // Mark as unwatched
-            progressData[mediaId] = {
-                percentage: 0,
-                timeWatched: 0,
-                watched: false,
-                lastUpdated: new Date().toISOString()
-            };
+        if (this.isWatched(mediaId)) {
+            // Toggle off → fully remove the entry
+            this.clearProgress(mediaId);
             this.showNotification('Marked as unwatched');
-        } else {
-            // Mark as watched
-            progressData[mediaId] = {
-                percentage: 100,
-                timeWatched: 0, // Will be updated when video plays
-                watched: true,
-                lastUpdated: new Date().toISOString()
-            };
-            this.showNotification('Marked as watched');
+            return;
         }
-        
-        // Save to localStorage
+
+        const progressData = this.getProgressData();
+        progressData[mediaId] = {
+            percentage: 100,
+            timeWatched: 0,
+            watched: true,
+            lastUpdated: new Date().toISOString()
+        };
         localStorage.setItem('media_progress', JSON.stringify(progressData));
-        
-        // Update visual indicators
-        this.updateProgressIndicator(mediaId, progressData[mediaId].percentage);
-        this.updateWatchedStatus(mediaId, progressData[mediaId].watched);
-        
-        // Update watch button if it exists
-        if (typeof updateWatchButton === 'function') {
-            updateWatchButton(progressData[mediaId].watched);
+
+        this.updateProgressIndicator(mediaId, 100);
+        this.updateWatchedStatus(mediaId, true);
+        if (mediaId === window.currentMediaId && typeof updateWatchButton === 'function') {
+            updateWatchButton(true);
         }
+        this.showNotification('Marked as watched');
     }
     
     isWatched(mediaId) {

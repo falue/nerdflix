@@ -305,8 +305,11 @@
     function mediaPlayerTimeUpdate({ currentTime, totalDuration }) {
         if (!window.currentMediaId || !window.mediaLibrary) return;
         if (!Number.isFinite(currentTime) || !Number.isFinite(totalDuration) || totalDuration <= 0) return;
-        // Skip persisting trivial progress (< 5% of total runtime)
-        if (currentTime / totalDuration < 0.05) return;
+        // Below 3%: clear any existing progress entry instead of persisting trivial progress
+        if (currentTime / totalDuration < 0.03) {
+            window.mediaLibrary.clearProgress(window.currentMediaId);
+            return;
+        }
         window.mediaLibrary.saveProgress(window.currentMediaId, currentTime, totalDuration);
     }
 
