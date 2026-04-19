@@ -213,6 +213,37 @@
             console.log("AllWebPlayer not found");
             return;
         }
+        
+        let controls = [
+            'play',
+            // 'seekBack30',
+            // 'seekBack5',
+            // 'seekForward5',
+            // 'seekForward30',
+            'volume',
+            'audioTrack',
+            'subtitles',
+            'time',
+            'seekBar',
+            'endTime',
+            'fullscreen',
+            'settings',
+        ];
+
+        // Reduce buttons for Smart TV
+        if(document.body.classList.contains('smart-tv')) {
+            console.log("Smart TV detected");
+            controls = [
+                'play',
+                'audioTrack',
+                'subtitles',
+                'time',
+                'seekBar',
+                'endTime',
+                'fullscreen',
+                'settings',
+            ];
+        }
 
         await window.AllWebPlayer.init({
             swapPosterOnSeek: true,
@@ -220,6 +251,7 @@
             parentStyle: '',
             disableFullscreen: false,
             preferredAudioLanguage: window.originalLanguage,
+            controls: controls,
             onTimeUpdate: mediaPlayerTimeUpdate,
             onEnded: mediaPlayerEnded,
             onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,

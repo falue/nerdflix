@@ -7,6 +7,22 @@
   const HLS_JS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
   let hlsLibraryPromise = null;
   let serverReachableCache = null;
+  const DEFAULT_CONTROLS_LAYOUT = [
+    'play',
+    'seekBack30',
+    'seekBack5',
+    'seekForward5',
+    'seekForward30',
+    'volume',
+    'audioTrack',
+    'subtitles',
+    'time',
+    'seekBar',
+    'endTime',
+    'fullscreen',
+    'settings',
+  ];
+
   const defaultOptions = {
     swapPosterOnSeek: true,
     parentClasses: '',
@@ -17,11 +33,25 @@
     subtitleStream: null,
     subtitleFile: '',
     preferredAudioLanguage: '',
+    controls: DEFAULT_CONTROLS_LAYOUT.slice(),
     onTimeUpdate: null,
     onEnded: null,
     onSelectSubtitleTrack: null,
     onChooseAudio: null,
   };
+
+  function normalizeControlsLayout(value) {
+    let items = value;
+    if (typeof items === 'string') {
+      items = items.split(',');
+    }
+    if (!Array.isArray(items)) {
+      return [];
+    }
+    return items
+      .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
+      .filter(Boolean);
+  }
 
   function parseBooleanOption(value, fallbackValue) {
     if (typeof value === 'boolean') {
@@ -54,7 +84,7 @@
   }
 
   function getDatasetOptions(video) {
-    return {
+    const datasetOptions = {
       swapPosterOnSeek: parseBooleanOption(video.dataset.awpSwapPosterOnSeek, defaultOptions.swapPosterOnSeek),
       parentClasses: video.dataset.awpParentClasses || '',
       parentStyle: video.dataset.awpParentStyle || '',
@@ -68,6 +98,10 @@
       onSelectSubtitleTrack: resolveHandler(video.dataset.awpOnSelectSubtitleTrack),
       onChooseAudio: resolveHandler(video.dataset.awpOnChooseAudio),
     };
+    if (typeof video.dataset.awpControls === 'string') {
+      datasetOptions.controls = video.dataset.awpControls;
+    }
+    return datasetOptions;
   }
 
   function parseOptionalStreamIndex(value) {
@@ -114,6 +148,7 @@
     mergedOptions.subtitleStream = parseOptionalStreamIndex(mergedOptions.subtitleStream);
     mergedOptions.subtitleFile = typeof mergedOptions.subtitleFile === 'string' ? mergedOptions.subtitleFile.trim() : '';
     mergedOptions.preferredAudioLanguage = typeof mergedOptions.preferredAudioLanguage === 'string' ? mergedOptions.preferredAudioLanguage.trim().toLowerCase() : '';
+    mergedOptions.controls = normalizeControlsLayout(mergedOptions.controls);
     mergedOptions.onTimeUpdate = resolveHandler(mergedOptions.onTimeUpdate);
     mergedOptions.onEnded = resolveHandler(mergedOptions.onEnded);
     mergedOptions.onSelectSubtitleTrack = resolveHandler(mergedOptions.onSelectSubtitleTrack);
@@ -2135,24 +2170,35 @@
     seekBar.step = '0.05';
     seekBar.value = '0';
 
-    controls.append(
-      toggleButton,
-      seekBack30Button,
-      seekBack5Button,
-      seekForward5Button,
-      seekForward30Button,
-      volumeGroup,
-      audioTrigger,
-      subtitleTrigger,
-      timeDisplay,
-      seekBar,
-      endTimeDisplay,
-    );
+    const controlElementMap = {
+      play: toggleButton,
+      seekBack30: seekBack30Button,
+      seekBack5: seekBack5Button,
+      seekForward5: seekForward5Button,
+      seekForward30: seekForward30Button,
+      volume: volumeGroup,
+      audioTrack: audioTrigger,
+      subtitles: subtitleTrigger,
+      time: timeDisplay,
+      seekBar: seekBar,
+      endTime: endTimeDisplay,
+      fullscreen: fullscreenButton,
+      settings: settingsButton,
+    };
 
-    if (!resolvedOptions.disableFullscreen) {
-      controls.append(fullscreenButton);
-    }
-    controls.append(settingsButton);
+    const layout = Array.isArray(resolvedOptions.controls) ? resolvedOptions.controls : [];
+    const appendedControls = new Set();
+    layout.forEach((name) => {
+      if (name === 'fullscreen' && resolvedOptions.disableFullscreen) {
+        return;
+      }
+      const element = controlElementMap[name];
+      if (!element || appendedControls.has(name)) {
+        return;
+      }
+      controls.append(element);
+      appendedControls.add(name);
+    });
 
     const parent = video.parentNode;
     parent.insertBefore(container, video);
