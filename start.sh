@@ -9,6 +9,21 @@ echo "🎬 Starting Media Library..."
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 cd "$SCRIPT_DIR"
 
+# Guard against a runaway TMDB cache (kept across restarts for offline use)
+CACHE_DIR="cache"
+CACHE_MAX_BYTES=$((3 * 1024 * 1024 * 1024))  # 3 GB
+if [ -d "$CACHE_DIR" ]; then
+    CACHE_BYTES=$(find "$CACHE_DIR" -type f -print0 2>/dev/null | xargs -0 stat -f%z 2>/dev/null | awk '{s+=$1} END {print s+0}')
+    CACHE_HUMAN=$(du -sh "$CACHE_DIR" 2>/dev/null | awk '{print $1}')
+    if [ "${CACHE_BYTES:-0}" -gt "$CACHE_MAX_BYTES" ]; then
+        echo "❌ Cache folder '$CACHE_DIR' is ${CACHE_HUMAN} (> 3 GB)."
+        echo "   Aborting start. Inspect or prune it (e.g. 'rm -rf $CACHE_DIR/tmdb') and try again."
+        exit 1
+    else
+        echo "ℹ️  Cache folder '$CACHE_DIR' size: ${CACHE_HUMAN:-0}"
+    fi
+fi
+
 # Kill any existing processes
 echo "🛑 Stopping any existing processes..."
 pkill -f "python.*main.py" 2>/dev/null || true

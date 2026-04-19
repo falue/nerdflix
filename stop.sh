@@ -45,8 +45,9 @@ rm -f /tmp/media_server.log
 rm -f /tmp/transcode_server.log
 
 # Clear cache directories to prevent stale data issues
+# NOTE: cache/tmdb is preserved across restarts so the UI works offline.
+#       start.sh aborts if cache/ grows beyond a sane size.
 echo "🗑️  Clearing cache..."
-rm -rf cache/* 2>/dev/null && echo "✅ TMDB cache cleared" || echo "ℹ️  TMDB cache already empty"
 rm -rf output/api/* 2>/dev/null && echo "✅ API cache cleared" || echo "ℹ️  API cache already empty"
 rm -rf api/* 2>/dev/null && echo "✅ Old API cache cleared" || echo "ℹ️  Old API cache already empty"
 find . -name "*.pyc" -delete 2>/dev/null && echo "✅ Python bytecode cleared" || echo "ℹ️  No Python bytecode to clear"
