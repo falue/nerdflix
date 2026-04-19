@@ -1680,27 +1680,34 @@ class HTMLGenerator:
                     nfo_file.unlink()
     
     def generate_all(self, specific_folder: Optional[str] = None):
-        """Generate all HTML pages"""
+        """Generate all HTML pages.
+
+        When `specific_folder` is given, only that media's individual page is
+        rebuilt, but the overview/index pages (index.html, movies.html,
+        series.html, api feed) are always rebuilt from the FULL library so
+        newly added media actually shows up on the home page.
+        """
         print("Starting HTML generation...")
-        
+
         # Delete existing files for specific folder if provided
         if specific_folder:
             self._clean_specific_folder(specific_folder)
-        
-        # Load media data
-        media_data = self.load_media_data(specific_folder)
-        
+
+        # Always load full media data — overview pages must reflect the entire library.
+        media_data = self.load_media_data()
+
         # Copy static files
         self.copy_static_files()
-        
+
         # Generate pages
         print("Generating pages...")
         self.generate_index_page(media_data)
         self.generate_movies_page(media_data)
         self.generate_series_page(media_data)
+        # generate_media_pages filters internally when specific_folder is set
         self.generate_media_pages(media_data, specific_folder)
         self.generate_api_data(media_data)
-        
+
         print("HTML generation complete!")
     
     def update_index_only(self, media_data: Optional[Dict[str, Any]] = None):
