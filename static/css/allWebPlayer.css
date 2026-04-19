@@ -20,6 +20,19 @@
     object-fit: contain;
 }
 
+/* Subtitles styles
+    Note: ::cue only supports a limited subset of CSS properties
+    (color, background, font-, text-shadow, opacity, outline,
+    white-space).
+ */
+.allWebPlayer-container video::cue {
+    font-family: inherit;
+    /* font-size: 1.1em;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.55);
+    text-shadow: 0 0 3px #000; */
+}
+
 .allWebPlayer-container.loading:after,
 .allWebPlayer-container.loading:before {
     content: "";
