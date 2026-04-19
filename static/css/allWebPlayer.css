@@ -137,7 +137,7 @@ video.allWebPlayer {
     opacity: 0;
     background-color: rgba(125,125,125,0.2);
     backdrop-filter: blur(10px);
-    font-size: 2em;
+    font-size: 1.25em;
 }
 
 .allWebPlayer-container.is-fullscreen .controls.is-visible {

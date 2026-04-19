@@ -56,7 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             // Smooth scroll to center the focused element
             if (element && element !== document.body) {
-                console.log(element);
+                // console.log("currentlly focused element: ", element);
                 element.scrollIntoView({
                     behavior: 'smooth',
                     block: 'center',
