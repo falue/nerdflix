@@ -1433,13 +1433,10 @@
     return `${minutes}:${secs.toString().padStart(2, '0')}`;
   }
 
-  function getVideoPath(video) {
-    const sourceSrc = video.querySelector('source')?.getAttribute('src') || '';
-    const src = video.getAttribute('src') || video.currentSrc || sourceSrc;
+  function srcToVideoPath(src) {
     if (!src) {
       return '';
     }
-
     try {
       const url = new URL(src, window.location.href);
       return url.pathname.replace(/^\//, '').replace(/^media\//, '');
@@ -1450,6 +1447,60 @@
         .replace(/^media\//, '')
         .split('?')[0]
         .split('#')[0];
+    }
+  }
+
+  function getVideoPath(video) {
+    const sourceSrc = video.querySelector('source')?.getAttribute('src') || '';
+    const src = video.getAttribute('src') || video.currentSrc || sourceSrc;
+    return srcToVideoPath(src);
+  }
+
+  async function advanceToNextSource(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return false;
+    }
+    const sources = Array.from(video.querySelectorAll('source'));
+    if (sources.length < 2) {
+      return false;
+    }
+    const currentPath = video.dataset.videoPath || '';
+    const currentIdx = sources.findIndex((s) => srcToVideoPath(s.getAttribute('src')) === currentPath);
+    const nextSource = sources[currentIdx + 1];
+    if (!nextSource) {
+      return false;
+    }
+    const nextPath = srcToVideoPath(nextSource.getAttribute('src'));
+    if (!nextPath || nextPath === currentPath) {
+      return false;
+    }
+
+    destroyHlsInstance(state);
+    video.dataset.videoPath = nextPath;
+    video.dataset.playbackMode = '';
+    state.currentPlaybackUrl = '';
+    state.totalDuration = null;
+    state.segmentStartTime = 0;
+    state.loadedSeekWindows = [];
+    state.pendingSeekTime = null;
+    state.selectedAudioStream = null;
+    state.selectedSubtitleStream = null;
+    state.selectedSubtitleFile = '';
+    state.availableAudioStreams = [];
+    state.availableSubtitleStreams = [];
+    state.initialStartApplied = true;
+    try {
+      video.currentTime = 0;
+    } catch (error) {
+    }
+
+    try {
+      await refreshPlaybackState(video, false);
+      video.play().catch(() => {});
+      return true;
+    } catch (error) {
+      return false;
     }
   }
 
@@ -2509,7 +2560,10 @@
         selectedSubtitleFile: state.selectedSubtitleFile,
       });
     });
-    video.addEventListener('ended', () => {
+    video.addEventListener('ended', async () => {
+      if (await advanceToNextSource(video)) {
+        return;
+      }
       invokePlayerHandler(state.options.onEnded, video, {
         audioStreams: state.availableAudioStreams,
         subtitleStreams: state.availableSubtitleStreams,
