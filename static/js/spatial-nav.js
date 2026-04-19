@@ -8,7 +8,28 @@ document.addEventListener('DOMContentLoaded', () => {
         
         // Initialize spatial navigation
         SpatialNavigation.init();
-        
+
+        // Global filter: skip any element that isn't actually visible.
+        // This covers closed <details> children, hidden settings popover,
+        // display:none / visibility:hidden, zero-size elements, etc.
+        SpatialNavigation.set({
+            navigableFilter: function (elem) {
+                if (!elem) return false;
+                if (typeof elem.checkVisibility === 'function') {
+                    return elem.checkVisibility({
+                        contentVisibilityAuto: true,
+                        opacityProperty: false,
+                        visibilityProperty: true
+                    });
+                }
+                // Fallback: offsetParent is null when display:none on self/ancestor.
+                // position:fixed elements have null offsetParent but are visible,
+                // so require either an offsetParent or a non-empty client rect.
+                if (elem.offsetParent !== null) return true;
+                return elem.getClientRects().length > 0;
+            }
+        });
+
         SpatialNavigation.add('nerdflix', {
             selector: '.video-container .focusable',
             straightOnly: false,
