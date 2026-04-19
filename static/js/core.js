@@ -155,9 +155,6 @@ class MediaLibrary {
             
             // Load progress for this media
             this.loadProgress(this.currentMedia);
-            
-            // Setup video.js progress tracking if video is available
-            this.setupVideoJsTracking();
         } else {
             // Fallback to URL parsing for older pages
             const path = window.location.pathname;
@@ -184,48 +181,6 @@ class MediaLibrary {
                 }
             }
         }
-    }
-    
-    setupVideoJsTracking() {
-        // Wait for video.js to be ready
-        const checkPlayer = () => {
-            if (typeof player !== 'undefined' && player) {
-                // console.log('Setting up video.js progress tracking');
-                
-                // Track progress updates
-                player.on('timeupdate', () => {
-                    if (this.currentMedia && player.duration()) {
-                        this.saveProgress(this.currentMedia, player.currentTime(), player.duration());
-                    }
-                });
-                
-                // Track video end to mark as watched
-                player.on('ended', () => {
-                    if (this.currentMedia) {
-                        const progressData = this.getProgressData();
-                        progressData[this.currentMedia] = {
-                            percentage: 100,
-                            timeWatched: player.duration(),
-                            watched: true,
-                            lastUpdated: new Date().toISOString()
-                        };
-                        localStorage.setItem('media_progress', JSON.stringify(progressData));
-                        this.updateWatchedStatus(this.currentMedia, true);
-                        this.showNotification('Marked as completed');
-                        
-                        // Update watch button if it exists
-                        if (typeof updateWatchButton === 'function') {
-                            updateWatchButton(true);
-                        }
-                    }
-                });
-            } else {
-                // Try again after a short delay
-                setTimeout(checkPlayer, 500);
-            }
-        };
-        
-        setTimeout(checkPlayer, 1000); // Give video.js time to initialize
     }
     
     handleMediaClick(mediaId, mediaType, folder) {
@@ -545,6 +500,11 @@ class MediaLibrary {
         // Update visual indicators
         this.updateProgressIndicator(mediaId, progress.percentage);
         this.updateWatchedStatus(mediaId, progress.watched);
+
+        // Keep the watch button text/style in sync on the current media page
+        if (mediaId === window.currentMediaId && typeof updateWatchButton === 'function') {
+            updateWatchButton(progress.watched);
+        }
     }
     
     getProgressData() {

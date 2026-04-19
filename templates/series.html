@@ -17,11 +17,11 @@
     
     {% if is_episode_page %}
     <h4 style="color: #aaa; margin-bottom: 0.5rem;">S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}</h4>
-    <script id="series-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
+    <script id="media-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
     <script>
-        const seriesPlayerMeta = JSON.parse(document.getElementById('series-player-meta').textContent);
-        window.currentMediaId = seriesPlayerMeta.currentMediaId;
-        window.tmdbId = seriesPlayerMeta.tmdbId;
+        const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
+        window.currentMediaId = mediaPlayerMeta.currentMediaId;
+        window.tmdbId = mediaPlayerMeta.tmdbId;
     </script>
 
     <div class="video-container" style="margin-top: 2rem; ">
@@ -296,164 +296,41 @@
 {% endblock %}
 
 {% block extra_js %}
-<script id="series-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
+<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
 <script>
-    const seriesPlayerConfig = JSON.parse(document.getElementById('series-player-config').textContent);
-    window.subtitleTracks = seriesPlayerConfig.subtitleTracks;
-    window.originalLanguage = seriesPlayerConfig.originalLanguage;
-</script>
+    const mediaPlayerConfig = JSON.parse(document.getElementById('media-player-config').textContent);
+    window.subtitleTracks = mediaPlayerConfig.subtitleTracks;
+    window.originalLanguage = mediaPlayerConfig.originalLanguage;
 
-<script>
-function toggleWatched() {
-        if (!window.currentMediaId) return;
-        
-        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-        const currentProgress = progressData[window.currentMediaId];
-        const isCurrentlyWatched = currentProgress && currentProgress.watched;
-        
-        if (isCurrentlyWatched) {
-            // Unwatch the series/episode
-            progressData[window.currentMediaId] = {
-                percentage: 0,
-                timeWatched: 0,
-                watched: false,
-                lastUpdated: new Date().toISOString()
-            };
-            localStorage.setItem('media_progress', JSON.stringify(progressData));
-            updateWatchButton(false);
-            showNotification('Marked as unwatched');
-        } else {
-            // Mark as watched
-            markAsWatched(window.currentMediaId);
-            updateWatchButton(true);
-        }
-    }
-    
-    function updateWatchButton(isWatched) {
-        const watchButton = document.getElementById('watch-button');
-        if (watchButton) {
-            if (isWatched) {
-                watchButton.textContent = 'Mark as Unwatched';
-                watchButton.style.background = '#f44336'; // Red color for unwatch
-            } else {
-                watchButton.textContent = 'Mark as Watched';
-                watchButton.style.background = '#2196F3'; // Blue color for watch
-            }
-        }
-    }
-    
-    function initializeWatchButton() {
-        if (!window.currentMediaId) return;
-        
-        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-        const progress = progressData[window.currentMediaId];
-        const isWatched = progress && progress.watched;
-        
-        updateWatchButton(isWatched);
-    }
-    
-    function initializeWatchlistButton() {
-        if (!window.currentMediaId) return;
-        
-        const watchlistData = JSON.parse(localStorage.getItem('media_watchlist') || '{}');
-        const isInWatchlist = watchlistData[window.currentMediaId] === true;
-        
-        const watchlistBtn = document.getElementById('watchlist-button');
-        if (watchlistBtn) {
-            if (isInWatchlist) {
-                watchlistBtn.textContent = 'Remove from Watchlist';
-                watchlistBtn.style.background = '#f44336'; // Red color for remove
-            } else {
-                watchlistBtn.textContent = 'Add to Watchlist';
-                watchlistBtn.style.background = '#2196F3'; // Blue color for add
-            }
-        }
+    function mediaPlayerTimeUpdate({ currentTime, totalDuration }) {
+        if (!window.currentMediaId || !window.mediaLibrary) return;
+        if (!Number.isFinite(currentTime) || !Number.isFinite(totalDuration) || totalDuration <= 0) return;
+        // Skip persisting trivial progress (< 5% of total runtime)
+        if (currentTime / totalDuration < 0.05) return;
+        window.mediaLibrary.saveProgress(window.currentMediaId, currentTime, totalDuration);
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
-        initializeWatchButton();
-        initializeWatchlistButton();
-
-        const seasonNavLinks = document.querySelectorAll('.season-nav-link');
-        seasonNavLinks.forEach(link => {
-            link.addEventListener('click', function() {
-                window.location.href = link.href;
-            });
-        });
-    });
-
-    function markAsWatched(mediaId) {
-        const progressData = JSON.parse(localStorage.getItem('media_progress') || '{}');
-        const currentProgress = progressData[mediaId];
-        const isCurrentlyWatched = currentProgress && currentProgress.watched;
-        
-        if (isCurrentlyWatched) {
-            // Unwatch the episode
-            progressData[mediaId] = {
-                percentage: 0,
-                timeWatched: 0,
-                watched: false,
-                lastUpdated: new Date().toISOString()
-            };
-            localStorage.setItem('media_progress', JSON.stringify(progressData));
-            // Show confirmation
-            showNotification('Marked as unwatched');
-            // Update button state
-            if (typeof updateWatchButton === 'function') {
-                updateWatchButton(false);
-            }
-        } else {
-            // Mark as watched
-            progressData[mediaId] = {
-                percentage: 100,
-                timeWatched: currentProgress ? currentProgress.timeWatched : 0,
-                watched: true,
-                lastUpdated: new Date().toISOString()
-            };
-            localStorage.setItem('media_progress', JSON.stringify(progressData));
-            // Update button state
-            if (typeof updateWatchButton === 'function') {
-                updateWatchButton(true);
-            }
-            // Show confirmation
-            showNotification('Marked as watched');
-        }
+    function mediaPlayerEnded() {
+        console.log("Media ended");
+        // mediaPlayerTimeUpdate already "marks as watched" when progress reaches 100%
     }
 
-    function updateWatchButton(isWatched) {
-        const watchButton = document.getElementById('watch-button');
-        if (watchButton) {
-            if (isWatched) {
-                watchButton.textContent = 'Mark as Unwatched';
-                watchButton.style.background = '#f44336'; // Red color for unwatched
-            } else {
-                watchButton.textContent = 'Mark as Watched';
-                watchButton.style.background = '#4CAF50'; // Green color for watched
-            }
-        }
-    }
-
-    // Make functions globally available for onclick handlers
-    window.toggleWatched = toggleWatched;
-    window.markAsWatched = markAsWatched;
-    window.showNotification = showNotification;
-
-    function seriesPlayerTimeUpdate({ currentTime }) {
-    }
-
-    function seriesPlayerEnded() {
-        console.log('Episode ended');
-    }
-
-    function seriesPlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
+    function mediaPlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
         return nextSubtitleFile || nextSubtitleStream;
     }
 
-    function seriesPlayerChooseAudio({ nextAudioStream, selectedOption }) {
+    function mediaPlayerChooseAudio({ nextAudioStream, selectedOption }) {
         return nextAudioStream;
     }
 
     document.addEventListener('DOMContentLoaded', async function() {
+        // Soft-navigate season links
+        document.querySelectorAll('.season-nav-link').forEach(link => {
+            link.addEventListener('click', function() {
+                window.location.href = link.href;
+            });
+        });
+
         if (!window.AllWebPlayer) {
             console.log('AllWebPlayer not found');
             return;
@@ -464,12 +341,11 @@ function toggleWatched() {
             parentClasses: 'focusable',
             parentStyle: '',
             disableFullscreen: false,
-            startTime: 0,
             preferredAudioLanguage: window.originalLanguage,
-            onTimeUpdate: seriesPlayerTimeUpdate,
-            onEnded: seriesPlayerEnded,
-            onSelectSubtitleTrack: seriesPlayerSelectSubtitleTrack,
-            onChooseAudio: seriesPlayerChooseAudio,
+            onTimeUpdate: mediaPlayerTimeUpdate,
+            onEnded: mediaPlayerEnded,
+            onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,
+            onChooseAudio: mediaPlayerChooseAudio,
         });
     });
 </script>

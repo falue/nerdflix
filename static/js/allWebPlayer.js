@@ -84,8 +84,11 @@
   }
 
   function resolveConfiguredStartTime(mergedOptions) {
-    if (Number.isFinite(Number(mergedOptions.startTime))) {
-      return Math.max(0, Number(mergedOptions.startTime));
+    if (mergedOptions.startTime !== null && mergedOptions.startTime !== undefined) {
+      const explicit = Number(mergedOptions.startTime);
+      if (Number.isFinite(explicit)) {
+        return Math.max(0, explicit);
+      }
     }
     const progressStartTime = Number(window.mediaProgressStartTime);
     if (Number.isFinite(progressStartTime) && progressStartTime > 0) {

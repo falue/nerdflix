@@ -110,11 +110,11 @@
                 </button>
             </div>
             
-            <script id="movie-player-meta" type="application/json">{{ {'currentMediaId': (tmdb_id or media_id), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
+            <script id="media-player-meta" type="application/json">{{ {'currentMediaId': (tmdb_id or media_id), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
             <script>
-                const moviePlayerMeta = JSON.parse(document.getElementById('movie-player-meta').textContent);
-                window.currentMediaId = moviePlayerMeta.currentMediaId;
-                window.tmdbId = moviePlayerMeta.tmdbId;
+                const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
+                window.currentMediaId = mediaPlayerMeta.currentMediaId;
+                window.tmdbId = mediaPlayerMeta.tmdbId;
             </script>
         </div>
     </div>
@@ -178,28 +178,30 @@
 {% endblock %}
 
 {% block extra_js %}
-<script id="movie-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
+<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
 <script>
-    const moviePlayerConfig = JSON.parse(document.getElementById('movie-player-config').textContent);
-    window.subtitleTracks = moviePlayerConfig.subtitleTracks;
-    window.originalLanguage = moviePlayerConfig.originalLanguage;
+    const mediaPlayerConfig = JSON.parse(document.getElementById('media-player-config').textContent);
+    window.subtitleTracks = mediaPlayerConfig.subtitleTracks;
+    window.originalLanguage = mediaPlayerConfig.originalLanguage;
 
-    function moviePlayerTimeUpdate({ currentTime }) {
-        // window.moviePlayerCurrentTime = currentTime;
-        // console.log('Movie time update:', currentTime);
-        // update localStorage item:
-        // localStorage.setItem('moviePlayerCurrentTime[...]', currentTime);
+    function mediaPlayerTimeUpdate({ currentTime, totalDuration }) {
+        if (!window.currentMediaId || !window.mediaLibrary) return;
+        if (!Number.isFinite(currentTime) || !Number.isFinite(totalDuration) || totalDuration <= 0) return;
+        // Skip persisting trivial progress (< 5% of total runtime)
+        if (currentTime / totalDuration < 0.05) return;
+        window.mediaLibrary.saveProgress(window.currentMediaId, currentTime, totalDuration);
     }
 
-    function moviePlayerEnded() {
-        console.log('Movie ended');
+    function mediaPlayerEnded() {
+        console.log("Media ended");
+        // mediaPlayerTimeUpdate already "marks as watched" when progress reaches 100%
     }
 
-    function moviePlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
+    function mediaPlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {
         return nextSubtitleFile || nextSubtitleStream;
     }
 
-    function moviePlayerChooseAudio({ nextAudioStream, selectedOption }) {
+    function mediaPlayerChooseAudio({ nextAudioStream, selectedOption }) {
         return nextAudioStream;
     }
 
@@ -214,12 +216,11 @@
             parentClasses: 'focusable',
             parentStyle: '',
             disableFullscreen: false,
-            startTime: 0,
             preferredAudioLanguage: window.originalLanguage,
-            onTimeUpdate: moviePlayerTimeUpdate,
-            onEnded: moviePlayerEnded,
-            onSelectSubtitleTrack: moviePlayerSelectSubtitleTrack,
-            onChooseAudio: moviePlayerChooseAudio,
+            onTimeUpdate: mediaPlayerTimeUpdate,
+            onEnded: mediaPlayerEnded,
+            onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,
+            onChooseAudio: mediaPlayerChooseAudio,
         });
     });
 </script>
