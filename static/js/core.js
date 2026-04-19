@@ -28,6 +28,11 @@ class MediaLibrary {
         console.log(`Found ${mediaItems.length} media items`);
         
         mediaItems.forEach((item, index) => {
+            // Remember initial (alphabetic) DOM order so we can restore it
+            // after "Recent" sorting is applied.
+            if (item.dataset.origIndex === undefined) {
+                item.dataset.origIndex = String(index);
+            }
             // console.log(`Setting up click for item ${index}: ${item.dataset.mediaId}`);
             item.addEventListener('click', (e) => {
                 if (e.target && e.target.closest && e.target.closest('a')) {
@@ -319,6 +324,8 @@ class MediaLibrary {
         
         // Remove any dice effects when filtering
         mediaGrid.classList.remove('dice-shake', 'dice-confetti');
+        // Restore alphabetic order in case "Recent" sorting was previously applied
+        this.restoreOriginalOrder();
         
         const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
         const watchlistData = this.getWatchlistData();
@@ -346,6 +353,20 @@ class MediaLibrary {
             document.getElementById('nothingFound').style.display = 'block';
             document.getElementById('nothingFoundLink').style.display = 'none';
         }
+    }
+
+    restoreOriginalOrder() {
+        const mediaGrid = document.querySelector('.media-grid');
+        if (!mediaGrid) return;
+        const items = Array.from(mediaGrid.querySelectorAll('.media-item'));
+        if (items.length === 0) return;
+        if (items[0].dataset.origIndex === undefined) return;
+        items.sort((a, b) => {
+            const ai = parseInt(a.dataset.origIndex, 10) || 0;
+            const bi = parseInt(b.dataset.origIndex, 10) || 0;
+            return ai - bi;
+        });
+        items.forEach(item => mediaGrid.appendChild(item));
     }
 
     applyRecentSorting() {
@@ -409,6 +430,8 @@ class MediaLibrary {
         if (mediaGrid) {
             mediaGrid.classList.remove('dice-shake', 'dice-confetti');
         }
+        // Restore alphabetic order in case "Recent" sorting was previously applied
+        this.restoreOriginalOrder();
         
         const query = (q || '').toLowerCase();
         const mediaItems = document.querySelectorAll('.media-item');
