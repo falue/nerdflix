@@ -77,6 +77,19 @@ fi
 # Use the homebrew python3 that has Flask installed
 PYTHON3=$(which python3.13 2>/dev/null || which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3)
 
+# Detect the canonical LAN IP once and share it with the backend.
+# This is the SAME value printed at the end of this script, so the frontend
+# "Network Access" URL in settings matches exactly.
+if command -v ipconfig &> /dev/null; then
+    IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "")
+elif command -v hostname &> /dev/null; then
+    IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+else
+    IP=""
+fi
+export NERDFLIX_NETWORK_IP="$IP"
+export NERDFLIX_NETWORK_PORT="8080"
+
 # Start Python media server with watcher and WebSocket
 echo "🎬 Starting Python media server with file watcher..."
 $PYTHON3 main.py server --no-caddy > /tmp/media_server.log 2>&1 &
@@ -140,20 +153,11 @@ if curl -s "http://localhost:8080" > /dev/null; then
     echo "📋 Media server logs: tail -f /tmp/media_server.log"
     echo "📋 Transcode server logs: tail -f /tmp/transcode_server.log"
     
-    # Show IP addresses
+    # Show IP addresses (detected above, shared with the backend via env var)
     echo ""
     echo "🌍 Network Access:"
-    if command -v ipconfig &> /dev/null; then
-        # macOS
-        IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "Unknown")
-    elif command -v hostname &> /dev/null; then
-        # Linux
-        IP=$(hostname -I | awk '{print $1}')
-    else
-        IP="localhost"
-    fi
     echo "   Local: http://localhost:8080"
-    echo "   Network: http://$IP:8080"
+    echo "   Network: http://${IP:-Unknown}:8080"
     
 else
     echo "❌ Failed to start server!"

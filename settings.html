@@ -385,130 +385,45 @@
             }, 3000);
         }
         
-        // Update network info display
+        // Update network info display.
+        // The backend returns the exact IP that start.sh resolved at launch —
+        // no client-side scanning, no guessing.
         async function updateNetworkInfo() {
             const networkInfo = document.getElementById('networkInfo');
-            
+
             try {
-                // Get local IP addresses using WebRTC (client-side approach)
-                const ips = await getLocalIPs();
-                const port = window.location.port || (window.location.protocol === 'https:' ? '443' : '80');
-                
-                let html = '';
-                
-                if (ips && ips.length > 0) {
-                    // add only first one to display
-                    const firstIp = ips[0];
-                    const url = `${window.location.protocol}//${firstIp}:${port}`;
-                    html += `
-                        <div class="storage-item">
-                            <span class="storage-item-name">
-                                    <a href="${url}" class="focusable" target="_blank" style="color: #007bff; text-decoration: none;">
-                                        ${url}
-                                    </a>
-                                </span>
-                                <span class="storage-item-count">
-                                    <button onclick="copyToClipboard('${url}')" class="btn btn-secondary focusable" style="padding: 6px 12px; font-size: 0.8rem;">
-                                        Copy
-                                    </button>
-                                </span>
-                            </div>
-                        `;
-                    
-                    html += `
+                const res = await fetch('/api/network-info', { cache: 'no-store' });
+                const data = res.ok ? await res.json() : null;
+                const ip = data && data.status === 'success' ? data.ip : null;
+                const port = (data && data.port) || 8080;
+
+                if (!ip) {
+                    networkInfo.innerHTML = '<p style="color: #aaa;">No LAN IP detected. Check your network connection and restart the server.</p>';
+                    return;
+                }
+
+                const url = `${window.location.protocol}//${ip}:${port}`;
+                networkInfo.innerHTML = `
+                    <div class="storage-item">
+                        <span class="storage-item-name">
+                            <a href="${url}" class="focusable" target="_blank" style="color: #007bff; text-decoration: none;">
+                                ${url}
+                            </a>
+                        </span>
+                        <span class="storage-item-count">
+                            <button onclick="copyToClipboard('${url}')" class="btn btn-secondary focusable" style="padding: 6px 12px; font-size: 0.8rem;">
+                                Copy
+                            </button>
+                        </span>
+                    </div>
                     <div style="margin-top: 15px; padding: 10px; background: rgba(0, 123, 255, 0.1); border-radius: 6px; font-size: 0.9rem; color: #aaa;">
                         💡 Use this URL from other devices on the same network to access your media library.
-                        <br>
-                        <span style="font-size: 0.8rem; color: #777;">
-                            Other IPs: 
-                            `
-                    ips.slice(1).forEach(ip => {
-                        html += `
-                            <button onclick="copyToClipboard('${ip}:${port}')" class="btn btn-secondary focusable" style="padding: 6px 12px; font-size: 0.8rem;">
-                                ${ip}:${port}
-                            </button>
-                        `;
-                    });
-                    html += `
-                            </span>
-                        </div>
-                    `;
-                } else {
-                    html = '<p style="color: #aaa;">Unable to detect network addresses automatically</p>';
-                }
-                
-                networkInfo.innerHTML = html;
+                    </div>
+                `;
             } catch (error) {
                 console.error('Network info error:', error);
-                networkInfo.innerHTML = '<p style="color: #dc3545;">Failed to detect network information</p>';
+                networkInfo.innerHTML = '<p style="color: #dc3545;">Failed to load network information</p>';
             }
-        }
-        
-        // Get local IP addresses using WebRTC
-        async function getLocalIPs() {
-            const ips = new Set();
-            
-            try {
-                // Use WebRTC to discover local IP addresses
-                const rtc = {
-                    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-                };
-                
-                const pc = new RTCPeerConnection(rtc);
-                
-                // Create a dummy data channel
-                pc.createDataChannel('');
-                
-                // Create offer to trigger ICE candidate gathering
-                const offer = await pc.createOffer();
-                await pc.setLocalDescription(offer);
-                
-                // Wait for ICE candidates
-                await new Promise((resolve) => {
-                    const checkCandidates = () => {
-                        if (pc.iceGatheringState === 'complete') {
-                            resolve();
-                        } else {
-                            setTimeout(checkCandidates, 100);
-                        }
-                    };
-                    checkCandidates();
-                });
-                
-                // Extract IP addresses from ICE candidates
-                pc.localDescription.sdp.split('\n').forEach(line => {
-                    if (line.startsWith('a=candidate:') || line.startsWith('c=IN IP4')) {
-                        const parts = line.split(' ');
-                        const ip = parts[parts.length - 1];
-                        if (ip && ip.match(/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/)) {
-                            ips.add(ip);
-                        }
-                    }
-                });
-                
-                pc.close();
-            } catch (error) {
-                console.warn('WebRTC IP detection failed:', error);
-            }
-            
-            // Fallback: try to get common private network ranges
-            const commonIPs = ['192.168.1.30', '192.168.0.1', '10.0.0.1', '172.16.0.1'];
-            
-            // Try to fetch from current host to detect if we're on localhost
-            try {
-                const currentHost = window.location.hostname;
-                if (currentHost === 'localhost' || currentHost === '127.0.0.1') {
-                    // We're on localhost, add some common local network IPs
-                    commonIPs.forEach(ip => ips.add(ip));
-                } else if (currentHost.match(/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/)) {
-                    // We're already accessing via IP, use it
-                    ips.add(currentHost);
-                }
-            } catch (error) {
-                console.warn('Host detection failed:', error);
-            }
-            
-            return Array.from(ips);
         }
         
         // Copy to clipboard function
