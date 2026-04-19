@@ -4,40 +4,42 @@ It finds poster images, subtitles, fanart, and finds metadata like synopsis, tag
 It converts everything to mp4 if setting in `config.yaml is enabled.
 Starts a webserver to serve the generated pages - does not work when page is opened directly in browser.
 
-## FFmpeg requirement
+## FFmpeg
 
-For subtitle burn-in during transcoded playback, Nerdflix requires an `ffmpeg` build with `libass` / `subtitles` filter support.
+The stock Homebrew `ffmpeg` works (includes `libass` and the `subtitles` filter). `./install.sh` installs it for you.
 
-The regular Homebrew `ffmpeg` formula does not include this on macOS, so embedded subtitle selection and subtitle burn-in will not work with that build.
+To work, `config.yaml` must include valid API keys for TMDB and OpenSubtitles.
 
-Use a libass-enabled build instead, for example `ffmpeg-full`, and verify support with:
-
-```bash
-ffmpeg -version | grep libass
-ffmpeg -filters | grep subtitles
-```
-
-You should see `libass` in the build configuration and a `subtitles` filter in the filter list.
-
-To work, the config file `config.yaml` must include valid API keys for TMDB and OpenSubtitles.
-Check there also for some basic configs.
-
-> The most W.I.P. about this is the fact that this all cannot yet play `mkv` or `avi` or even `mp4` with `h265` codec, for the matter.
-> Theres an auto transcoder built in, but thats no fun.
-
-Also, this is a filmtechnician-first inspired project - meaning director, production designer, cinematographer, sound engineer, etc. take the front seat in the UI. You can search after them etc.
+This is a filmtechnician-first inspired project - meaning director, production designer, cinematographer, sound engineer, etc. take the front seat in the UI. You can search after them etc.
 
 Also also the summaries are blurred on first sight as to not spoil the movie/series for you.
 
+## Install
+Fresh macOS, no CLI tools required:
+```bash
+./install.sh
+```
+See `INSTALL.md` for details.
+
 ## Start/Stop
 ```bash
-./start.sh    # Starts server at http://localhost:8080 with media crawler @/media
-./stop.sh     # Stops all services
+./start.sh      # Starts all services, opens http://localhost:8080
+./stop.sh       # Stops all services and clears caches
+./generate.sh   # One-shot HTML regeneration
 ```
 
-### Check transcode server log
-```
+### Ports
+| Port | Service |
+|------|---------|
+| 8080 | Caddy (HTML + media files) |
+| 5001 | Flask media server / WebSocket |
+| 9090 | Transcode server (ffmpeg / HLS) |
+
+### Logs
+```bash
+tail -f /tmp/media_server.log
 tail -f /tmp/transcode_server.log
+tail -f logs/caddy.log
 ```
 
 ## Adding Media
@@ -65,7 +67,8 @@ media/
     ├── ..
 ```
 
-**Optimal formats:** MP4 works best. MKV/AVI are WIP and not playable by webbrowser as of now.
+**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the transcode server (`scripts/transcode_server.py`, port 9090) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT.
+
 **Best folder names:** Folder name `Movie Name (Year)` - TMDB uses this for matching. Name of the video file does not matter. Remove any additional information like resolution, codec, etc. for best matching.
 
 ## Data Generation
@@ -91,20 +94,14 @@ media/
 ```
 
 ## Force TMDB ID
-If TMDB does not find your movie from just the folder name, or the films name is ambiguous, you can force a certain movie by adding a `.tmdbId` file.
+If TMDB does not find your movie from just the folder name, or the films name is ambiguous, you can force a certain movie by adding a `.tmdbId` file from the user interface.
 
-Delete everything except the video file, insert a short integer code found on www.themoviedb.org (e.g. `12345` for https://www.themoviedb.org/movie/12345-name-of-movie`)
 
 ## Features
 Included in the `start.sh` script:
 
-- **Generator** Generates main index file and files for each movie/series
+- **Generator:** Generates main index file and files for each movie/series
 - **Crawler:** Auto-scans media folders every 30 seconds, finds poster, fanart and generates metadata
 - **Subtitles:** Auto-extracts from `.mkv` files and/or downloads from OpenSubtitles. Looks for original language first, then `EN` and third a user defined lang - `DE` as default (change in `config.yaml` - key `metadata.preferred_subtitle_languages`).
+- **Transcode server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Runs on port 9090.
 - **index.html:** Auto-generated, view-only (don't edit - edit `templates/index.html` instead)
-
-
-# No worky
-Files that dont play right now:
-- any non-mp4 file
-- mp4 with AC3 (Dolby Digital) codec. NOT reliably supported in HTML5 video. Transcode.
