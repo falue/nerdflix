@@ -1456,22 +1456,44 @@
     return srcToVideoPath(src);
   }
 
-  async function advanceToNextSource(video) {
+  function getSourceIndex(video) {
+    const sources = Array.from(video.querySelectorAll('source'));
+    const currentPath = video.dataset.videoPath || '';
+    const currentIdx = sources.findIndex((s) => srcToVideoPath(s.getAttribute('src')) === currentPath);
+    return { sources, currentIdx };
+  }
+
+  function updatePrevNextFileButtons(video) {
+    const state = playerStates.get(video);
+    if (!state) {
+      return;
+    }
+    const { sources, currentIdx } = getSourceIndex(video);
+    const hasMultiple = sources.length > 1;
+    if (state.prevFileButton) {
+      state.prevFileButton.disabled = !hasMultiple || currentIdx <= 0;
+    }
+    if (state.nextFileButton) {
+      state.nextFileButton.disabled = !hasMultiple || currentIdx < 0 || currentIdx >= sources.length - 1;
+    }
+  }
+
+  async function switchToSourceByDelta(video, delta) {
     const state = playerStates.get(video);
     if (!state) {
       return false;
     }
-    const sources = Array.from(video.querySelectorAll('source'));
-    if (sources.length < 2) {
+    const { sources, currentIdx } = getSourceIndex(video);
+    if (sources.length < 2 || currentIdx < 0) {
       return false;
     }
-    const currentPath = video.dataset.videoPath || '';
-    const currentIdx = sources.findIndex((s) => srcToVideoPath(s.getAttribute('src')) === currentPath);
-    const nextSource = sources[currentIdx + 1];
-    if (!nextSource) {
+    const targetIdx = currentIdx + delta;
+    if (targetIdx < 0 || targetIdx >= sources.length) {
       return false;
     }
+    const nextSource = sources[targetIdx];
     const nextPath = srcToVideoPath(nextSource.getAttribute('src'));
+    const currentPath = video.dataset.videoPath || '';
     if (!nextPath || nextPath === currentPath) {
       return false;
     }
@@ -1497,11 +1519,17 @@
 
     try {
       await refreshPlaybackState(video, false);
+      updatePrevNextFileButtons(video);
       video.play().catch(() => {});
       return true;
     } catch (error) {
+      updatePrevNextFileButtons(video);
       return false;
     }
+  }
+
+  async function advanceToNextSource(video) {
+    return switchToSourceByDelta(video, 1);
   }
 
   function getVideoWidthValue(video) {
@@ -1987,6 +2015,16 @@
     toggleButton.className = 'playButton iconButton';
     // toggleButton.textContent = '▶︎';
 
+    const prevFileButton = document.createElement('button');
+    prevFileButton.type = 'button';
+    prevFileButton.className = 'prevFileButton iconButton';
+    prevFileButton.setAttribute('aria-label', 'Previous file');
+
+    const nextFileButton = document.createElement('button');
+    nextFileButton.type = 'button';
+    nextFileButton.className = 'nextFileButton iconButton';
+    nextFileButton.setAttribute('aria-label', 'Next file');
+
     const seekBack30Button = document.createElement('button');
     seekBack30Button.type = 'button';
     seekBack30Button.className = 'seekBack30Button iconButton';
@@ -2237,6 +2275,7 @@
       settings: settingsButton,
     };
 
+    const hasMultipleSources = video.querySelectorAll('source').length > 1;
     const layout = Array.isArray(resolvedOptions.controls) ? resolvedOptions.controls : [];
     const appendedControls = new Set();
     layout.forEach((name) => {
@@ -2247,8 +2286,14 @@
       if (!element || appendedControls.has(name)) {
         return;
       }
+      if (name === 'play' && hasMultipleSources) {
+        controls.append(prevFileButton);
+      }
       controls.append(element);
       appendedControls.add(name);
+      if (name === 'play' && hasMultipleSources) {
+        controls.append(nextFileButton);
+      }
     });
 
     const parent = video.parentNode;
@@ -2264,6 +2309,8 @@
       container,
       controls,
       toggleButton,
+      prevFileButton,
+      nextFileButton,
       fullscreenButton,
       muteButton,
       volumeSlider,
@@ -2352,6 +2399,22 @@
     };
 
     toggleButton.addEventListener('click', togglePlayback);
+
+    prevFileButton.addEventListener('click', async () => {
+      if (prevFileButton.disabled) {
+        return;
+      }
+      await switchToSourceByDelta(video, -1);
+    });
+
+    nextFileButton.addEventListener('click', async () => {
+      if (nextFileButton.disabled) {
+        return;
+      }
+      await switchToSourceByDelta(video, 1);
+    });
+
+    updatePrevNextFileButtons(video);
 
     // Click on the video toggles play/pause, but we defer briefly so a
     // double-click can cancel it and trigger fullscreen instead of causing

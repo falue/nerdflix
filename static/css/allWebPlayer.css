@@ -271,6 +271,18 @@ video.allWebPlayer {
 .allWebPlayer-container .playButton.playing:before {
     mask-image: url(../images/allWebPlayer-icons/media-pause.svg);
 }
+/* Previous / next file (only shown when media has multiple video files) */
+.allWebPlayer-container .prevFileButton:before {
+    mask-image: url(../images/allWebPlayer-icons/media-backward-end.svg);
+}
+.allWebPlayer-container .nextFileButton:before {
+    mask-image: url(../images/allWebPlayer-icons/media-forward-end.svg);
+}
+.allWebPlayer-container .prevFileButton[disabled],
+.allWebPlayer-container .nextFileButton[disabled] {
+    opacity: 0.35;
+    cursor: default;
+}
 /* Seek back 30s */
 .allWebPlayer-container .seekBack30Button:before {
     mask-image: url(../images/allWebPlayer-icons/media-backward-fast.svg);
