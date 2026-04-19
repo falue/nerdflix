@@ -225,6 +225,8 @@
             onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,
             onChooseAudio: mediaPlayerChooseAudio,
         });
+        // Video gets found but without this it does not set tabindex:
+        if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
     });
 </script>
 {% endblock %}

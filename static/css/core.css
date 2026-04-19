@@ -441,8 +441,6 @@ a:focus {
 .video-container {
     position: relative;
     width: 100%;
-    overflow: hidden;
-    outline: none;
 }
 
 video {
@@ -745,27 +743,35 @@ footer p {
     background: #4CAF50 !important; /* Green color when fully watched */
 }
 
-/* VIDEO JS */
-.video-js::after {
+/* ALLVIDEOPLAYER */
+/* Full-viewport backdrop that sits outside the player, so it can dim
+   everything *except* the player container when it's focused. */
+body::before {
     content: "";
     position: fixed;
     inset: 0;
-    background-color: rgba(0, 0, 0, .25);
+    background-color: rgba(0, 0, 0, .45);
     backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(20px);
     pointer-events: none;
     opacity: 0;
+    z-index: 6;
     transition: opacity 666ms ease-in-out;
-    z-index: -1;
 }
 
-.video-js:focus::after,
-.video-js:focus-within::after {
+/* Show the backdrop whenever a non-loading player is focused. */
+body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
     opacity: 1;
 }
 
-.video-js:focus {
-    z-index: 6;
+/* The player establishes its own stacking context and rises above the
+   backdrop when focused, so it stays sharp and clickable while the rest
+   of the page is dimmed. */
+.allWebPlayer-container:not(.loading) {
+    position: relative;
+}
+.allWebPlayer-container:not(.loading):focus-within {
+    z-index: 7;
 }
 
 /* Details/Summary animations */

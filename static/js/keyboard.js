@@ -106,53 +106,48 @@ function getPlayerSettings() {
 }
 
 // ===== VIDEO PLAYER SPECIFIC FUNCTIONS =====
+// The new allWebPlayer exposes an API on `window.AllWebPlayer` that handles
+// HLS bucket seeking, subtitle select sync, fullscreen class toggling, etc.
+// All player actions MUST go through that API — bypassing it (e.g. writing to
+// `video.currentTime` or `track.mode` directly) breaks transcoded playback and
+// is overwritten by `syncNativeTextTracks`.
+// We also publish the raw <video> element as `window.player` so legacy template
+// code (`if (typeof player !== 'undefined') { player.play(); ... }`) keeps working.
+
+function getPlayerElement() {
+    const el = (window.AllWebPlayer && window.AllWebPlayer.getVideo && window.AllWebPlayer.getVideo())
+        || document.querySelector('video.allWebPlayer');
+    window.player = el || undefined;
+    return el;
+}
+
+function getPlayerContainer(videoEl) {
+    if (!videoEl) return null;
+    return videoEl.closest('.allWebPlayer-container') || videoEl.parentElement;
+}
 
 function seekBy(seconds) {
-    if (typeof window.player !== 'undefined' && window.player) {
-        const currentTime = window.player.currentTime();
-        window.player.currentTime(currentTime + seconds);
-    }
+    const v = getPlayerElement();
+    if (!v || !window.AllWebPlayer) return;
+    window.AllWebPlayer.skipBy(v, seconds);
 }
 
 function cycleCaptions() {
-    if (typeof window.player !== 'undefined' && window.player) {
-        const tracks = window.player.textTracks();
-        const enabledTracks = Array.from(tracks).filter(t => t.mode === 'showing');
-        const disabledTracks = Array.from(tracks).filter(t => t.mode === 'disabled');
-        
-        if (enabledTracks.length > 0) {
-            enabledTracks[0].mode = 'disabled';
-            if (disabledTracks.length > 0) {
-                disabledTracks[0].mode = 'showing';
-            }
-        } else if (disabledTracks.length > 0) {
-            disabledTracks[0].mode = 'showing';
-        }
-    }
+    const v = getPlayerElement();
+    if (!v || !window.AllWebPlayer) return;
+    window.AllWebPlayer.cycleSubtitles(v);
 }
 
 function toggleFullscreen() {
-    if (typeof window.player !== 'undefined' && window.player) {
-        try {
-            if (window.player.isFullscreen && window.player.isFullscreen()) {
-                window.player.exitFullscreen();
-            } else {
-                window.player.requestFullscreen();
-            }
-        } catch (e) {
-            console.error('Fullscreen error:', e);
-        }
-    }
+    const v = getPlayerElement();
+    if (!v || !window.AllWebPlayer) return;
+    window.AllWebPlayer.toggleFullscreen(v);
 }
 
 function togglePlayPause() {
-    if (typeof window.player !== 'undefined' && window.player) {
-        if (window.player.paused()) {
-            window.player.play();
-        } else {
-            window.player.pause();
-        }
-    }
+    const v = getPlayerElement();
+    if (!v || !window.AllWebPlayer) return;
+    window.AllWebPlayer.togglePlayPause(v);
 }
 
 // ===== NAVIGATION FUNCTIONS =====
@@ -222,12 +217,18 @@ function setupGlobalKeyboardShortcuts() {
         // Get actions for this key combination
         const actions = keyLookup[keyString] || [];
 
+        // Refresh window.player to point at the current <video.allWebPlayer> element
+        getPlayerElement();
         // Check if there is a videoplayer..
         let hasVideoPlayer = typeof window.player !== 'undefined' && window.player;
-        // ..and is it in focus?
-        let isVideoPlayerFocused = hasVideoPlayer && document.activeElement === document.getElementById('video-player');
+        // ..and is it in focus? (container, video, or any descendant holds focus)
+        const playerContainer = hasVideoPlayer ? getPlayerContainer(window.player) : null;
+        let isVideoPlayerFocused = hasVideoPlayer && (
+            document.activeElement === window.player ||
+            (playerContainer && (document.activeElement === playerContainer || playerContainer.contains(document.activeElement)))
+        );
         // ..and is it currently playing video?
-        let isVideoPlayerPlaying = hasVideoPlayer && !window.player.paused();
+        let isVideoPlayerPlaying = hasVideoPlayer && !window.player.paused;
         // Has anything spatial navigation focus? or has user clicked anywhere?
         let nothingHasFocus = !document.activeElement || document.activeElement === document.body;
 
@@ -242,23 +243,25 @@ function setupGlobalKeyboardShortcuts() {
             'cycle_captions'
         ];
 
-        // If arrow keys where used but the video is playing,
-        // or its paused and focused and i pressed space to play:
-        // Prevent further spatial navigation
+        // While the video is playing (or focused+space to start), swallow keys
+        // that would otherwise be hijacked by spatial navigation.
+        // IMPORTANT: up/down are intentionally excluded so the user can always
+        // navigate out of the player vertically, even during playback.
+        // Left/right = seek, space/enter = play/pause, so those stay swallowed.
         if(
             hasVideoPlayer
             && (isVideoPlayerPlaying || (isVideoPlayerFocused && actualKey === ' '))
-            && (actualKey.startsWith("arrow") || actualKey === ' ' || actualKey === 'enter')
+            && (actualKey === 'arrowleft' || actualKey === 'arrowright' || actualKey === ' ' || actualKey === 'enter')
         ) {
             // console.log("Prevent spatial nav to navigate when video is playing");
             e.preventDefault();
             e.stopPropagation();
         }
 
-        // If video is pasued, user presses arrow up or down,
-        // dont skip but use spatial navigation to get out of the video container
-        if((actualKey === 'arrowup' || actualKey === 'arrowdown') && !isVideoPlayerPlaying) {
-            // console.log("Video not playing but up/down was pressed - commence with spatial navigation");
+        // Up/down always yields to spatial navigation so focus can leave the
+        // video container regardless of play state.
+        if(actualKey === 'arrowup' || actualKey === 'arrowdown') {
+            // console.log("up/down - commence with spatial navigation");
             return
         }
 

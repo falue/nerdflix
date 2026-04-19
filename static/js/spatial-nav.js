@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             // Smooth scroll to center the focused element
             if (element && element !== document.body) {
+                console.log(element);
                 element.scrollIntoView({
                     behavior: 'smooth',
                     block: 'center',
@@ -124,8 +125,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log("open?");
                 element.open="true";
             } else if (element.classList.contains('media-item')) {
-                // For media items, trigger click
+                // For media items on main index, trigger a click
                 element.click();
+            } else if (element.classList.contains('allWebPlayer-container')) {
+                console.log("enter on main video");
+                const video = element.querySelector('video.allWebPlayer');
+                if (window.AllWebPlayer && video) {
+                    window.AllWebPlayer.toggleFullscreen(video);
+                    window.AllWebPlayer.togglePlayPause(video);
+                }
             } else {
                 console.log('Something else: ', element, element.tagName, element.className);
             }

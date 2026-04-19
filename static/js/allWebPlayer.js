@@ -2533,12 +2533,59 @@
     }
   }
 
+  function resolveVideoArg(videoOrNothing) {
+    if (videoOrNothing instanceof HTMLVideoElement) {
+      return videoOrNothing;
+    }
+    return document.querySelector('video.allWebPlayer');
+  }
+
   window.AllWebPlayer = {
     defaults: defaultOptions,
     enhance: async (video, options = {}) => enhanceVideo(video, 0, options),
     init: initWebPlayers,
     initAll: (options = {}) => initWebPlayers('video.allWebPlayer', options),
     getState: (video) => playerStates.get(video) || null,
+    getVideo: () => document.querySelector('video.allWebPlayer'),
+    skipBy: (video, deltaSeconds) => {
+      const v = resolveVideoArg(video);
+      if (!v) return;
+      skipBy(v, Number(deltaSeconds) || 0);
+    },
+    togglePlayPause: (video) => {
+      const v = resolveVideoArg(video);
+      if (!v) return;
+      if (v.paused) {
+        v.play().catch(() => {});
+      } else {
+        v.pause();
+      }
+    },
+    toggleFullscreen: async (video) => {
+      const v = resolveVideoArg(video);
+      if (!v) return;
+      const state = playerStates.get(v);
+      const container = (state && state.container) || v.closest('.allWebPlayer-container') || v.parentElement || v;
+      try {
+        await toggleFullscreen(container);
+      } catch (error) {
+        console.error('toggleFullscreen failed:', error);
+      }
+    },
+    cycleSubtitles: (video) => {
+      const v = resolveVideoArg(video);
+      if (!v) return null;
+      const state = playerStates.get(v);
+      if (!state || !state.subtitleSelect) return null;
+      const select = state.subtitleSelect;
+      const options = Array.from(select.options || []);
+      if (options.length <= 1) return null;
+      const currentIndex = options.findIndex((opt) => opt.value === select.value);
+      const nextIndex = (currentIndex + 1 + options.length) % options.length;
+      select.value = options[nextIndex].value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return options[nextIndex].value;
+    },
     setAudioStream: async (video, audioStream) => {
       const state = playerStates.get(video);
       if (!state) {
