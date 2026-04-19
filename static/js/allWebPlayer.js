@@ -1327,6 +1327,7 @@
       state.retryButton.hidden = false;
     }
     state.errorDiv.style.display = 'flex';
+    state.container.classList.remove('loading');
   }
 
   function clearError(video) {
