@@ -2301,7 +2301,38 @@
     };
 
     toggleButton.addEventListener('click', togglePlayback);
-    video.addEventListener('click', togglePlayback);
+
+    // Click on the video toggles play/pause, but we defer briefly so a
+    // double-click can cancel it and trigger fullscreen instead of causing
+    // a play->pause->play flicker.
+    let videoClickTimer = null;
+    const VIDEO_DBLCLICK_DELAY_MS = 220;
+    video.addEventListener('click', () => {
+      if (videoClickTimer) {
+        return;
+      }
+      videoClickTimer = setTimeout(() => {
+        videoClickTimer = null;
+        togglePlayback();
+      }, VIDEO_DBLCLICK_DELAY_MS);
+    });
+    video.addEventListener('dblclick', async (event) => {
+      // Suppress browser default (bare-video fullscreen) so our container,
+      // which hosts the custom controls overlay, goes fullscreen instead.
+      event.preventDefault();
+      if (videoClickTimer) {
+        clearTimeout(videoClickTimer);
+        videoClickTimer = null;
+      }
+      if (resolvedOptions.disableFullscreen) {
+        return;
+      }
+      try {
+        await toggleFullscreen(container);
+      } catch (error) {
+        console.error('Error toggling fullscreen:', error);
+      }
+    });
 
     seekBack30Button.addEventListener('click', () => skipBy(video, -30));
     seekBack5Button.addEventListener('click', () => skipBy(video, -5));
