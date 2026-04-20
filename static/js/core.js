@@ -325,21 +325,46 @@ class MediaLibrary {
         // Remove any dice effects when filtering
         mediaGrid.classList.remove('dice-shake', 'dice-confetti');
         // Restore alphabetic order in case "Recent" sorting was previously applied
+        // (this also removes any previously created episode clones)
         this.restoreOriginalOrder();
         
-        const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
+        const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item:not([data-watchlist-clone="true"])'));
         const watchlistData = this.getWatchlistData();
+        const watchlistKeys = Object.keys(watchlistData).filter(k => watchlistData[k] === true);
         let found = 0;
         
         mediaItems.forEach(item => {
             const mediaId = item.dataset.mediaId;
-            const isInWatchlist = watchlistData[mediaId] === true;
+            const mediaType = item.dataset.mediaType;
             
-            if (isInWatchlist) {
-                item.style.display = '';
-                found++;
+            // For series, also look for per-episode watchlist keys like "<tmdbId>-S01E01"
+            if (mediaType === 'series') {
+                const prefix = `${mediaId}-`;
+                const episodeKeys = watchlistKeys.filter(k => k.startsWith(prefix));
+                const hasBareSeries = watchlistData[mediaId] === true;
+                
+                if (hasBareSeries) {
+                    item.style.display = '';
+                    found++;
+                } else {
+                    item.style.display = 'none';
+                }
+                
+                // Insert a cloned card for each watchlisted episode that links to the episode page.
+                episodeKeys.forEach(key => {
+                    const ep = key.substring(prefix.length); // e.g. "S01E01"
+                    const clone = this.buildWatchlistEpisodeClone(item, ep);
+                    item.parentNode.insertBefore(clone, item.nextSibling);
+                    found++;
+                });
             } else {
-                item.style.display = 'none';
+                const isInWatchlist = watchlistData[mediaId] === true;
+                if (isInWatchlist) {
+                    item.style.display = '';
+                    found++;
+                } else {
+                    item.style.display = 'none';
+                }
             }
         });
         
@@ -355,9 +380,43 @@ class MediaLibrary {
         }
     }
 
+    buildWatchlistEpisodeClone(item, ep) {
+        const clone = item.cloneNode(true);
+        clone.dataset.watchlistClone = 'true';
+        clone.dataset.episode = ep;
+        clone.dataset.mediaId = `${item.dataset.mediaId}-${ep}`;
+        clone.style.display = '';
+        
+        // Show the episode identifier on the card
+        const titleEl = clone.querySelector('.media-title');
+        if (titleEl) {
+            const original = titleEl.textContent;
+            titleEl.textContent = `${original} — ${ep}`;
+            titleEl.setAttribute('title', `${original} — ${ep}`);
+        }
+        const badge = clone.querySelector('.series-badge');
+        if (badge) badge.textContent = ep;
+        
+        const folder = item.dataset.folder || '';
+        const href = `/media/series/${folder}/${ep.toLowerCase()}.html`;
+        
+        // Cloned nodes do not inherit attached event listeners, so wire our own
+        // click handler that navigates straight to the episode page.
+        clone.addEventListener('click', (e) => {
+            if (e.target && e.target.closest && e.target.closest('a')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            window.location.href = href;
+        });
+        
+        return clone;
+    }
+    
     restoreOriginalOrder() {
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
+        // Drop any previously inserted watchlist episode clones
+        mediaGrid.querySelectorAll('[data-watchlist-clone="true"]').forEach(el => el.remove());
         const items = Array.from(mediaGrid.querySelectorAll('.media-item'));
         if (items.length === 0) return;
         if (items[0].dataset.origIndex === undefined) return;
