@@ -20,6 +20,11 @@
     object-fit: contain;
 }
 
+/* Hide cursor when control is hiding */
+.allWebPlayer-container.is-fullscreen:has(.controls:not(.is-visible)) video.allWebPlayer {
+    cursor: none;
+}
+
 /* Subtitles styles
     Note: ::cue only supports a limited subset of CSS properties
     (color, background, font-, text-shadow, opacity, outline,
