@@ -1902,6 +1902,9 @@
     }
 
     setControlsVisible(video, true);
+    if (state.controlsHovered) {
+      return;
+    }
     state.hideControlsTimer = setTimeout(() => {
       setControlsVisible(video, false);
     }, state.options.controlsHideDelay);
@@ -1918,6 +1921,21 @@
 
     controlsEvents.forEach((eventName) => {
       state.container.addEventListener(eventName, showControls);
+    });
+
+    // Pause the hide timer while hovering the controls bar so the user can
+    // navigate inside it without it fading out.
+    state.controls.addEventListener('mouseenter', () => {
+      if (state.hideControlsTimer) {
+        clearTimeout(state.hideControlsTimer);
+        state.hideControlsTimer = null;
+      }
+      setControlsVisible(video, true);
+      state.controlsHovered = true;
+    });
+    state.controls.addEventListener('mouseleave', () => {
+      state.controlsHovered = false;
+      scheduleControlsHide(video);
     });
 
     document.addEventListener('fullscreenchange', () => {
@@ -2342,6 +2360,7 @@
       pendingSeekTime: null,
       pendingSeekContext: null,
       hideControlsTimer: null,
+      controlsHovered: false,
       lastVolume: getSafeVolume(video) > 0 ? getSafeVolume(video) : 1,
       posterOverlay,
       originalPosterUrl: initialPosterSrc ? `url("${initialPosterSrc}")` : '',

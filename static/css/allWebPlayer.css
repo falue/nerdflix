@@ -156,6 +156,7 @@ video.allWebPlayer {
     background-color: rgba(125,125,125,0.2);
     backdrop-filter: blur(10px);
     font-size: 1.25em;
+    border: transparent solid 20px;  /* Helps mouse over timeout */
 }
 
 .allWebPlayer-container.is-fullscreen .controls.is-visible {
