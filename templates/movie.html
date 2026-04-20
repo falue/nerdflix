@@ -247,6 +247,20 @@
             ];
         }
 
+        // Reduce even further for mobile (e.g. max-width 768px):
+        if(window.matchMedia('(max-width: 768px)').matches) {
+            console.log("Mobile detected");
+            controls = [
+                'play',
+                'audioTrack',
+                'subtitles',
+                'time',
+                'seekBar',
+                'fullscreen',
+                'settings',
+            ];
+        }
+
         await window.AllWebPlayer.init({
             swapPosterOnSeek: true,
             parentClasses: 'focusable',
