@@ -698,6 +698,7 @@ body.smart-tv details:has(summary:focus) .spoiler, /* only unveil if opened summ
 .spoiler:focus,
 .spoiler:hover {
     filter:blur(0px);
+    cursor: none;
 }
 
 .notification {
