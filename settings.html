@@ -61,6 +61,14 @@
                     <input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
                     <span class="setting-unit">seconds</span>
                 </div>
+                <div class="setting-item">
+                    <label for="controlsHideDelay">Controls Hide Delay:</label>
+                    <input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()">
+                    <span class="setting-unit">ms</span>
+                    <small class="setting-help">
+                        How long the video player controls remain visible (in fullscreen) after the last user interaction before fading out.
+                    </small>
+                </div>
             </div>
             <div class="btn-group">
                 <!-- <button onclick="savePlayerSettings()" class="btn btn-primary">Save Settings</button> -->
@@ -516,6 +524,7 @@
             const defaults = {
                 shortSeek: 5,
                 longSeek: 30,
+                controlsHideDelay: 2500,
                 libraryName: 'MEDIA LIBRARY',
                 tvDetection: 'smarttv'
             };
@@ -532,9 +541,11 @@
         }
         
         function savePlayerSettings() {
+            const controlsHideDelayRaw = parseInt(document.getElementById('controlsHideDelay').value, 10);
             const settings = {
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
+                controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
             };
@@ -559,6 +570,7 @@
             const settings = getPlayerSettings();
             document.getElementById('shortSeek').value = settings.shortSeek;
             document.getElementById('longSeek').value = settings.longSeek;
+            document.getElementById('controlsHideDelay').value = settings.controlsHideDelay;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
             

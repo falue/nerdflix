@@ -34,6 +34,7 @@
     subtitleFile: '',
     preferredAudioLanguage: '',
     controls: DEFAULT_CONTROLS_LAYOUT.slice(),
+    controlsHideDelay: 2500,
     onTimeUpdate: null,
     onEnded: null,
     onSelectSubtitleTrack: null,
@@ -149,6 +150,10 @@
     mergedOptions.subtitleFile = typeof mergedOptions.subtitleFile === 'string' ? mergedOptions.subtitleFile.trim() : '';
     mergedOptions.preferredAudioLanguage = typeof mergedOptions.preferredAudioLanguage === 'string' ? mergedOptions.preferredAudioLanguage.trim().toLowerCase() : '';
     mergedOptions.controls = normalizeControlsLayout(mergedOptions.controls);
+    const parsedHideDelay = Number(mergedOptions.controlsHideDelay);
+    mergedOptions.controlsHideDelay = Number.isFinite(parsedHideDelay) && parsedHideDelay >= 0
+      ? parsedHideDelay
+      : defaultOptions.controlsHideDelay;
     mergedOptions.onTimeUpdate = resolveHandler(mergedOptions.onTimeUpdate);
     mergedOptions.onEnded = resolveHandler(mergedOptions.onEnded);
     mergedOptions.onSelectSubtitleTrack = resolveHandler(mergedOptions.onSelectSubtitleTrack);
@@ -1899,7 +1904,7 @@
     setControlsVisible(video, true);
     state.hideControlsTimer = setTimeout(() => {
       setControlsVisible(video, false);
-    }, 3000);
+    }, state.options.controlsHideDelay);
   }
 
   function bindFullscreenVisibility(video) {
