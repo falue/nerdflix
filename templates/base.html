@@ -48,18 +48,19 @@
                         <div class="settings-content">
                             <h3 style="margin-bottom: .6em;">Settings</h3>
                             <div class="settings-actions">
+                                <!-- user actions -->
+                                <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
+                                <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">More settings..</button>
+                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
+
+                                <!-- admin actions -->
                                 <button onclick="regenerateAll()" class="settings-btn-action focusable">Update whole library</button>
                                 <button onclick="rescanLibrary()" class="settings-btn-action focusable">Rescan library</button>
                                 <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
-                                <div class="settings-actions">
-                                    <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">
-                                        More settings..
-                                    </button>
-                                    <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">
-                                        🎯 Show Keypress Debug
-                                    </button>
-                                </div>
+                                <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">🎯 Show Keypress Debug</button>
+                                
                                 <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
+                                <!-- media actions -->
                                 <div id="media-actions" style="display: none;">
                                     <p style="margin: 5px 0; color: #666;">Actions for this media</p>
                                     <button onclick="generateThisMedia()" class="settings-btn-action focusable">Re-generate this page</button>

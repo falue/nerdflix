@@ -43,6 +43,19 @@ function toggleSettings() {
     }
 }
 
+function updateTvModeButton() {
+    const btn = document.getElementById('tv-mode-toggle-btn');
+    if (!btn) return;
+    btn.textContent = document.body.classList.contains('smart-tv')
+        ? 'Disable TV Mode'
+        : 'Enable TV Mode';
+}
+
+function toggleTvMode() {
+    document.body.classList.toggle('smart-tv');
+    updateTvModeButton();
+}
+
 function toggleKeypressDebug() {
     const popover = document.getElementById('keypress-debug-popover');
     const toggleBtn = document.getElementById('debug-toggle-btn');
@@ -292,6 +305,7 @@ function initializeApp() {
     if (navigator.userAgent.toLowerCase().includes(tvDetectionString.toLowerCase())) {
         document.body.classList.add('smart-tv');
     }
+    updateTvModeButton();
     
     // Initialize video player if present
     if (typeof initializeVideoPlayer !== 'undefined') {
@@ -325,6 +339,7 @@ function showNotification(message, type = 'info') {
 // Make functions globally available for onclick handlers
 window.toggleSettings = toggleSettings;
 window.toggleKeypressDebug = toggleKeypressDebug;
+window.toggleTvMode = toggleTvMode;
 window.rebootSystem = rebootSystem;
 window.searchOnTmdb = searchOnTmdb;
 window.toggleWatched = toggleWatched;
