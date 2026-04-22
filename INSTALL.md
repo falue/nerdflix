@@ -9,3 +9,14 @@ Installs Homebrew (which pulls in Xcode Command Line Tools), `python@3.13`, `ffm
 After it finishes, edit `config.yaml` (set `server.media_root` and your TMDB / OpenSubtitles API keys) and run `./start.sh`.
 
 > If you need subtitle burn-in, see the FFmpeg / `libass` note in `README.md`.
+
+## Troubleshooting
+
+**Homebrew errors like `unknown or unsupported macOS version`** — your existing Homebrew is too old for this macOS. Easiest fix is a clean reinstall (on Apple Silicon this also moves brew from `/usr/local` to the correct `/opt/homebrew`):
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/uninstall.sh)"
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Then follow the `eval "$(/opt/homebrew/bin/brew shellenv)"` hint the installer prints, and re-run `./install.sh`.
