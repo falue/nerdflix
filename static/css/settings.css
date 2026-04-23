@@ -209,6 +209,50 @@
     margin-top: 4px;
 }
 
+/* Keep a number input and its trailing unit (s / ms) on the same line.
+   The generic .setting-input has width:100% for text inputs; narrow
+   number fields should be auto-width so the unit can sit beside them. */
+.setting-item input[type="number"].setting-input {
+    width: 80%;
+}
+.setting-item input[type="number"].setting-input + .setting-unit {
+    display: inline-block;
+    margin-top: 0;
+    margin-left: 6px;
+}
+
+/* Seek setting: two number inputs sharing one setting-item. */
+.seek-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.seek-input {
+    display: block;
+}
+.seek-input-label {
+    display: block !important;
+    font-size: 0.8rem !important;
+    color: #bbb !important;
+    margin: 0 0 4px 0 !important;
+}
+/* Keep the number input and its "s" unit on the same row. */
+.seek-input > input {
+    display: inline-block;
+    width: auto;
+    flex: 0 0 auto;
+}
+.seek-input .setting-unit {
+    display: inline;
+    margin-top: 0;
+    margin-left: 6px;
+}
+.seek-input-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
 .setting-help {
     color: #888;
     font-size: 0.75rem;
