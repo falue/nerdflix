@@ -2,6 +2,8 @@
 import io
 import json
 import math
+import re
+import shutil
 import subprocess
 import os
 import errno
@@ -24,6 +26,8 @@ app = Flask(__name__)
 BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_ROOT = (BASE_DIR / "media").resolve()
 OUTPUT_ROOT = (BASE_DIR / "output").resolve()
+USER_ROOT = (BASE_DIR / "user").resolve()
+USER_ROOT.mkdir(exist_ok=True)
 
 FFMPEG_BIN = "ffmpeg"
 FFPROBE_BIN = "ffprobe"
@@ -821,12 +825,20 @@ def create_still_image(filepath: Path, seek_time: float, width: Optional[int], h
         return still_path
 
     temp_still_path = still_path.with_suffix(still_path.suffix + f".{uuid.uuid4().hex}.tmp")
+    clamped_seek = max(0.0, seek_time)
+    # Fast-then-accurate seek: coarse -ss before -i gets us near the keyframe,
+    # fine -ss after -i decodes forward to the exact frame. Pure pre-input -ss
+    # often lands on a black/pre-keyframe; pure post-input -ss is accurate but
+    # slow on long files.
+    fast_seek = max(0.0, clamped_seek - 5.0)
+    fine_seek = clamped_seek - fast_seek
     cmd = [
         FFMPEG_BIN,
         "-hide_banner",
         "-loglevel", "warning",
-        "-ss", str(max(0.0, seek_time)),
+        "-ss", str(fast_seek),
         "-i", str(filepath),
+        "-ss", str(fine_seek),
         "-frames:v", "1",
     ]
 
@@ -1257,6 +1269,76 @@ def still_endpoint(relative_path: str):
         abort(415, "Failed to render still image")
 
     response = send_file(still_path, mimetype="image/jpeg", max_age=3600)
+    return apply_cors_headers(response)
+
+
+_SAFE_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def _sanitize_username(raw: Optional[str]) -> str:
+    candidate = (raw or "user").strip()
+    if not _SAFE_USERNAME_RE.match(candidate):
+        raise ValueError("Invalid username")
+    return candidate
+
+
+def _format_still_filename(filepath: Path, seek_time: float) -> str:
+    total_ms = int(round(max(0.0, seek_time) * 1000))
+    total_seconds, ms = divmod(total_ms, 1000)
+    hours, rem = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(rem, 60)
+    timecode = f"{hours:02d}h{minutes:02d}m{seconds:02d}s{ms:03d}"
+    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", filepath.stem).strip("_") or "still"
+    return f"{stem}__{timecode}.jpg"
+
+
+@app.route("/save-still/<path:relative_path>", methods=["POST", "OPTIONS"])
+def save_still_endpoint(relative_path: str):
+    if request.method == "OPTIONS":
+        return ("", 204, build_cors_headers())
+
+    try:
+        filepath = safe_media_path(relative_path)
+    except ValueError:
+        abort(403, "Invalid path")
+
+    if not is_allowed_video_file(filepath):
+        abort(404, "Video file not found")
+
+    try:
+        seek_time = _clamp_non_negative_float(request.args.get("t"), 0.0)
+    except ValueError:
+        abort(400, "Invalid still parameters")
+
+    try:
+        username = _sanitize_username(request.args.get("username"))
+    except ValueError:
+        abort(400, "Invalid username")
+
+    still_path = create_still_image(filepath, seek_time, None, None)
+    if still_path is None or not still_path.exists():
+        abort(415, "Failed to render still image")
+
+    user_stills_dir = (USER_ROOT / username / "stills").resolve()
+    if not str(user_stills_dir).startswith(str(USER_ROOT)):
+        abort(403, "Invalid user path")
+    user_stills_dir.mkdir(parents=True, exist_ok=True)
+
+    target_path = user_stills_dir / _format_still_filename(filepath, seek_time)
+    try:
+        shutil.copyfile(still_path, target_path)
+    except OSError:
+        abort(500, "Failed to save still image")
+
+    saved_relative = target_path.relative_to(BASE_DIR).as_posix()
+    payload = {
+        "status": "ok",
+        "path": saved_relative,
+        "filename": target_path.name,
+        "username": username,
+        "seek_time": seek_time,
+    }
+    response = jsonify(payload)
     return apply_cors_headers(response)
 
 

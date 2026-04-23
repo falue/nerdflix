@@ -699,6 +699,57 @@ video.allWebPlayer {
     opacity: 0.8;
 }
 
+/* Still-save indicator */
+.still-save-indicator {
+    --press-level: 0.9;
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: rgb(0 200 80 / 0.9);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.5s ease, background-color 0.2s ease;
+}
+
+/* Camera icon overlay — same technique as .iconButton:before */
+.still-save-indicator:before {
+    content: "";
+    display: block;
+    width: 70%;
+    height: 70%;
+    background-color: #fff;
+    -webkit-mask-image: url(../images/allWebPlayer-icons/camera.svg);
+            mask-image: url(../images/allWebPlayer-icons/camera.svg);
+    -webkit-mask-size: contain;
+            mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+            mask-position: center;
+}
+
+.still-save-indicator.is-visible {
+    opacity: 1;
+}
+
+/* Pulsing = user is mashing the key; override green with red that gets
+   more intense as --press-level climbs toward 1.0. */
+.still-save-indicator.is-pulsing {
+    background-color: rgb(255 0 0 / var(--press-level));
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.still-save-indicator.is-failed {
+    background-color: rgb(255 0 0 / 0.9);
+}
+
 @media (max-width: 900px) {
     .allWebPlayer-container .debugPanel {
         width: calc(100vw - 1rem);

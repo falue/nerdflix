@@ -10,7 +10,7 @@ const defaultKeymap = {
     'navigate_series': {value: '3', modifiers: [], comment: 'Navigate to Series'},
     'navigate_recent': {value: '4', modifiers: [], comment: 'Navigate to Recent'},
     'navigate_watchlist': {value: '5', modifiers: [], comment: 'Navigate to Watchlist'},
-    'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
+    'navigate_settings': {value: '0', modifiers: [], comment: 'Navigate to Settings'},
     
     // Video player shortcuts (only work when player exists)
     'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
@@ -20,10 +20,11 @@ const defaultKeymap = {
     'toggle_playpause': {value: ' ', modifiers: [], comment: 'Toggle play/pause'},
     'toggle_playpause_alt': {value: 'Enter', modifiers: [], comment: 'Alt. toggle play/pause'},
     'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen'},
-    'cycle_captions': {value: 'c', modifiers: [], comment: 'Cycle through captions'}
+    'cycle_captions': {value: 'c', modifiers: [], comment: 'Cycle through captions'},
+    'save_still': {value: 's', modifiers: [], comment: 'Save still image'}
 };
 
-const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions'];
+const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions', 'save_still'];
 
 // ===== KEYMAP MANAGEMENT =====
 
@@ -241,7 +242,8 @@ function setupGlobalKeyboardShortcuts() {
             'toggle_playpause',
             'toggle_playpause_alt',
             'toggle_fullscreen',
-            'cycle_captions'
+            'cycle_captions',
+            'save_still'
         ];
 
         // While the video is playing (or focused+space to start), swallow keys
@@ -361,12 +363,154 @@ function setupGlobalKeyboardShortcuts() {
                         cycleCaptions();
                     }
                     break;
+
+                case 'save_still':
+                    if (hasVideoPlayer) {
+                        saveStillFromPlayer();
+                    }
+                    break;
                     
                 default:
                     console.warn('Unknown keyboard action:', action);
             }
         });
     });
+}
+
+// ===== SAVE STILL =====
+
+const _saveStill = {
+    timer: null,
+    pressCount: 0,
+    indicator: null,
+    fadeTimer: null,
+};
+
+function _getTranscodeBase() {
+    return window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+}
+
+function _videoPathFromSrc(video) {
+    const sourceSrc = video.querySelector('source')?.getAttribute('src') || '';
+    const src = video.getAttribute('src') || video.currentSrc || sourceSrc;
+    if (!src) return '';
+    try {
+        const url = new URL(src, window.location.href);
+        return url.pathname.replace(/^\//, '').replace(/^media\//, '').split('?')[0];
+    } catch (e) {
+        return src.replace(/^\//, '').replace(/^media\//, '').split('?')[0];
+    }
+}
+
+function _ensureStillIndicator(video) {
+    if (_saveStill.indicator && document.body.contains(_saveStill.indicator)) {
+        return _saveStill.indicator;
+    }
+    const parent = (video && (video.closest('.allWebPlayer-container') || video.parentElement)) || document.body;
+    const dot = document.createElement('div');
+    dot.className = 'still-save-indicator';
+    parent.appendChild(dot);
+    _saveStill.indicator = dot;
+    return dot;
+}
+
+function _pulseStillIndicator(video) {
+    const dot = _ensureStillIndicator(video);
+    if (_saveStill.fadeTimer) {
+        clearTimeout(_saveStill.fadeTimer);
+        _saveStill.fadeTimer = null;
+    }
+    _saveStill.pressCount += 1;
+    dot.classList.remove('is-failed');
+    dot.classList.add('is-visible');
+
+    if (_saveStill.pressCount <= 1) {
+        // First press in this debounce window: show green (base color) —
+        // the user didn't spam, so optimistically show "will save".
+        dot.classList.remove('is-pulsing');
+    } else {
+        // Subsequent presses within the 200ms window: turn red, and each
+        // extra press increases alpha toward 1.0 via --press-level.
+        const level = Math.min(0.2 + (_saveStill.pressCount - 1) * 0.2, 1.0);
+        dot.style.setProperty('--press-level', String(level));
+        dot.classList.add('is-pulsing');
+    }
+}
+
+function _finalizeStillIndicator(statusClass) {
+    const dot = _saveStill.indicator;
+    if (!dot) return;
+    dot.classList.remove('is-pulsing');
+    if (statusClass) dot.classList.add(statusClass);
+    // Trigger fade-out (the 0.5s opacity transition defined in CSS).
+    requestAnimationFrame(() => {
+        dot.classList.remove('is-visible');
+    });
+    if (_saveStill.fadeTimer) clearTimeout(_saveStill.fadeTimer);
+    _saveStill.fadeTimer = setTimeout(() => {
+        dot.classList.remove('is-failed');
+        dot.style.removeProperty('--press-level');
+    }, 600);
+}
+
+function _markStillIndicatorSaved() { _finalizeStillIndicator(null); }
+function _markStillIndicatorFailed() { _finalizeStillIndicator('is-failed'); }
+
+function _getAbsolutePlayerTime(video) {
+    // In HLS / transcoded mode, video.currentTime is relative to the current
+    // segment bucket. The absolute time in the source file is
+    // segmentStartTime + video.currentTime. For 'direct' playback the offset
+    // is 0.
+    const localCurrent = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const state = (window.AllWebPlayer && typeof window.AllWebPlayer.getState === 'function')
+        ? window.AllWebPlayer.getState(video)
+        : null;
+    if (!state) return localCurrent;
+    if (video.dataset && video.dataset.playbackMode === 'direct') return localCurrent;
+    const base = Number.isFinite(state.segmentStartTime) ? state.segmentStartTime : 0;
+    return base + localCurrent;
+}
+
+function saveStillFromPlayer() {
+    const video = window.player;
+    if (!video) return;
+
+    const videoPath = video.dataset.videoPath || _videoPathFromSrc(video);
+    if (!videoPath) return;
+    const seekTime = _getAbsolutePlayerTime(video);
+
+    _pulseStillIndicator(video);
+
+    if (_saveStill.timer) {
+        clearTimeout(_saveStill.timer);
+        _saveStill.timer = null;
+    }
+
+    // Debounce: only save the latest press after 200ms of inactivity. The
+    // captured seekTime is the moment of THIS press, so even though we wait
+    // 200ms, the still corresponds to when the user hit the key.
+    _saveStill.timer = setTimeout(async () => {
+        _saveStill.timer = null;
+        _saveStill.pressCount = 0;
+
+        const settings = (typeof getPlayerSettings === 'function') ? getPlayerSettings() : null;
+        const username = (settings && settings.username) ? settings.username : 'user';
+        const url = `${_getTranscodeBase()}/save-still/${videoPath}?t=${encodeURIComponent(seekTime)}&username=${encodeURIComponent(username)}`;
+        console.log('[save-still] POST', url);
+
+        try {
+            const res = await fetch(url, { method: 'POST' });
+            if (!res.ok) {
+                console.warn('save-still failed', res.status);
+                _markStillIndicatorFailed();
+                return;
+            }
+            _markStillIndicatorSaved();
+        } catch (e) {
+            console.warn('save-still error', e);
+            _markStillIndicatorFailed();
+        }
+    }, 200);
 }
 
 // ===== INITIALIZATION =====
@@ -387,3 +531,4 @@ window.getKeymap = getKeymap;
 window.saveKeymap = saveKeymap;
 window.resetKeymap = resetKeymap;
 window.defaultKeymap = defaultKeymap;
+window.saveStillFromPlayer = saveStillFromPlayer;
