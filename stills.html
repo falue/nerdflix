@@ -103,10 +103,10 @@
                     ? `<a class="focusable" href="${item.pageUrl}">${label}</a>`
                     : label;
                 const seekLabel = Number.isFinite(Number(item.seekTime))
-                    ? `@ ${formatTime(item.seekTime)}`
+                    ? `${formatTime(item.seekTime)}`
                     : '';
                 // "DOP: <name> @ 1:23:44"  (DOP piece omitted if unknown)
-                const dopLabel = item.cinematographer ? `DOP: ${item.cinematographer}` : '';
+                const dopLabel = item.cinematographer ? `DOP: ${item.cinematographer} @` : '';
                 const metaLine = [dopLabel, seekLabel].filter(Boolean).join(' ');
                 info.innerHTML = `<div class="title">${link}</div>`
                     + (metaLine ? `<div class="meta">${metaLine}</div>` : '');
