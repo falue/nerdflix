@@ -294,7 +294,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true))}|tojson }}</script>
+<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'season': (current_season|default(none)), 'episode': (current_episode|default(none)), 'episodeTitle': (current_episode_title|default(''))}|tojson }}</script>
 <script>
     const mediaPlayerConfig = JSON.parse(document.getElementById('media-player-config').textContent);
     window.subtitleTracks = mediaPlayerConfig.subtitleTracks;
@@ -326,6 +326,30 @@
 
     function mediaPlayerChooseAudio({ nextAudioStream, selectedOption }) {
         return nextAudioStream;
+    }
+
+    function mediaPlayerSavedStill(meta) {
+        try {
+            const key = 'capturedStills';
+            const existing = JSON.parse(localStorage.getItem(key) || '[]');
+            existing.push({
+                url: meta.url,
+                relativePath: meta.relativePath,
+                filename: meta.filename,
+                seekTime: meta.seekTime,
+                videoPath: meta.videoPath,
+                title: mediaPlayerConfig.title,
+                year: mediaPlayerConfig.year,
+                season: mediaPlayerConfig.season,
+                episode: mediaPlayerConfig.episode,
+                episodeTitle: mediaPlayerConfig.episodeTitle,
+                pageUrl: meta.pageUrl,
+                capturedAt: new Date().toISOString(),
+            });
+            localStorage.setItem(key, JSON.stringify(existing));
+        } catch (e) {
+            console.warn('Could not persist captured still metadata:', e);
+        }
     }
 
     document.addEventListener('DOMContentLoaded', async function() {
@@ -398,6 +422,9 @@
             onEnded: mediaPlayerEnded,
             onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,
             onChooseAudio: mediaPlayerChooseAudio,
+            enableSaveStill: true,
+            saveStillFolder: 'user',
+            onSaveStill: mediaPlayerSavedStill,
         });
         // Video gets found but without this it does not set tabindex:
         if (window.SpatialNavigation) SpatialNavigation.makeFocusable();

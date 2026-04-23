@@ -475,9 +475,21 @@ function saveStillFromPlayer() {
     const video = window.player;
     if (!video) return;
 
+    // Feature is opt-in per player via AllWebPlayer init options.
+    const state = (window.AllWebPlayer && typeof window.AllWebPlayer.getState === 'function')
+        ? window.AllWebPlayer.getState(video)
+        : null;
+    const options = (state && state.options) || null;
+    if (!options || !options.enableSaveStill) return;
+    if (!options.saveStillFolder) {
+        console.error('save-still: saveStillFolder is not set on this player; refusing to save.');
+        return;
+    }
+
     const videoPath = video.dataset.videoPath || _videoPathFromSrc(video);
     if (!videoPath) return;
     const seekTime = _getAbsolutePlayerTime(video);
+    const username = options.saveStillFolder;
 
     _pulseStillIndicator(video);
 
@@ -493,8 +505,6 @@ function saveStillFromPlayer() {
         _saveStill.timer = null;
         _saveStill.pressCount = 0;
 
-        const settings = (typeof getPlayerSettings === 'function') ? getPlayerSettings() : null;
-        const username = (settings && settings.username) ? settings.username : 'user';
         const url = `${_getTranscodeBase()}/save-still/${videoPath}?t=${encodeURIComponent(seekTime)}&username=${encodeURIComponent(username)}`;
         console.log('[save-still] POST', url);
 
@@ -505,7 +515,34 @@ function saveStillFromPlayer() {
                 _markStillIndicatorFailed();
                 return;
             }
+            let body = null;
+            try { body = await res.json(); } catch (_) { body = null; }
             _markStillIndicatorSaved();
+
+            // Build a viewable URL (served by Caddy at :8080 off the
+            // workspace root). body.path is like "user/<folder>/stills/<file>".
+            const savedRelativePath = body && body.path ? body.path : '';
+            const viewUrl = savedRelativePath
+                ? `${window.location.origin}/${savedRelativePath.split('/').map(encodeURIComponent).join('/')}`
+                : '';
+
+            if (typeof options.onSaveStill === 'function') {
+                try {
+                    options.onSaveStill({
+                        video,
+                        videoPath,
+                        seekTime,
+                        username,
+                        filename: body && body.filename ? body.filename : '',
+                        relativePath: savedRelativePath,
+                        url: viewUrl,
+                        pageUrl: window.location.href,
+                        response: body,
+                    });
+                } catch (cbErr) {
+                    console.warn('onSaveStill callback threw', cbErr);
+                }
+            }
         } catch (e) {
             console.warn('save-still error', e);
             _markStillIndicatorFailed();

@@ -39,6 +39,17 @@
     onEnded: null,
     onSelectSubtitleTrack: null,
     onChooseAudio: null,
+    // Save-still feature (opt-in). When enabled, the global keyboard
+    // shortcut `save_still` (default: "s") will capture a full-resolution
+    // JPEG from the current playback position and POST it to the transcode
+    // server's /save-still endpoint, which writes it to
+    //   user/<saveStillFolder>/stills/<file>.jpg
+    // `saveStillFolder` is REQUIRED when `enableSaveStill` is true.
+    // `onSaveStill` is invoked with a metadata payload after a successful
+    // save (see keyboard.js saveStillFromPlayer).
+    enableSaveStill: false,
+    saveStillFolder: '',
+    onSaveStill: null,
   };
 
   function normalizeControlsLayout(value) {
@@ -98,6 +109,9 @@
       onEnded: resolveHandler(video.dataset.awpOnEnded),
       onSelectSubtitleTrack: resolveHandler(video.dataset.awpOnSelectSubtitleTrack),
       onChooseAudio: resolveHandler(video.dataset.awpOnChooseAudio),
+      enableSaveStill: parseBooleanOption(video.dataset.awpEnableSaveStill, defaultOptions.enableSaveStill),
+      saveStillFolder: video.dataset.awpSaveStillFolder || '',
+      onSaveStill: resolveHandler(video.dataset.awpOnSaveStill),
     };
     if (typeof video.dataset.awpControls === 'string') {
       datasetOptions.controls = video.dataset.awpControls;
@@ -158,6 +172,13 @@
     mergedOptions.onEnded = resolveHandler(mergedOptions.onEnded);
     mergedOptions.onSelectSubtitleTrack = resolveHandler(mergedOptions.onSelectSubtitleTrack);
     mergedOptions.onChooseAudio = resolveHandler(mergedOptions.onChooseAudio);
+    mergedOptions.enableSaveStill = parseBooleanOption(mergedOptions.enableSaveStill, defaultOptions.enableSaveStill);
+    mergedOptions.saveStillFolder = typeof mergedOptions.saveStillFolder === 'string' ? mergedOptions.saveStillFolder.trim() : '';
+    mergedOptions.onSaveStill = resolveHandler(mergedOptions.onSaveStill);
+    if (mergedOptions.enableSaveStill && !mergedOptions.saveStillFolder) {
+      console.error('AllWebPlayer: `enableSaveStill` is true but `saveStillFolder` is empty. Disabling save-still for this player.');
+      mergedOptions.enableSaveStill = false;
+    }
 
     return mergedOptions;
   }
