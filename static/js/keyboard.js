@@ -11,6 +11,7 @@ const defaultKeymap = {
     'navigate_recent': {value: '4', modifiers: [], comment: 'Navigate to Recent'},
     'navigate_watchlist': {value: '5', modifiers: [], comment: 'Navigate to Watchlist'},
     'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
+    'activate_screensaver': {value: 'x', modifiers: [], comment: 'Activate the stills screensaver'},
     
     // Video player shortcuts (only work when player exists)
     'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
@@ -93,6 +94,8 @@ function getPlayerSettings() {
         longSeek: 30,
         controlsHideDelay: 2500,
         stillsAutoAdvanceDelay: 2000,
+        enableScreensaver: true,
+        screensaverDelay: 30,
         libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv'
     };
@@ -175,6 +178,9 @@ function navigateToSection(section) {
             break;
         case 'settings':
             window.location.href = `${baseUrl}/settings.html`;
+            break;
+        case 'screensaver':
+            window.location.href = `${baseUrl}/stills.html`;
             break;
     }
 }
@@ -315,6 +321,10 @@ function setupGlobalKeyboardShortcuts() {
                     
                 case 'navigate_settings':
                     navigateToSection('settings');
+                    break;
+
+                case 'activate_screensaver':
+                    navigateToSection('screensaver');
                     break;
                 
                 // ===== VIDEO PLAYER ACTIONS =====
@@ -555,11 +565,58 @@ function saveStillFromPlayer() {
     }, 200);
 }
 
+// ===== SCREENSAVER AUTO-ACTIVATION =====
+// After `screensaverDelay` seconds of no user interaction (and no video
+// playing), navigate to the stills gallery. Disabled while already on
+// the stills page itself, while a video is actively playing, or when
+// `enableScreensaver` is false in settings.
+function setupScreensaverIdleTrigger() {
+    // Don't run on the stills page — you can't screensaver from within
+    // the screensaver.
+    if (/\/stills\.html(\?|#|$)/.test(window.location.pathname + window.location.search)) return;
+
+    let idleTimer = null;
+
+    function shouldArm() {
+        const settings = getPlayerSettings();
+        if (!settings || settings.enableScreensaver === false) return false;
+        const delay = Number(settings.screensaverDelay);
+        if (!Number.isFinite(delay) || delay <= 0) return false;
+        // Don't interrupt active playback.
+        const v = (typeof window.player !== 'undefined') ? window.player : null;
+        if (v && !v.paused) return false;
+        return true;
+    }
+
+    function arm() {
+        if (idleTimer) clearTimeout(idleTimer);
+        if (!shouldArm()) return;
+        const settings = getPlayerSettings();
+        const delayMs = Math.max(1, Number(settings.screensaverDelay) || 30) * 1000;
+        idleTimer = setTimeout(() => {
+            // Re-check at fire time (settings or playback state may have changed).
+            if (!shouldArm()) { arm(); return; }
+            navigateToSection('screensaver');
+        }, delayMs);
+    }
+
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'wheel'].forEach((evt) => {
+        document.addEventListener(evt, arm, { passive: true });
+    });
+    // Re-arm when playback state changes (pausing should start the timer,
+    // playing should cancel it until pause).
+    document.addEventListener('play', arm, true);
+    document.addEventListener('pause', arm, true);
+
+    arm();
+}
+
 // ===== INITIALIZATION =====
 
 // Initialize keyboard shortcuts when DOM is ready
 document.addEventListener('DOMContentLoaded', function() {
     setupGlobalKeyboardShortcuts();
+    setupScreensaverIdleTrigger();
     const keymap = getKeymap();
     // console.log('🎹 Global keyboard controller initialized');
     // console.log('📋 Current keymap:', keymap);

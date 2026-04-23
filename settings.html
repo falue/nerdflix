@@ -45,12 +45,31 @@
                     </div>
                 </div>
                 <div class="setting-item">
-                    <label for="stillsAutoAdvanceDelay">Screensaver:</label>
-                    <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="2000" class="setting-input focusable" onchange="savePlayerSettings()">
-                    <span class="setting-unit">ms</span>
+                    <label>Screensaver:</label>
+                    <div class="seek-inputs">
+                        <div class="seek-input">
+                            <label for="enableScreensaver" class="seek-input-label">
+                                Enable screensaver
+                            </label>
+                            <input type="checkbox" id="enableScreensaver" class="focusable" onchange="savePlayerSettings()">
+                        </div>
+                        <div class="seek-input">
+                            <label for="screensaverDelay" class="seek-input-label">
+                                Delay (<span id="activate_screensaver_hint"></span>)
+                            </label>
+                            <input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
+                            <span class="setting-unit">s</span>
+                        </div>
+                        <div class="seek-input">
+                            <label for="stillsAutoAdvanceDelay" class="seek-input-label">
+                                Auto-advance
+                            </label>
+                            <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="2000" class="setting-input focusable" onchange="savePlayerSettings()">
+                            <span class="setting-unit">ms</span>
+                        </div>
+                    </div>
                     <small class="setting-help">
-                        Screensaver Auto-Advance:
-                        On the screensaver gallery, auto-advance to the next image after this delay when the mouse is idle.
+                        After this many seconds of inactivity, the stills gallery auto-launches as a screensaver. Auto-advance controls how fast images rotate once it's running.
                     </small>
                 </div>
             </div>
@@ -544,6 +563,8 @@
                 longSeek: 30,
                 controlsHideDelay: 2500,
                 stillsAutoAdvanceDelay: 2000,
+                enableScreensaver: true,
+                screensaverDelay: 30,
                 libraryName: 'MEDIA LIBRARY',
                 tvDetection: 'smarttv'
             };
@@ -562,11 +583,14 @@
         function savePlayerSettings() {
             const controlsHideDelayRaw = parseInt(document.getElementById('controlsHideDelay').value, 10);
             const stillsAutoAdvanceRaw = parseInt(document.getElementById('stillsAutoAdvanceDelay').value, 10);
+            const screensaverDelayRaw = parseInt(document.getElementById('screensaverDelay').value, 10);
             const settings = {
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
                 controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
                 stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 2000,
+                enableScreensaver: !!document.getElementById('enableScreensaver').checked,
+                screensaverDelay: Number.isFinite(screensaverDelayRaw) && screensaverDelayRaw >= 1 ? screensaverDelayRaw : 30,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
             };
@@ -593,6 +617,8 @@
             document.getElementById('longSeek').value = settings.longSeek;
             document.getElementById('controlsHideDelay').value = settings.controlsHideDelay;
             document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
+            document.getElementById('enableScreensaver').checked = !!settings.enableScreensaver;
+            document.getElementById('screensaverDelay').value = settings.screensaverDelay;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
             
@@ -626,7 +652,7 @@
             let html = '';
             
             // Group by category
-            const globalActions = ['test', 'navigate_library', 'navigate_movies', 'navigate_series', 'navigate_recent', 'navigate_watchlist', 'navigate_settings', 'toggle_settings'];
+            const globalActions = ['test', 'navigate_library', 'navigate_movies', 'navigate_series', 'navigate_recent', 'navigate_watchlist', 'navigate_settings', 'activate_screensaver', 'toggle_settings'];
             const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions', 'save_still'];
             
             html += '<div class="keyboard-settings-list">';
@@ -637,6 +663,12 @@
             globalActions.forEach(action => {
                 if (keymap.hasOwnProperty(action)) {
                     html += generateKeyboardField(action, keymap[action]);
+                }
+                // Update hints for global actions that have an inline display
+                // next to their corresponding input in the settings panel.
+                if (action === 'activate_screensaver') {
+                    const hintEl = document.getElementById(action + '_hint');
+                    if (hintEl) hintEl.textContent = formatKeyDisplay(keymap[action].value, keymap[action].modifiers).replace("Arrow", "");
                 }
             });
             html += '</div>';

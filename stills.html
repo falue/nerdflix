@@ -76,8 +76,9 @@
 
             // Navigation history: forward advances through new random picks,
             // backward replays previous picks. `historyPos` is the index of
-            // the currently displayed entry inside `history`.
-            const history = [index];
+            // the currently displayed entry inside `navHistory`. (Named
+            // `navHistory` to avoid shadowing window.history.)
+            const navHistory = [index];
             let historyPos = 0;
 
             function formatTime(sec) {
@@ -198,12 +199,12 @@
                 }
                 // Wrap index and show next.
                 if (index >= stills.length) index = 0;
-                // Indices in `history` may now point at different items
+                // Indices in `navHistory` may now point at different items
                 // (splice shifted everything after the removed entry).
                 // Safest reset: drop history and restart from the new
                 // current index.
-                history.length = 0;
-                history.push(index);
+                navHistory.length = 0;
+                navHistory.push(index);
                 historyPos = 0;
                 show(index);
                 scheduleAutoAdvance();
@@ -228,15 +229,15 @@
             // back earlier), re-play the next entry. Otherwise pick a new
             // random still and append it.
             function advance() {
-                if (historyPos < history.length - 1) {
+                if (historyPos < navHistory.length - 1) {
                     historyPos++;
-                    index = history[historyPos];
+                    index = navHistory[historyPos];
                 } else {
                     const nextIndex = pickRandomNext();
                     if (nextIndex === index) return;
                     index = nextIndex;
-                    history.push(index);
-                    historyPos = history.length - 1;
+                    navHistory.push(index);
+                    historyPos = navHistory.length - 1;
                 }
                 show(index);
             }
@@ -246,7 +247,7 @@
             function retreat() {
                 if (historyPos <= 0) return;
                 historyPos--;
-                index = history[historyPos];
+                index = navHistory[historyPos];
                 show(index);
             }
 
@@ -271,6 +272,12 @@
                     e.preventDefault();
                     advance();
                     scheduleAutoAdvance();
+                } else if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
+                    // Exit the screensaver back to wherever the user came from.
+                    // `x` matches the global `activate_screensaver` shortcut so
+                    // the same key toggles in/out of the gallery.
+                    e.preventDefault();
+                    history.back();
                 }
             });
 
