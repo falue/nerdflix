@@ -664,6 +664,10 @@ body:not(.smart-tv) .filters.letters {
 .filters .letter:hover {
     background-color: rgba(0,0,0,.33) !important;
 }
+.filters .letter.disabled {
+    opacity: 0.25;
+    pointer-events: none;
+}
 .filters .letter:focus {
     background-color: rgba(255,255,255,.5) !important;
     border: 1px solid #2196F3;

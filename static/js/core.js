@@ -19,6 +19,7 @@ class MediaLibrary {
         this.setupEventListeners();
         this.loadUserProgress();
         this.initSearchAndFiltersFromUrl();
+        this.markAvailableLetters();
     }
     
     setupEventListeners() {
@@ -196,6 +197,24 @@ class MediaLibrary {
         } else {
             window.location.href = `/media/movies/${folder}/`;
         }
+    }
+
+    markAvailableLetters() {
+        const available = new Set();
+        document.querySelectorAll('.media-item .media-title').forEach(el => {
+            const ch = (el.textContent || '').trim().charAt(0).toLowerCase();
+            if (ch) available.add(ch);
+        });
+        document.querySelectorAll('.filters.letters .letter').forEach(btn => {
+            const ch = (btn.textContent || '').trim().charAt(0).toLowerCase();
+            if (!available.has(ch)) {
+                btn.classList.remove('focusable');
+                btn.classList.add('disabled');
+                btn.setAttribute('tabindex', '-1');
+                btn.setAttribute('aria-disabled', 'true');
+                btn.removeAttribute('onclick');
+            }
+        });
     }
 
     startsWith(letter) {
