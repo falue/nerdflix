@@ -1,0 +1,161 @@
+/* Fullscreen gallery page for captured video stills. Typography, colors
+   and base resets come from core.css — this file only adds layout +
+   look specific to the gallery. */
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    background: #000;
+    height: 100%;
+    overflow: hidden;
+}
+
+.stills-gallery {
+    position: fixed;
+    inset: 0;
+    transition: opacity 0.6s ease;
+}
+
+/* When the mouse has been idle, hide the cursor and fade out the
+   chrome (back link, info pill, counter). Applied to <body> by JS. */
+body.is-idle {
+    cursor: none;
+}   
+
+body.is-idle .stills-top,
+body.is-idle .stills-overlay {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.stills-top,
+.stills-overlay {
+    transition: opacity 0.6s ease;
+}
+
+/* Top-right cluster holding the Back link and the Fullscreen toggle. */
+.stills-top {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 5;
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.stills-gallery img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    /* object-fit: contain = letterbox, never crop */
+    object-fit: contain;
+    object-position: center;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
+}
+
+.stills-gallery img.is-visible {
+    opacity: 1;
+}
+
+.stills-overlay {
+    position: fixed;
+    left: 1.25rem;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+    pointer-events: none;
+    z-index: 5;
+}
+
+/* Glassy pill — mirrors the site <header>:
+   rgba white-on-alpha fill + blur + inset highlight. */
+.stills-info,
+.stills-counter,
+.stills-back,
+.stills-fullscreen {
+    background-color: rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 -1px rgba(255, 255, 255, 0.3);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 0.65rem 1rem;
+    border-radius: 10px;
+    line-height: 1.35;
+    pointer-events: auto;
+}
+
+.stills-fullscreen {
+    border: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.stills-info {
+    max-width: 70vw;
+}
+
+.stills-info .title {
+    font-weight: 600;
+}
+
+.stills-info .meta {
+    opacity: 0.75;
+    font-size: 0.85em;
+    margin-top: 0.1rem;
+}
+
+.stills-info a {
+    color: #fff;
+}
+
+.stills-back {
+    color: #fff;
+    text-decoration: none;
+}
+
+.stills-counter {
+    font-variant-numeric: tabular-nums;
+}
+
+.stills-empty {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    text-align: center;
+    padding: 2rem;
+    color: #ccc;
+}
+
+.stills-empty h2 {
+    margin: 0;
+    font-weight: 500;
+}
+
+.stills-empty kbd {
+    background: #222;
+    border: 1px solid #444;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 0.1em 0.4em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+}
+
+.stills-empty a {
+    color: #6aa6ff;
+}

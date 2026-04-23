@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stills</title>
+    <link rel="stylesheet" href="/static/css/core.css">
+    <link rel="stylesheet" href="/static/css/stills.css">
+</head>
+<body>
+    <div class="stills-top">
+        <a class="stills-back focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a>
+        <button type="button" class="stills-fullscreen focusable" id="stills-fullscreen-btn" onclick="toggleStillsFullscreen()" aria-label="Toggle fullscreen">⛶</button>
+    </div>
+
+    <div class="stills-gallery" id="gallery">
+        <img id="img-a" alt="">
+        <img id="img-b" alt="">
+    </div>
+
+    <div class="stills-overlay">
+        <div class="stills-info" id="info"></div>
+        <div class="stills-counter" id="counter"></div>
+    </div>
+
+    <div class="stills-empty" id="empty" style="display: none;">
+        <h2>No captured stills yet</h2>
+        <p>Open a movie or episode and press <kbd>s</kbd> while watching to capture a still.</p>
+        <p><a class="focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a></p>
+    </div>
+
+    <!-- Intentionally NOT loading core.js / app.js here: this page has no
+         header or media grid and MediaLibrary's constructor would throw
+         on the missing #library-link, etc. -->
+    <script src="/static/js/spatial_navigation-core.js"></script>
+    <script src="/static/js/spatial-nav.js"></script>
+    <script src="/static/js/keyboard.js"></script>
+    <script>
+        // Exposed for the button's inline onclick handler.
+        function toggleStillsFullscreen() {
+            const el = document.documentElement;
+            if (document.fullscreenElement) {
+                document.exitFullscreen().catch((err) => console.warn('exitFullscreen:', err));
+            } else if (el.requestFullscreen) {
+                el.requestFullscreen().catch((err) => console.warn('requestFullscreen:', err));
+            }
+        }
+        document.addEventListener('fullscreenchange', () => {
+            const btn = document.getElementById('stills-fullscreen-btn');
+            if (!btn) return;
+            btn.textContent = document.fullscreenElement ? '╬' : '⛶';
+        });
+
+        (function () {
+            const raw = JSON.parse(localStorage.getItem('capturedStills') || '[]');
+            const stills = Array.isArray(raw) ? raw.slice() : [];
+
+            const gallery = document.getElementById('gallery');
+            const imgs = [document.getElementById('img-a'), document.getElementById('img-b')];
+            const info = document.getElementById('info');
+            const counter = document.getElementById('counter');
+            const empty = document.getElementById('empty');
+            const overlay = document.querySelector('.stills-overlay');
+
+            if (!stills.length) {
+                gallery.style.display = 'none';
+                overlay.style.display = 'none';
+                empty.style.display = 'flex';
+                return;
+            }
+
+            let index = Math.floor(Math.random() * stills.length);
+            let active = 0; // which of the two <img> elements is currently visible
+
+            function formatTime(sec) {
+                const s = Math.floor(Number(sec) || 0);
+                const h = Math.floor(s / 3600);
+                const m = Math.floor((s % 3600) / 60);
+                const r = s % 60;
+                const pad = (n) => String(n).padStart(2, '0');
+                if (h > 0) return `${h}:${pad(m)}:${pad(r)}`;
+                return `${m}:${pad(r)}`;
+            }
+
+            function buildLabel(item) {
+                const parts = [];
+                if (item.title) parts.push(item.title);
+                if (item.year) parts.push(`(${item.year})`);
+                if (item.season != null && item.episode != null) {
+                    const s = String(item.season).padStart(2, '0');
+                    const e = String(item.episode).padStart(2, '0');
+                    parts.push(`S${s}E${e}`);
+                }
+                if (item.episodeTitle) parts.push(`— ${item.episodeTitle}`);
+                return parts.join(' ') || 'Untitled';
+            }
+
+            function renderInfo(item) {
+                const label = buildLabel(item);
+                const link = item.pageUrl
+                    ? `<a class="focusable" href="${item.pageUrl}">${label}</a>`
+                    : label;
+                const seekLabel = Number.isFinite(Number(item.seekTime))
+                    ? `@ ${formatTime(item.seekTime)}`
+                    : '';
+                info.innerHTML = `<div class="title">${link}</div>`
+                    + (seekLabel ? `<div class="meta">${seekLabel}</div>` : '');
+                // The title link was just (re)rendered — let spatial
+                // navigation discover it so it can be arrow-key focused.
+                if (window.SpatialNavigation && typeof SpatialNavigation.makeFocusable === 'function') {
+                    SpatialNavigation.makeFocusable();
+                }
+            }
+
+            function show(i) {
+                const item = stills[i];
+                const next = 1 - active;
+                const nextImg = imgs[next];
+                const currentImg = imgs[active];
+
+                const handleReady = () => {
+                    nextImg.classList.add('is-visible');
+                    currentImg.classList.remove('is-visible');
+                    active = next;
+                };
+
+                nextImg.onload = handleReady;
+                nextImg.onerror = () => {
+                    // If an image fails (e.g., file deleted server-side), jump
+                    // to a different one immediately.
+                    console.warn('Still failed to load:', item.url);
+                    advance();
+                };
+                nextImg.src = item.url;
+
+                renderInfo(item);
+                counter.textContent = `${i + 1} / ${stills.length}`;
+            }
+
+            // Pick a random index whose URL differs from the currently
+            // shown one. Safety cap stops an infinite loop in the edge
+            // case that every entry happens to share the same URL.
+            function advance() {
+                if (stills.length <= 1) return;
+                const currentUrl = stills[index] ? stills[index].url : null;
+                let nextIndex = index;
+                let attempts = 0;
+                while (stills[nextIndex].url === currentUrl) {
+                    if (++attempts > 50) return;
+                    nextIndex = Math.floor(Math.random() * stills.length);
+                }
+                index = nextIndex;
+                show(index);
+            }
+
+            gallery.addEventListener('click', (e) => {
+                // Let clicks on the info overlay links through.
+                if (e.target.closest('a')) return;
+                advance();
+                scheduleAutoAdvance();
+            });
+
+            // Arrow keys are owned by spatial navigation (they move focus
+            // between .focusable chrome elements). Space manually advances
+            // the gallery; click (on the image area) advances too.
+            document.addEventListener('keydown', (e) => {
+                if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+                if (e.key === ' ') {
+                    e.preventDefault();
+                    advance();
+                    scheduleAutoAdvance();
+                }
+            });
+
+            // ----- Auto-advance + idle UI fade -----
+            const settings = (typeof getPlayerSettings === 'function') ? getPlayerSettings() : null;
+            const AUTO_ADVANCE_MS = Math.max(500, (settings && settings.stillsAutoAdvanceDelay) || 2000);
+            const IDLE_MS = 1500; // time of no mouse/key activity before chrome fades
+
+            let autoAdvanceTimer = null;
+            let idleTimer = null;
+
+            function scheduleAutoAdvance() {
+                if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+                autoAdvanceTimer = setTimeout(() => {
+                    advance();
+                    scheduleAutoAdvance();
+                }, AUTO_ADVANCE_MS);
+            }
+
+            function markActive() {
+                document.body.classList.remove('is-idle');
+                if (idleTimer) clearTimeout(idleTimer);
+                idleTimer = setTimeout(() => {
+                    document.body.classList.add('is-idle');
+                }, IDLE_MS);
+            }
+
+            ['mousemove', 'mousedown', 'wheel', 'touchstart', 'keydown'].forEach((evt) => {
+                document.addEventListener(evt, markActive, { passive: true });
+            });
+
+            show(index);
+            markActive();
+            scheduleAutoAdvance();
+
+            // Register a spatial-navigation section for this page. We wait
+            // for DOMContentLoaded so spatial-nav.js has finished its own
+            // init (it registers its listener earlier in document order,
+            // so it fires first and SpatialNavigation.add is safe to call).
+            document.addEventListener('DOMContentLoaded', () => {
+                if (!window.SpatialNavigation) return;
+                SpatialNavigation.add('stills', {
+                    selector: '.stills-back.focusable, .stills-fullscreen.focusable, .stills-info .focusable, .stills-empty .focusable',
+                    straightOnly: false,
+                    restrict: 'self-first',
+                });
+                SpatialNavigation.makeFocusable();
+                SpatialNavigation.setDefaultSection('stills');
+            });
+        })();
+    </script>
+</body>
+</html>

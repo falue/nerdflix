@@ -69,6 +69,14 @@
                         How long the video player controls remain visible (in fullscreen) after the last user interaction before fading out.
                     </small>
                 </div>
+                <div class="setting-item">
+                    <label for="stillsAutoAdvanceDelay">Screensaver Auto-Advance:</label>
+                    <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="2000" class="setting-input focusable" onchange="savePlayerSettings()">
+                    <span class="setting-unit">ms</span>
+                    <small class="setting-help">
+                        On the screensaver gallery, auto-advance to the next image after this delay when the mouse is idle.
+                    </small>
+                </div>
             </div>
             <div class="btn-group">
                 <!-- <button onclick="savePlayerSettings()" class="btn btn-primary">Save Settings</button> -->
@@ -525,6 +533,7 @@
                 shortSeek: 5,
                 longSeek: 30,
                 controlsHideDelay: 2500,
+                stillsAutoAdvanceDelay: 2000,
                 libraryName: 'MEDIA LIBRARY',
                 tvDetection: 'smarttv'
             };
@@ -542,10 +551,12 @@
         
         function savePlayerSettings() {
             const controlsHideDelayRaw = parseInt(document.getElementById('controlsHideDelay').value, 10);
+            const stillsAutoAdvanceRaw = parseInt(document.getElementById('stillsAutoAdvanceDelay').value, 10);
             const settings = {
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
                 controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
+                stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 2000,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
             };
@@ -571,6 +582,7 @@
             document.getElementById('shortSeek').value = settings.shortSeek;
             document.getElementById('longSeek').value = settings.longSeek;
             document.getElementById('controlsHideDelay').value = settings.controlsHideDelay;
+            document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
             

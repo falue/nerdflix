@@ -9,6 +9,7 @@ function getPlayerSettings() {
         shortSeek: 5,
         longSeek: 30,
         controlsHideDelay: 2500,
+        stillsAutoAdvanceDelay: 2000,
         libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv'
     };
