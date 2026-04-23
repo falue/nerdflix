@@ -110,8 +110,11 @@
                     ? `DOP: <a class="focusable" href="/index.html?q=${encodeURIComponent(item.cinematographer)}">${item.cinematographer}</a> @`
                     : '';
                 const metaLine = [dopLabel, seekLabel].filter(Boolean).join(' ');
-                info.innerHTML = `<div class="title">${link}</div>`
+                const deleteBtn = `<button type="button" class="stills-delete focusable" id="stills-delete-btn" aria-label="Delete this still" title="Delete this still">✕</button>`;
+                info.innerHTML = `<div class="title">${link} ${deleteBtn}</div>`
                     + (metaLine ? `<div class="meta">${metaLine}</div>` : '');
+                const btn = document.getElementById('stills-delete-btn');
+                if (btn) btn.addEventListener('click', () => deleteCurrent());
                 // The title link was just (re)rendered — let spatial
                 // navigation discover it so it can be arrow-key focused.
                 if (window.SpatialNavigation && typeof SpatialNavigation.makeFocusable === 'function') {
@@ -142,6 +145,55 @@
 
                 renderInfo(item);
                 counter.textContent = `${i + 1} / ${stills.length}`;
+            }
+
+            // Transcode server base URL (same pattern used elsewhere:
+            // falls back to :9090 on the current hostname).
+            function getTranscodeBase() {
+                return window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+            }
+
+            // Delete the currently shown still: remove the file from the
+            // server, drop it from localStorage, then advance (or exit to
+            // the empty-state if nothing remains).
+            async function deleteCurrent() {
+                const item = stills[index];
+                if (!item) return;
+                const ok = window.confirm('Delete this still?');
+                if (!ok) return;
+
+                if (item.relativePath) {
+                    const url = `${getTranscodeBase()}/delete-still/${item.relativePath.split('/').map(encodeURIComponent).join('/')}`;
+                    try {
+                        const res = await fetch(url, { method: 'DELETE' });
+                        if (!res.ok) console.warn('delete-still failed', res.status);
+                    } catch (e) {
+                        console.warn('delete-still error', e);
+                    }
+                }
+
+                // Remove all entries referencing the same saved file (by
+                // relativePath if present, else url) — duplicates shouldn't
+                // exist but be defensive.
+                const keyPath = item.relativePath || item.url;
+                for (let i = stills.length - 1; i >= 0; i--) {
+                    const k = stills[i].relativePath || stills[i].url;
+                    if (k === keyPath) stills.splice(i, 1);
+                }
+                localStorage.setItem('capturedStills', JSON.stringify(stills));
+
+                if (stills.length === 0) {
+                    // Back to empty state.
+                    overlay.style.display = 'none';
+                    gallery.style.display = 'none';
+                    empty.style.display = '';
+                    if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+                    return;
+                }
+                // Wrap index and show next.
+                if (index >= stills.length) index = 0;
+                show(index);
+                scheduleAutoAdvance();
             }
 
             // Pick a random index whose URL differs from the currently

@@ -1342,6 +1342,43 @@ def save_still_endpoint(relative_path: str):
     return apply_cors_headers(response)
 
 
+@app.route("/delete-still/<path:relative_path>", methods=["DELETE", "OPTIONS"])
+def delete_still_endpoint(relative_path: str):
+    if request.method == "OPTIONS":
+        return ("", 204, build_cors_headers())
+
+    # relative_path is expected to be of the form "user/<username>/stills/<file>"
+    # (the same shape that save-still returned in payload["path"]). We resolve
+    # under BASE_DIR and verify the resulting path is inside a user's stills
+    # directory before deleting.
+    candidate = (BASE_DIR / relative_path).resolve()
+    try:
+        candidate.relative_to(USER_ROOT)
+    except ValueError:
+        abort(403, "Invalid still path")
+
+    # Must live inside .../<username>/stills/
+    parts = candidate.relative_to(USER_ROOT).parts
+    if len(parts) < 3 or parts[1] != "stills":
+        abort(403, "Invalid still path")
+
+    try:
+        _sanitize_username(parts[0])
+    except ValueError:
+        abort(403, "Invalid username")
+
+    if not candidate.is_file():
+        # Idempotent: already gone is OK.
+        return apply_cors_headers(jsonify({"status": "ok", "missing": True}))
+
+    try:
+        candidate.unlink()
+    except OSError:
+        abort(500, "Failed to delete still image")
+
+    return apply_cors_headers(jsonify({"status": "ok"}))
+
+
 @app.route("/hls/<path:relative_path>", methods=["GET", "OPTIONS"])
 def hls_playlist(relative_path: str):
     if request.method == "OPTIONS":

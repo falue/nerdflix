@@ -121,6 +121,26 @@ body.is-idle .stills-overlay {
     color: #fff;
 }
 
+.stills-delete {
+    margin-left: 0.5em;
+    background: transparent;
+    border: none;
+    color: #fff;
+    opacity: 0.5;
+    cursor: pointer;
+    font: inherit;
+    padding: 0 0.25em;
+    border-radius: 4px;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.stills-delete:hover,
+.stills-delete:focus {
+    opacity: 1;
+    background-color: rgba(255, 80, 80, 0.3);
+    outline: none;
+}
+
 .stills-back {
     color: #fff;
     text-decoration: none;
