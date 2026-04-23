@@ -214,7 +214,8 @@
                 'media_progress',
                 'media_watchlist',
                 'general_settings',
-                'keymap'
+                'keymap',
+                'capturedStills'
             ];
             
             // Only get current media keys
@@ -337,7 +338,7 @@
                     }
                     
                     // Clear existing media-related data
-                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap'];
+                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills'];
                     mediaKeys.forEach(key => localStorage.removeItem(key));
                     
                     // Import new data
@@ -376,7 +377,7 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
