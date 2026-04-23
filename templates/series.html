@@ -294,7 +294,11 @@
 {% endblock %}
 
 {% block extra_js %}
-<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'season': (current_season|default(none)), 'episode': (current_episode|default(none)), 'episodeTitle': (current_episode_title|default(''))}|tojson }}</script>
+{% set cinematographer = '' %}
+{% if crew_by_job and crew_by_job.get('Director of Photography') %}
+    {% set cinematographer = crew_by_job['Director of Photography'][0].name %}
+{% endif %}
+<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'season': (current_season|default(none)), 'episode': (current_episode|default(none)), 'episodeTitle': (current_episode_title|default('')), 'cinematographer': cinematographer}|tojson }}</script>
 <script>
     const mediaPlayerConfig = JSON.parse(document.getElementById('media-player-config').textContent);
     window.subtitleTracks = mediaPlayerConfig.subtitleTracks;
@@ -343,6 +347,7 @@
                 season: mediaPlayerConfig.season,
                 episode: mediaPlayerConfig.episode,
                 episodeTitle: mediaPlayerConfig.episodeTitle,
+                cinematographer: mediaPlayerConfig.cinematographer,
                 pageUrl: meta.pageUrl,
                 capturedAt: new Date().toISOString(),
             });

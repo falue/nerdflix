@@ -105,8 +105,11 @@
                 const seekLabel = Number.isFinite(Number(item.seekTime))
                     ? `@ ${formatTime(item.seekTime)}`
                     : '';
+                // "DOP: <name> @ 1:23:44"  (DOP piece omitted if unknown)
+                const dopLabel = item.cinematographer ? `DOP: ${item.cinematographer}` : '';
+                const metaLine = [dopLabel, seekLabel].filter(Boolean).join(' ');
                 info.innerHTML = `<div class="title">${link}</div>`
-                    + (seekLabel ? `<div class="meta">${seekLabel}</div>` : '');
+                    + (metaLine ? `<div class="meta">${metaLine}</div>` : '');
                 // The title link was just (re)rendered — let spatial
                 // navigation discover it so it can be arrow-key focused.
                 if (window.SpatialNavigation && typeof SpatialNavigation.makeFocusable === 'function') {
