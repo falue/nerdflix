@@ -283,7 +283,14 @@
 
             // ----- Auto-advance + idle UI fade -----
             const settings = (typeof getPlayerSettings === 'function') ? getPlayerSettings() : null;
-            const AUTO_ADVANCE_MS = Math.max(500, (settings && settings.stillsAutoAdvanceDelay) || 2000);
+            const AUTO_ADVANCE_MS = Math.max(500, (settings && settings.stillsAutoAdvanceDelay) || 4500);
+            const KEN_BURNS = !!(settings && settings.kenBurns);
+            // Duration of the zoom-out matches auto-advance so the image
+            // reaches 100% exactly as it gets swapped out.
+            document.documentElement.style.setProperty('--kb-duration', AUTO_ADVANCE_MS + 'ms');
+            if (KEN_BURNS) {
+                imgs.forEach(el => el.classList.add('ken-burns'));
+            }
             const IDLE_MS = 1500; // time of no mouse/key activity before chrome fades
 
             let autoAdvanceTimer = null;

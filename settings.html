@@ -64,8 +64,14 @@
                             <label for="stillsAutoAdvanceDelay" class="seek-input-label">
                                 Auto-advance
                             </label>
-                            <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="2000" class="setting-input focusable" onchange="savePlayerSettings()">
+                            <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()">
                             <span class="setting-unit">ms</span>
+                        </div>
+                        <div class="seek-input">
+                            <label for="kenBurns" class="seek-input-label">
+                                Ken Burns
+                            </label>
+                            <input type="checkbox" id="kenBurns" class="focusable" onchange="savePlayerSettings()">
                         </div>
                     </div>
                     <small class="setting-help">
@@ -562,9 +568,10 @@
                 shortSeek: 5,
                 longSeek: 30,
                 controlsHideDelay: 2500,
-                stillsAutoAdvanceDelay: 2000,
+                stillsAutoAdvanceDelay: 4500,
                 enableScreensaver: true,
                 screensaverDelay: 30,
+                kenBurns: false,
                 libraryName: 'MEDIA LIBRARY',
                 tvDetection: 'smarttv'
             };
@@ -588,9 +595,10 @@
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
                 controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
-                stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 2000,
+                stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 4500,
                 enableScreensaver: !!document.getElementById('enableScreensaver').checked,
                 screensaverDelay: Number.isFinite(screensaverDelayRaw) && screensaverDelayRaw >= 1 ? screensaverDelayRaw : 30,
+                kenBurns: !!document.getElementById('kenBurns').checked,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
             };
@@ -619,6 +627,7 @@
             document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
             document.getElementById('enableScreensaver').checked = !!settings.enableScreensaver;
             document.getElementById('screensaverDelay').value = settings.screensaverDelay;
+            document.getElementById('kenBurns').checked = !!settings.kenBurns;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
             

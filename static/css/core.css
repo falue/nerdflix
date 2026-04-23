@@ -1129,3 +1129,59 @@ body:not(.smart-tv) .tv-only {
         display: none;
     }
 }
+
+/* ===== Checkboxes ===== */
+/* Custom-styled checkbox that matches the app's dark glassy aesthetic.
+   Uses `appearance: none` so we draw the box ourselves and get full
+   control over the focus ring, check glyph, and transitions. */
+input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    /* !important needed because some containers (e.g. `.seek-input > input`
+       in settings.css) set `width: auto`, which collapses a borderless
+       native-looking checkbox to a 0-wide sliver. */
+    width: 1.15rem !important;
+    height: 1.15rem !important;
+    flex-shrink: 0;
+    margin: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    cursor: pointer;
+    position: relative;
+    vertical-align: middle;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="checkbox"]:hover {
+    border-color: rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.1);
+}
+
+input[type="checkbox"]:focus,
+input[type="checkbox"]:focus-visible {
+    outline: none;
+}
+
+input[type="checkbox"]:checked {
+    background: #007bff;
+    border-color: #007bff;
+}
+
+input[type="checkbox"]:checked::after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 0px;
+    width: 5px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+input[type="checkbox"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

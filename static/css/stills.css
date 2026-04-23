@@ -65,6 +65,23 @@ body.is-idle .stills-overlay {
     opacity: 1;
 }
 
+/* Ken Burns: slow zoom-out from ~125% to 100% while the image is visible.
+   Duration matches the auto-advance interval (set as --kb-duration by JS),
+   so the image finishes at natural size exactly as it's swapped out. The
+   animation restarts each time an <img> regains `.is-visible`. */
+@keyframes stills-ken-burns {
+    from { transform: scale(1.15); }
+    to   { transform: scale(1); }
+}
+
+.stills-gallery img.ken-burns.is-visible {
+    /* Gentle ease-in with a much longer tail: image accelerates briefly,
+       then crawls toward the final 1.0 scale so the tail-end motion is
+       barely perceptible. */
+    animation: stills-ken-burns var(--kb-duration, 4500ms) cubic-bezier(0.4, 0, 0.15, 1) forwards;
+    will-change: transform;
+}
+
 .stills-overlay {
     position: fixed;
     left: 1.25rem;
