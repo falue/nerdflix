@@ -10,7 +10,7 @@ const defaultKeymap = {
     'navigate_series': {value: '3', modifiers: [], comment: 'Navigate to Series'},
     'navigate_recent': {value: '4', modifiers: [], comment: 'Navigate to Recent'},
     'navigate_watchlist': {value: '5', modifiers: [], comment: 'Navigate to Watchlist'},
-    'navigate_settings': {value: '0', modifiers: [], comment: 'Navigate to Settings'},
+    'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
     
     // Video player shortcuts (only work when player exists)
     'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
@@ -21,7 +21,7 @@ const defaultKeymap = {
     'toggle_playpause_alt': {value: 'Enter', modifiers: [], comment: 'Alt. toggle play/pause'},
     'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen'},
     'cycle_captions': {value: 'c', modifiers: [], comment: 'Cycle through captions'},
-    'save_still': {value: 's', modifiers: [], comment: 'Save still image'}
+    'save_still': {value: '0', modifiers: [], comment: 'Save still image'}
 };
 
 const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions', 'save_still'];
