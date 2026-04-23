@@ -235,6 +235,11 @@ function setupGlobalKeyboardShortcuts() {
         // Has anything spatial navigation focus? or has user clicked anywhere?
         let nothingHasFocus = !document.activeElement || document.activeElement === document.body;
 
+        // Commands that only make sense when the player is focused or
+        // actively playing. `save_still` is intentionally NOT in this
+        // list: it just asks the server for a frame at video.currentTime
+        // and must work even while the video is paused, buffering, or
+        // out of focus.
         let videoCommands = [
             'seek_backward_short',
             'seek_forward_short',
@@ -244,7 +249,6 @@ function setupGlobalKeyboardShortcuts() {
             'toggle_playpause_alt',
             'toggle_fullscreen',
             'cycle_captions',
-            'save_still'
         ];
 
         // While the video is playing (or focused+space to start), swallow keys

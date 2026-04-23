@@ -262,6 +262,14 @@ video.allWebPlayer {
     background-color: rgba(255, 255, 255, 0.3);
 }
 
+/* Don't show the browser default focus ring on the seek bar. It pops
+   up whenever the user clicks/drags and looks like a stuck highlight —
+   especially visible while the video is paused or buffering. */
+.allWebPlayer-container .controls #seekBar:focus,
+.allWebPlayer-container .controls #seekBar:focus-visible {
+    outline: none;
+}
+
 .allWebPlayer-container .controls #seekBar::-webkit-slider-runnable-track {
     height: 1em;
     -webkit-appearance: none;

@@ -2302,6 +2302,10 @@
     seekBar.max = '100';
     seekBar.step = '0.05';
     seekBar.value = '0';
+    // Don't let the seek bar be reached by Tab or retain keyboard focus
+    // after a drag — otherwise browsers show a focus ring that looks
+    // like the bar is "stuck highlighted" while paused/buffering.
+    seekBar.tabIndex = -1;
 
     const controlElementMap = {
       play: toggleButton,
@@ -2511,6 +2515,11 @@
     seekBar.addEventListener('input', () => {
       scheduleSeek(video, seekBar.value);
       updateTimeDisplay(video, state.totalDuration || video.duration, timeDisplay, seekBar.value);
+    });
+    // Blur after every interaction so the seek bar doesn't keep keyboard
+    // focus (and therefore the focus outline) after a click or drag.
+    ['mouseup', 'touchend', 'change'].forEach((evt) => {
+      seekBar.addEventListener(evt, () => seekBar.blur());
     });
 
     volumeSlider.addEventListener('input', () => {
