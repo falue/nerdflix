@@ -10,6 +10,8 @@
 <body>
     <div class="stills-top">
         <a class="stills-back focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a>
+        <button type="button" class="stills-nav-btn focusable" id="stills-prev-btn" aria-label="Previous still">‹</button>
+        <button type="button" class="stills-nav-btn focusable" id="stills-next-btn" aria-label="Next still">›</button>
         <button type="button" class="stills-fullscreen focusable" id="stills-fullscreen-btn" onclick="toggleStillsFullscreen()" aria-label="Toggle fullscreen">⛶</button>
     </div>
 
@@ -160,6 +162,11 @@
                 scheduleAutoAdvance();
             });
 
+            const prevBtn = document.getElementById('stills-prev-btn');
+            const nextBtn = document.getElementById('stills-next-btn');
+            if (prevBtn) prevBtn.addEventListener('click', () => { advance(); scheduleAutoAdvance(); });
+            if (nextBtn) nextBtn.addEventListener('click', () => { advance(); scheduleAutoAdvance(); });
+
             // Arrow keys are owned by spatial navigation (they move focus
             // between .focusable chrome elements). Space manually advances
             // the gallery; click (on the image area) advances too.
@@ -211,7 +218,7 @@
             document.addEventListener('DOMContentLoaded', () => {
                 if (!window.SpatialNavigation) return;
                 SpatialNavigation.add('stills', {
-                    selector: '.stills-back.focusable, .stills-fullscreen.focusable, .stills-info .focusable, .stills-empty .focusable',
+                    selector: '.stills-back.focusable, .stills-nav-btn.focusable, .stills-fullscreen.focusable, .stills-info .focusable, .stills-empty .focusable',
                     straightOnly: false,
                     restrict: 'self-first',
                 });

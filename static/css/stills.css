@@ -83,6 +83,7 @@ body.is-idle .stills-overlay {
 .stills-info,
 .stills-counter,
 .stills-back,
+.stills-nav-btn,
 .stills-fullscreen {
     background-color: rgba(255, 255, 255, 0.05);
     box-shadow: inset 0 -1px rgba(255, 255, 255, 0.3);
@@ -94,6 +95,7 @@ body.is-idle .stills-overlay {
     pointer-events: auto;
 }
 
+.stills-nav-btn,
 .stills-fullscreen {
     border: none;
     color: inherit;
