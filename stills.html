@@ -74,6 +74,12 @@
             let index = Math.floor(Math.random() * stills.length);
             let active = 0; // which of the two <img> elements is currently visible
 
+            // Navigation history: forward advances through new random picks,
+            // backward replays previous picks. `historyPos` is the index of
+            // the currently displayed entry inside `history`.
+            const history = [index];
+            let historyPos = 0;
+
             function formatTime(sec) {
                 const s = Math.floor(Number(sec) || 0);
                 const h = Math.floor(s / 3600);
@@ -192,6 +198,13 @@
                 }
                 // Wrap index and show next.
                 if (index >= stills.length) index = 0;
+                // Indices in `history` may now point at different items
+                // (splice shifted everything after the removed entry).
+                // Safest reset: drop history and restart from the new
+                // current index.
+                history.length = 0;
+                history.push(index);
+                historyPos = 0;
                 show(index);
                 scheduleAutoAdvance();
             }
@@ -199,16 +212,41 @@
             // Pick a random index whose URL differs from the currently
             // shown one. Safety cap stops an infinite loop in the edge
             // case that every entry happens to share the same URL.
-            function advance() {
-                if (stills.length <= 1) return;
+            function pickRandomNext() {
+                if (stills.length <= 1) return index;
                 const currentUrl = stills[index] ? stills[index].url : null;
                 let nextIndex = index;
                 let attempts = 0;
                 while (stills[nextIndex].url === currentUrl) {
-                    if (++attempts > 50) return;
+                    if (++attempts > 50) return index;
                     nextIndex = Math.floor(Math.random() * stills.length);
                 }
-                index = nextIndex;
+                return nextIndex;
+            }
+
+            // Forward: if we're behind the tip of history (user pressed
+            // back earlier), re-play the next entry. Otherwise pick a new
+            // random still and append it.
+            function advance() {
+                if (historyPos < history.length - 1) {
+                    historyPos++;
+                    index = history[historyPos];
+                } else {
+                    const nextIndex = pickRandomNext();
+                    if (nextIndex === index) return;
+                    index = nextIndex;
+                    history.push(index);
+                    historyPos = history.length - 1;
+                }
+                show(index);
+            }
+
+            // Backward: step back through history. No-op if we're at the
+            // start (nothing to go back to).
+            function retreat() {
+                if (historyPos <= 0) return;
+                historyPos--;
+                index = history[historyPos];
                 show(index);
             }
 
@@ -221,7 +259,7 @@
 
             const prevBtn = document.getElementById('stills-prev-btn');
             const nextBtn = document.getElementById('stills-next-btn');
-            if (prevBtn) prevBtn.addEventListener('click', () => { advance(); scheduleAutoAdvance(); });
+            if (prevBtn) prevBtn.addEventListener('click', () => { retreat(); scheduleAutoAdvance(); });
             if (nextBtn) nextBtn.addEventListener('click', () => { advance(); scheduleAutoAdvance(); });
 
             // Arrow keys are owned by spatial navigation (they move focus
