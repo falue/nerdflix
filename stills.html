@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="/static/css/core.css">
     <link rel="stylesheet" href="/static/css/stills.css">
 </head>
-<body>
+<body class="is-idle">
     <div class="stills-top">
         <a class="stills-back focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a>
         <button type="button" class="stills-nav-btn focusable" id="stills-prev-btn" aria-label="Previous still">‹</button>
@@ -317,7 +317,6 @@
             });
 
             show(index);
-            markActive();
             scheduleAutoAdvance();
 
             // Register a spatial-navigation section for this page. We wait
