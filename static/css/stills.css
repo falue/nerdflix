@@ -65,21 +65,44 @@ body.is-idle .stills-overlay {
     opacity: 1;
 }
 
-/* Ken Burns: slow zoom-out from ~125% to 100% while the image is visible.
-   Duration matches the auto-advance interval (set as --kb-duration by JS),
-   so the image finishes at natural size exactly as it's swapped out. The
-   animation restarts each time an <img> regains `.is-visible`. */
-@keyframes stills-ken-burns {
+/* Ken Burns: slow zoom while the image is visible. Duration matches
+   the auto-advance interval (set as --kb-duration by JS) so the image
+   hits its end scale exactly when it's swapped out.
+
+   Two separate keyframes (out / in) share the same cubic-bezier, so
+   the zoom-in retains the same "slow tail" shape as the zoom-out
+   (rather than appearing time-reversed via `animation-direction`).
+
+   Additionally, the element's *base* transform on `.ken-burns` is set
+   to the END frame of whichever animation it will run. When the
+   crossfade removes `.is-visible` the animation is canceled and its
+   `forwards` fill goes with it — without the base transform the image
+   would snap back to scale 1, producing a visible jump (most
+   noticeably on a zoom-in which ends at 1.15). Keeping base ===
+   end-frame makes the hand-off seamless. */
+@keyframes stills-ken-burns-out {
     from { transform: scale(1.15); }
     to   { transform: scale(1); }
 }
+@keyframes stills-ken-burns-in {
+    from { transform: scale(1); }
+    to   { transform: scale(1.15); }
+}
+
+.stills-gallery img.ken-burns {
+    transform: scale(1); /* end frame of zoom-out */
+}
+.stills-gallery img.ken-burns.kb-reverse {
+    transform: scale(1.15); /* end frame of zoom-in */
+}
 
 .stills-gallery img.ken-burns.is-visible {
-    /* Gentle ease-in with a much longer tail: image accelerates briefly,
-       then crawls toward the final 1.0 scale so the tail-end motion is
-       barely perceptible. */
-    animation: stills-ken-burns var(--kb-duration, 4500ms) cubic-bezier(0.4, 0, 0.15, 1) forwards;
+    animation: stills-ken-burns-out var(--kb-duration, 4500ms) cubic-bezier(0.4, 0, 0.15, 1) forwards;
     will-change: transform;
+}
+
+.stills-gallery img.ken-burns.is-visible.kb-reverse {
+    animation-name: stills-ken-burns-in;
 }
 
 .stills-overlay {

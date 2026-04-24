@@ -143,11 +143,21 @@
                 }
             }
 
+            // Counter of images displayed so far; used to alternate the
+            // Ken Burns direction (even = zoom out, odd = zoom in).
+            let showCount = 0;
+
             function show(i) {
                 const item = stills[i];
                 const next = 1 - active;
                 const nextImg = imgs[next];
                 const currentImg = imgs[active];
+
+                // Flip the Ken Burns direction every other image. The CSS
+                // keyframe always runs 1.15 → 1.0; `kb-reverse` uses
+                // `animation-direction: reverse` to play 1.0 → 1.15.
+                nextImg.classList.toggle('kb-reverse', (showCount % 2) === 1);
+                showCount++;
 
                 const handleReady = () => {
                     nextImg.classList.add('is-visible');
@@ -220,23 +230,42 @@
                 navHistory.length = 0;
                 navHistory.push(index);
                 historyPos = 0;
+                // Rebuild the shuffle bag: old indices now point at the
+                // wrong stills (splice shifted everything).
+                buildShuffleQueue(index);
                 show(index);
                 scheduleAutoAdvance();
             }
 
-            // Pick a random index whose URL differs from the currently
-            // shown one. Safety cap stops an infinite loop in the edge
-            // case that every entry happens to share the same URL.
+            // Shuffle bag: we show every still exactly once in a random
+            // order, then reshuffle and continue. `shuffleQueue` holds
+            // the indices still to visit in the current cycle.
+            let shuffleQueue = [];
+
+            function buildShuffleQueue(excludeIndex) {
+                const bag = [];
+                for (let i = 0; i < stills.length; i++) {
+                    // Exclude the just-shown still from the upcoming cycle
+                    // so the cycle boundary doesn't show it back-to-back.
+                    if (i !== excludeIndex) bag.push(i);
+                }
+                // Fisher–Yates
+                for (let i = bag.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [bag[i], bag[j]] = [bag[j], bag[i]];
+                }
+                shuffleQueue = bag;
+            }
+
+            // Pull the next index from the shuffle bag, refilling it
+            // when empty. Returns `index` unchanged when there's only
+            // one still (nothing to advance to).
             function pickRandomNext() {
                 if (stills.length <= 1) return index;
-                const currentUrl = stills[index] ? stills[index].url : null;
-                let nextIndex = index;
-                let attempts = 0;
-                while (stills[nextIndex].url === currentUrl) {
-                    if (++attempts > 50) return index;
-                    nextIndex = Math.floor(Math.random() * stills.length);
+                if (shuffleQueue.length === 0) {
+                    buildShuffleQueue(index);
                 }
-                return nextIndex;
+                return shuffleQueue.shift();
             }
 
             // Forward: if we're behind the tip of history (user pressed
@@ -355,6 +384,10 @@
             ['mousemove', 'mousedown', 'wheel', 'touchstart', 'keydown'].forEach((evt) => {
                 document.addEventListener(evt, markActive, { passive: true });
             });
+
+            // Seed the shuffle bag so the first cycle = initial random
+            // pick followed by every other still in random order.
+            buildShuffleQueue(index);
 
             show(index);
             scheduleAutoAdvance();
