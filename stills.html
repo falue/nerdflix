@@ -10,7 +10,9 @@
 <body class="is-idle">
     <div class="stills-top">
         <a class="stills-back focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a>
-        <button type="button" class="stills-fullscreen focusable" id="stills-fullscreen-btn" onclick="toggleStillsFullscreen()" aria-label="Toggle fullscreen">⛶</button>
+        <button type="button" class="stills-fullscreen stills-nav-btn focusable" id="stills-fullscreen-btn" onclick="toggleStillsFullscreen()" aria-label="Toggle fullscreen">
+            <img src="static/images/allWebPlayer-icons/fullscreen-alt.svg">
+        </button>
     </div>
 
     <div class="stills-gallery" id="gallery">
@@ -20,8 +22,15 @@
 
     <div class="stills-overlay">
         <div>
-            <button type="button" class="stills-nav-btn focusable" id="stills-prev-btn" aria-label="Previous still">‹</button>
-            <button type="button" class="stills-nav-btn focusable" id="stills-next-btn" aria-label="Next still">›</button>
+            <button type="button" class="stills-nav-btn focusable" id="stills-prev-btn" aria-label="Previous still">
+                <img src="static/images/allWebPlayer-icons/caret-left.svg">
+            </button>
+            <button type="button" class="stills-nav-btn focusable" id="stills-pause-btn" aria-label="Pause">
+                <img src="static/images/allWebPlayer-icons/media-pause.svg" alt="Pause">
+            </button>
+            <button type="button" class="stills-nav-btn focusable" id="stills-next-btn" aria-label="Next still">
+                <img src="static/images/allWebPlayer-icons/caret-right.svg">
+            </button>
             <div class="stills-info" id="info"></div>
         </div>
         <div class="stills-counter" id="counter"></div>
@@ -52,7 +61,10 @@
         document.addEventListener('fullscreenchange', () => {
             const btn = document.getElementById('stills-fullscreen-btn');
             if (!btn) return;
-            btn.textContent = document.fullscreenElement ? '╬' : '⛶';
+            const img = btn.querySelector('img');
+            if (img) {
+                img.src = document.fullscreenElement ? 'static/images/allWebPlayer-icons/fullscreen-exit-alt.svg' : 'static/images/allWebPlayer-icons/fullscreen-alt.svg';
+            }
         });
 
         (function () {
@@ -262,8 +274,33 @@
 
             const prevBtn = document.getElementById('stills-prev-btn');
             const nextBtn = document.getElementById('stills-next-btn');
+            const pauseBtn = document.getElementById('stills-pause-btn');
             if (prevBtn) prevBtn.addEventListener('click', () => { retreat(); scheduleAutoAdvance(); });
             if (nextBtn) nextBtn.addEventListener('click', () => { advance(); scheduleAutoAdvance(); });
+
+            // Pause / resume auto-advance. While paused we also freeze the
+            // Ken Burns zoom via a body class the CSS hooks into.
+            let isPaused = false;
+            function setPaused(next) {
+                isPaused = !!next;
+                document.body.classList.toggle('stills-paused', isPaused);
+                if (pauseBtn) {
+                    const img = pauseBtn.querySelector('img');
+                    if (img) {
+                        img.src = isPaused
+                            ? 'static/images/allWebPlayer-icons/media-play.svg'
+                            : 'static/images/allWebPlayer-icons/media-pause.svg';
+                        img.alt = isPaused ? 'Play' : 'Pause';
+                    }
+                    pauseBtn.setAttribute('aria-label', isPaused ? 'Resume' : 'Pause');
+                }
+                if (isPaused) {
+                    if (autoAdvanceTimer) { clearTimeout(autoAdvanceTimer); autoAdvanceTimer = null; }
+                } else {
+                    scheduleAutoAdvance();
+                }
+            }
+            if (pauseBtn) pauseBtn.addEventListener('click', () => setPaused(!isPaused));
 
             // Arrow keys are owned by spatial navigation (they move focus
             // between .focusable chrome elements). Space manually advances
@@ -300,6 +337,7 @@
 
             function scheduleAutoAdvance() {
                 if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+                if (isPaused) return;
                 autoAdvanceTimer = setTimeout(() => {
                     advance();
                     scheduleAutoAdvance();

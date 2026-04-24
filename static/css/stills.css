@@ -120,6 +120,23 @@ body.is-idle .stills-overlay {
     cursor: pointer;
 }
 
+/* SVG icons inside a nav button are supplied as black glyphs; force
+   them white to match the chrome and sit on the glassy fill. Size is
+   expressed in em so the icon scales with the button's font-size and
+   visually matches the `‹`/`›` arrow glyphs in the sibling buttons. */
+.stills-nav-btn img {
+    display: block;
+    width: 1em;
+    height: 1em;
+    filter: brightness(0) invert(1);
+    pointer-events: none;
+}
+
+/* Freeze the Ken Burns zoom while the gallery is user-paused. */
+body.stills-paused .stills-gallery img.ken-burns.is-visible {
+    animation-play-state: paused;
+}
+
 /* Left-side overlay group: stacks the info pill and the prev/next
    nav buttons on their own rows, each sized to its own content (so
    the buttons don't inherit the info pill's width). */
