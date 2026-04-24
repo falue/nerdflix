@@ -1346,7 +1346,25 @@
       try {
         const text = await response.text();
         if (text) {
-          message = text;
+          const trimmed = text.trim();
+          if (trimmed.startsWith('{')) {
+            try {
+              const parsed = JSON.parse(trimmed);
+              if (parsed && typeof parsed.error === 'string' && parsed.error) {
+                message = parsed.error;
+              }
+            } catch (_) {
+              message = trimmed;
+            }
+          } else if (trimmed.startsWith('<')) {
+            // Strip HTML tags from server error pages (e.g. default Flask abort pages)
+            const stripped = trimmed.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            if (stripped) {
+              message = stripped;
+            }
+          } else {
+            message = trimmed;
+          }
         }
       } catch (error) {
       }

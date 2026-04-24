@@ -16,8 +16,19 @@ from typing import Iterator, Optional
 from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
+from werkzeug.exceptions import HTTPException
 
 app = Flask(__name__)
+
+
+@app.errorhandler(HTTPException)
+def _json_http_exception(exc: HTTPException):
+    response = jsonify({
+        "error": exc.description or exc.name,
+        "status": exc.code,
+    })
+    response.status_code = exc.code or 500
+    return response
 
 # -----------------------------------------------------------------------------
 # Config
