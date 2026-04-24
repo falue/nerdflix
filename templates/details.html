@@ -11,32 +11,6 @@
                 </details>
             {% endif %}
 
-            
-            <!-- CAST -->
-            {% if cast and cast|length > 0 %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Cast</summary>
-                    <input type="text" placeholder="Search cast by name or character..." onkeyup="filterCast(this.value)" class="focusable" style="width: 100%; padding: 0.5rem; margin-bottom: 1rem; background: #333; border: 1px solid #555; color: white; border-radius: 4px;" onblur="this.style.borderColor='#555'">
-                    <div id="cast-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-                        {% for actor in cast %}
-                        <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" style="text-decoration: none;" data-name="{{actor.name|lower}}" data-role="{{actor.role|lower}}">
-                            <div style="text-align: center;">
-                                {% if actor.thumb %}
-                                <img src="{{actor.thumb}}" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
-                                {% else %}
-                                <img src="../../../static/images/no_image.png" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
-                                {% endif %}
-                                <div style="font-size: 0.85rem; color: #aaa;">{{actor.name}}</div>
-                                {% if actor.role %}
-                                <div style="font-size: 0.75rem; color: #888;">"{{actor.role}}"</div>
-                                {% endif %}
-                            </div>
-                        </a>
-                        {% endfor %}
-                    </div>
-                </details>
-            {% endif %}
-
             <!-- CREW -->
             {% if crew_by_job and crew_by_job|length > 0 %}
                 <details name="data">
@@ -62,6 +36,31 @@
                             </div>
                         </a>
                         {% endfor %}
+                        {% endfor %}
+                    </div>
+                </details>
+            {% endif %}
+
+            <!-- CAST -->
+            {% if cast and cast|length > 0 %}
+                <details name="data">
+                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Cast</summary>
+                    <input type="text" placeholder="Search cast by name or character..." onkeyup="filterCast(this.value)" class="focusable" style="width: 100%; padding: 0.5rem; margin-bottom: 1rem; background: #333; border: 1px solid #555; color: white; border-radius: 4px;" onblur="this.style.borderColor='#555'">
+                    <div id="cast-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                        {% for actor in cast %}
+                        <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" style="text-decoration: none;" data-name="{{actor.name|lower}}" data-role="{{actor.role|lower}}">
+                            <div style="text-align: center;">
+                                {% if actor.thumb %}
+                                <img src="{{actor.thumb}}" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                {% else %}
+                                <img src="../../../static/images/no_image.png" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                {% endif %}
+                                <div style="font-size: 0.85rem; color: #aaa;">{{actor.name}}</div>
+                                {% if actor.role %}
+                                <div style="font-size: 0.75rem; color: #888;">"{{actor.role}}"</div>
+                                {% endif %}
+                            </div>
+                        </a>
                         {% endfor %}
                     </div>
                 </details>
