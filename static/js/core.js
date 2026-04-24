@@ -560,7 +560,26 @@ class MediaLibrary {
             item.style.display = ok ? '' : 'none';
             if (ok) found++;
         });
-        
+
+        // When filtering by "in progress", sort visible items by lastUpdated desc
+        if (watched === 'in_progress') {
+            const progressData = this.getProgressData();
+            const mediaGridEl = document.querySelector('.media-grid');
+            if (mediaGridEl) {
+                const visibleItems = Array.from(mediaGridEl.querySelectorAll('.media-item'))
+                    .filter(el => el.style.display !== 'none');
+                visibleItems.sort((a, b) => {
+                    const aTs = progressData[a.dataset.mediaId]?.lastUpdated || '';
+                    const bTs = progressData[b.dataset.mediaId]?.lastUpdated || '';
+                    if (!aTs && !bTs) return 0;
+                    if (!aTs) return 1;
+                    if (!bTs) return -1;
+                    return new Date(bTs) - new Date(aTs);
+                });
+                visibleItems.forEach(el => mediaGridEl.appendChild(el));
+            }
+        }
+
         // Update found count
         const foundCount = document.querySelector('.found-count');
         if(found === mediaItems.length) {
