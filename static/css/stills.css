@@ -120,6 +120,15 @@ body.is-idle .stills-overlay {
     cursor: pointer;
 }
 
+/* Left-side overlay group: stacks the info pill and the prev/next
+   nav buttons on their own rows, each sized to its own content (so
+   the buttons don't inherit the info pill's width). */
+.stills-overlay > div:has(> .stills-info) {
+    display: flex;
+    flex-direction: row;
+    gap: 0.5rem;
+}
+
 .stills-info {
     max-width: 70vw;
 }

@@ -10,8 +10,6 @@
 <body class="is-idle">
     <div class="stills-top">
         <a class="stills-back focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a>
-        <button type="button" class="stills-nav-btn focusable" id="stills-prev-btn" aria-label="Previous still">‹</button>
-        <button type="button" class="stills-nav-btn focusable" id="stills-next-btn" aria-label="Next still">›</button>
         <button type="button" class="stills-fullscreen focusable" id="stills-fullscreen-btn" onclick="toggleStillsFullscreen()" aria-label="Toggle fullscreen">⛶</button>
     </div>
 
@@ -21,7 +19,11 @@
     </div>
 
     <div class="stills-overlay">
-        <div class="stills-info" id="info"></div>
+        <div>
+            <button type="button" class="stills-nav-btn focusable" id="stills-prev-btn" aria-label="Previous still">‹</button>
+            <button type="button" class="stills-nav-btn focusable" id="stills-next-btn" aria-label="Next still">›</button>
+            <div class="stills-info" id="info"></div>
+        </div>
         <div class="stills-counter" id="counter"></div>
     </div>
 

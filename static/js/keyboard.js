@@ -504,6 +504,34 @@ function saveStillFromPlayer() {
 
     const videoPath = video.dataset.videoPath || _videoPathFromSrc(video);
     if (!videoPath) return;
+
+    // Block capture while the player is not ready: during a seek /
+    // segment swap `video.currentTime` and `segmentStartTime` are
+    // temporarily out of sync and the resulting absolute time lands at
+    // the wrong spot (usually the start of the new chunk). We treat the
+    // player as "loading" if ANY of these hold:
+    //   - AllWebPlayer is mid-attach (isAttachingPlayback)
+    //   - a seek is still pending (pendingSeekContext present)
+    //   - the native <video> reports it's seeking
+    //   - readyState < HAVE_FUTURE_DATA (3): not enough decoded data to
+    //     guarantee the current frame matches currentTime
+    const notReady = !!(
+        (state && (state.isAttachingPlayback || state.pendingSeekContext))
+        || video.seeking
+        || (Number.isFinite(video.readyState) && video.readyState < 3)
+    );
+    if (notReady) {
+        console.warn('save-still: player is loading, ignoring capture', {
+            isAttachingPlayback: state && state.isAttachingPlayback,
+            pendingSeekContext: state && state.pendingSeekContext,
+            seeking: video.seeking,
+            readyState: video.readyState,
+        });
+        _pulseStillIndicator(video);
+        _markStillIndicatorFailed();
+        return;
+    }
+
     const seekTime = _getAbsolutePlayerTime(video);
     const username = options.saveStillFolder;
 
