@@ -136,6 +136,15 @@
         document.addEventListener('DOMContentLoaded', () => {
             // App initialization is handled in app.js
             updateLibraryName();
+
+            // Hide similar movies/series block if disabled in settings
+            try {
+                const s = getPlayerSettings();
+                if (s && s.displaySimilar === false) {
+                    const block = document.getElementById('similar-block');
+                    if (block) block.style.display = 'none';
+                }
+            } catch (e) { /* ignore */ }
             
             // Show search container only if not on index page
             const navSearchContainer = document.getElementById('nav-search-container');

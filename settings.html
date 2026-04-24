@@ -78,6 +78,13 @@
                         After this many seconds of inactivity, the stills gallery auto-launches as a screensaver. Auto-advance controls how fast images rotate once it's running.
                     </small>
                 </div>
+                <div class="setting-item">
+                    <label for="displaySimilar">Display similar movies:</label>
+                    <input type="checkbox" id="displaySimilar" class="focusable" onchange="savePlayerSettings()">
+                    <small class="setting-help">
+                        When enabled, shows the "Similar Movies" / "Similar Series" recommendations section on movie and series pages.
+                    </small>
+                </div>
             </div>
             <p>Video player:</p>
             <div class="settings-grid">
@@ -573,7 +580,8 @@
                 screensaverDelay: 30,
                 kenBurns: false,
                 libraryName: 'MEDIA LIBRARY',
-                tvDetection: 'smarttv'
+                tvDetection: 'smarttv',
+                displaySimilar: true
             };
             
             const saved = localStorage.getItem('general_settings');
@@ -600,7 +608,8 @@
                 screensaverDelay: Number.isFinite(screensaverDelayRaw) && screensaverDelayRaw >= 1 ? screensaverDelayRaw : 30,
                 kenBurns: !!document.getElementById('kenBurns').checked,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
-                tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv'
+                tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv',
+                displaySimilar: !!document.getElementById('displaySimilar').checked
             };
 
             updateCurrentUserAgentDisplay(settings.tvDetection);
@@ -630,6 +639,7 @@
             document.getElementById('kenBurns').checked = !!settings.kenBurns;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
+            document.getElementById('displaySimilar').checked = !!settings.displaySimilar;
             
             // Display current user agent
             updateCurrentUserAgentDisplay(settings.tvDetection);

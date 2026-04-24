@@ -11,7 +11,8 @@ function getPlayerSettings() {
         controlsHideDelay: 2500,
         stillsAutoAdvanceDelay: 4500,
         libraryName: 'MEDIA LIBRARY',
-        tvDetection: 'smarttv'
+        tvDetection: 'smarttv',
+        displaySimilar: true
     };
     
     const saved = localStorage.getItem('general_settings');
