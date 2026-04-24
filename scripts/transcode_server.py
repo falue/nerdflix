@@ -310,6 +310,40 @@ def get_video_dimensions(video_stream: Optional[dict]) -> tuple[Optional[int], O
     )
 
 
+def parse_sar(sar: Optional[str]) -> Optional[tuple[int, int]]:
+    """Parse an ffprobe sample_aspect_ratio string (e.g. "64:45"). Returns
+    (num, den) when the SAR is defined and non-trivial, otherwise None."""
+    if not sar or not isinstance(sar, str) or ":" not in sar:
+        return None
+    try:
+        num_s, den_s = sar.split(":", 1)
+        num, den = int(num_s), int(den_s)
+    except (ValueError, TypeError):
+        return None
+    if num <= 0 or den <= 0 or num == den:
+        return None
+    return num, den
+
+
+def get_video_display_dimensions(video_stream: Optional[dict]) -> tuple[Optional[int], Optional[int]]:
+    """Return display-aspect-corrected dimensions (factoring in SAR).
+
+    For anamorphic sources (e.g. PAL DVD rips stored as 720x552 with SAR
+    64:45) the displayed frame is wider (or taller) than the coded frame.
+    This helper returns what the user should see on screen, with both
+    dimensions rounded to even values for encoder compatibility."""
+    width, height = get_video_dimensions(video_stream)
+    if width is None or height is None:
+        return width, height
+    sar = parse_sar((video_stream or {}).get("sample_aspect_ratio"))
+    if sar is None:
+        return width, height
+    num, den = sar
+    if num > den:
+        return int(round(width * num / den / 2)) * 2, height
+    return width, int(round(height * den / num / 2)) * 2
+
+
 def estimate_quality_floor(width: Optional[int], height: Optional[int]) -> int:
     if width is None or height is None:
         return MIN_DELIVERED_VIDEO_BITRATE
@@ -373,8 +407,9 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
 
     ext = filepath.suffix.lower()
     source_container = get_container_name(probe) or ext.lstrip(".")
-    source_width = parse_optional_int((video_stream or {}).get("width"))
-    source_height = parse_optional_int((video_stream or {}).get("height"))
+    source_width, source_height = get_video_display_dimensions(video_stream)
+    source_coded_width = parse_optional_int((video_stream or {}).get("width"))
+    source_coded_height = parse_optional_int((video_stream or {}).get("height"))
     source_fps = None
     frame_rate = (video_stream or {}).get("avg_frame_rate") or (video_stream or {}).get("r_frame_rate")
     if isinstance(frame_rate, str) and "/" in frame_rate:
@@ -411,6 +446,9 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
             "audio_codec": normalize_codec_name((selected_audio_stream or {}).get("codec_name")) or None,
             "width": source_width,
             "height": source_height,
+            "coded_width": source_coded_width,
+            "coded_height": source_coded_height,
+            "sample_aspect_ratio": (video_stream or {}).get("sample_aspect_ratio"),
             "fps": round(source_fps, 3) if source_fps is not None else None,
             "duration_seconds": parse_optional_float((probe.get("format", {}) or {}).get("duration")),
             "size_bytes": parse_optional_int((probe.get("format", {}) or {}).get("size")),
@@ -511,6 +549,19 @@ def build_subtitle_filter(filepath: Path, subtitle_stream_index: Optional[int]) 
         return None
     escaped_path = ffmpeg_escape_filter_value(str(filepath))
     return f"subtitles=filename='{escaped_path}':si={subtitle_stream_index}"
+
+
+def build_video_vf_chain(subtitle_filter: Optional[str]) -> str:
+    """Return the full -vf chain for a transcode.
+
+    Always prepends a SAR-normalizing scale so anamorphic sources (e.g.
+    DVD rips with SAR 64:45) are rendered at their true display aspect
+    instead of being letter-boxed/squished by downstream encoders or
+    players. `setsar=1` ensures the output SPS reports square pixels."""
+    desar = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
+    if subtitle_filter:
+        return f"{desar},{subtitle_filter}"
+    return desar
 
 
 def build_external_subtitle_filter(subtitle_file: Optional[Path]) -> Optional[str]:
@@ -632,8 +683,7 @@ def ffmpeg_cmd_audio_only(filepath: Path, probe: dict, seek_time: Optional[float
         "-b:a", "128k",
     ])
 
-    if subtitle_filter:
-        cmd.extend(["-vf", subtitle_filter])
+    cmd.extend(["-vf", build_video_vf_chain(subtitle_filter)])
 
     cmd.extend(ffmpeg_output_mp4_pipe_args())
     return cmd
@@ -664,8 +714,7 @@ def ffmpeg_cmd_hls_transcode(filepath: Path, probe: dict, out_dir: Path, start_t
         "-hls_segment_filename", segment_pattern,
     ])
 
-    if subtitle_filter:
-        cmd.extend(["-vf", subtitle_filter])
+    cmd.extend(["-vf", build_video_vf_chain(subtitle_filter)])
 
     cmd.append(str(playlist_path))
     return cmd
@@ -698,6 +747,7 @@ def _build_seek_segment(filepath: Path, segment_path: Path, segment_start_time: 
         "-ac", "2",
         "-b:a", "96k",
         "-movflags", "+faststart",
+        "-vf", build_video_vf_chain(None),
         "-f", "mp4",
         str(temp_segment_path),
     ]
@@ -792,8 +842,7 @@ def ffmpeg_cmd_full_transcode(filepath: Path, probe: dict, seek_time: Optional[f
         "-b:a", "128k",
     ])
 
-    if subtitle_filter:
-        cmd.extend(["-vf", subtitle_filter])
+    cmd.extend(["-vf", build_video_vf_chain(subtitle_filter)])
 
     cmd.extend(ffmpeg_output_mp4_pipe_args())
     return cmd
@@ -823,10 +872,17 @@ def get_still_cache_key(filepath: Path, seek_time: float, width: Optional[int], 
     return f"{file_hash}_{rounded_seek}_{width_part}x{height_part}.jpg"
 
 
-def build_still_filter(width: Optional[int], height: Optional[int]) -> Optional[str]:
+def build_still_filter(width: Optional[int], height: Optional[int]) -> str:
+    """Build an ffmpeg -vf chain for still extraction.
+
+    Always applies a SAR-normalizing pre-scale so anamorphic sources (e.g.
+    DVD rips with SAR != 1:1) are rendered at their intended display
+    aspect rather than as squished coded pixels. When no target size is
+    requested, the output is simply the un-anamorphic'd frame."""
+    desar = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
     if width is None and height is None:
-        return None
-    return f"scale={width or -1}:{height or -1}:force_original_aspect_ratio=decrease"
+        return desar
+    return f"{desar},scale={width or -1}:{height or -1}:force_original_aspect_ratio=decrease"
 
 
 def create_still_image(filepath: Path, seek_time: float, width: Optional[int], height: Optional[int]) -> Optional[Path]:

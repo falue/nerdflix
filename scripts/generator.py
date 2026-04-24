@@ -30,6 +30,35 @@ from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager, CastMember
 from scripts.subtitles import SubtitleManager
 
+def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
+    """Return display dimensions, factoring in the sample aspect ratio.
+
+    For anamorphic content (e.g. PAL DVD rips with SAR 64:45), the stored
+    pixel grid differs from the intended display size. Players expand the
+    frame horizontally (or vertically) based on SAR before showing it.
+    ffprobe exposes SAR as a "num:den" string; SAR "0:1" means "unspecified"
+    and should be treated as 1:1.
+    """
+    if not sar or ':' not in sar:
+        return coded_w, coded_h
+    try:
+        num_s, den_s = sar.split(':', 1)
+        num, den = int(num_s), int(den_s)
+    except (ValueError, TypeError):
+        return coded_w, coded_h
+    if num <= 0 or den <= 0 or num == den:
+        return coded_w, coded_h
+    if num > den:
+        # Wider pixels → expand width
+        disp_w = int(round(coded_w * num / den / 2)) * 2
+        disp_h = coded_h
+    else:
+        # Taller pixels → expand height
+        disp_w = coded_w
+        disp_h = int(round(coded_h * den / num / 2)) * 2
+    return disp_w, disp_h
+
+
 class CastMemberEncoder(json.JSONEncoder):
     """Custom JSON encoder for CastMember objects"""
     def default(self, obj):
@@ -228,9 +257,16 @@ class HTMLGenerator:
                 data = json.loads(result.stdout)
                 for stream in data.get('streams', []):
                     if 'width' in stream and 'height' in stream:
-                        details['resolution'] = f"{stream['width']}x{stream['height']}"
-                        details['width'] = stream['width']
-                        details['height'] = stream['height']
+                        coded_w = int(stream['width'])
+                        coded_h = int(stream['height'])
+                        disp_w, disp_h = _apply_sar(coded_w, coded_h, stream.get('sample_aspect_ratio'))
+                        details['resolution'] = f"{disp_w}x{disp_h}"
+                        details['width'] = disp_w
+                        details['height'] = disp_h
+                        details['coded_width'] = coded_w
+                        details['coded_height'] = coded_h
+                        if stream.get('sample_aspect_ratio'):
+                            details['sample_aspect_ratio'] = stream['sample_aspect_ratio']
                     
                     if 'frame_rate' in stream:
                         # Convert frame rate to decimal
