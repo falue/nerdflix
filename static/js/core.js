@@ -342,7 +342,7 @@ class MediaLibrary {
         if (!mediaGrid) return;
         
         // Remove any dice effects when filtering
-        mediaGrid.classList.remove('dice-shake', 'dice-confetti');
+        mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
         // Restore alphabetic order in case "Recent" sorting was previously applied
         // (this also removes any previously created episode clones)
         this.restoreOriginalOrder();
@@ -452,7 +452,7 @@ class MediaLibrary {
         if (!mediaGrid) return;
         
         // Remove any dice effects when sorting
-        mediaGrid.classList.remove('dice-shake', 'dice-confetti');
+        mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
         
         const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item'));
         
@@ -506,7 +506,7 @@ class MediaLibrary {
         // Remove any dice effects when filtering
         const mediaGrid = document.querySelector('.media-grid');
         if (mediaGrid) {
-            mediaGrid.classList.remove('dice-shake', 'dice-confetti');
+            mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
         }
         // Restore alphabetic order in case "Recent" sorting was previously applied
         this.restoreOriginalOrder();
@@ -893,7 +893,7 @@ class MediaLibrary {
         // Add shake effect to media grid
         const mediaGrid = document.querySelector('.media-grid');
         if (mediaGrid) {
-            mediaGrid.classList.add('dice-shake');
+            mediaGrid.classList.add('wheel-of-the-worst');
         }
 
         for(let dice = 0; dice < diceRolls; dice++) {
@@ -906,7 +906,7 @@ class MediaLibrary {
         
         // Remove shake effect and add confetti to winner
         if (mediaGrid) {
-            mediaGrid.classList.remove('dice-shake');
+            mediaGrid.classList.remove('wheel-of-the-worst');
             // Restore original grid display
             mediaGrid.style.display = '';
         }
