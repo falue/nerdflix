@@ -92,6 +92,7 @@ class SeriesMetadata:
     fanart_url: Optional[str] = None
     imdb_id: Optional[str] = None
     tmdb_id: Optional[int] = None
+    crew: List[Dict] = None
 
 
 class MetadataManager:
@@ -132,6 +133,72 @@ class MetadataManager:
         
         return None
     
+    def _fetch_series_tmdb_data(self, tmdb_id: int) -> Optional[Dict]:
+        """Fetch TMDB series details + credits + aggregate_credits bundled for _parse_tmdb_series."""
+        try:
+            from tmdbv3api import TV
+            tv = TV()
+            details = tv.details(tmdb_id)
+            credits = tv.credits(tmdb_id)
+        except Exception as e:
+            print(f"TMDB series details fetch failed for {tmdb_id}: {e}")
+            return None
+
+        # Aggregate credits (cached) for episode-level directors/DOP/PD
+        aggregate_crew: List[Dict] = []
+        try:
+            agg_cache_key = f"tv_aggregate_credits_{tmdb_id}"
+            agg_cached = self.load_from_cache('tmdb', agg_cache_key)
+            if agg_cached is not None:
+                aggregate_crew = agg_cached or []
+            else:
+                import requests as _rq
+                agg_url = f'https://api.themoviedb.org/3/tv/{tmdb_id}/aggregate_credits'
+                agg_resp = _rq.get(agg_url, params={'api_key': self.tmdb.api_key, 'language': 'en-US'}, timeout=15)
+                if agg_resp.status_code == 200:
+                    agg_data = agg_resp.json() or {}
+                    for m in agg_data.get('crew', []) or []:
+                        if not isinstance(m, dict):
+                            continue
+                        for j in m.get('jobs') or []:
+                            job_name = j.get('job') if isinstance(j, dict) else None
+                            if not job_name:
+                                continue
+                            aggregate_crew.append({
+                                'id': m.get('id'),
+                                'name': m.get('name'),
+                                'job': job_name,
+                                'department': m.get('department', ''),
+                                'profile_path': m.get('profile_path'),
+                                'episode_count': j.get('episode_count', 0) if isinstance(j, dict) else 0,
+                            })
+                    self.save_to_cache('tmdb', agg_cache_key, aggregate_crew)
+        except Exception as e:
+            print(f"TMDB aggregate_credits fetch failed for tv/{tmdb_id}: {e}")
+
+        return {
+            'id': getattr(details, 'id', None),
+            'name': getattr(details, 'name', ''),
+            'title': getattr(details, 'name', ''),
+            'original_name': getattr(details, 'original_name', ''),
+            'original_title': getattr(details, 'original_name', ''),
+            'overview': getattr(details, 'overview', ''),
+            'vote_average': getattr(details, 'vote_average', 0.0),
+            'vote_count': getattr(details, 'vote_count', 0),
+            'first_air_date': getattr(details, 'first_air_date', ''),
+            'last_air_date': getattr(details, 'last_air_date', ''),
+            'release_date': getattr(details, 'first_air_date', ''),
+            'status': getattr(details, 'status', 'Unknown'),
+            'genres': getattr(details, 'genres', []),
+            'production_countries': getattr(details, 'production_countries', []),
+            'production_companies': getattr(details, 'production_companies', []),
+            'credits': credits,
+            'aggregate_crew': aggregate_crew,
+            'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time', None) else 0,
+            'poster_path': getattr(details, 'poster_path', None),
+            'backdrop_path': getattr(details, 'backdrop_path', None),
+        }
+
     def _read_tmdb_id_file(self, media_dir: Path) -> Optional[int]:
         """Read TMDB ID from .tmdbId file in media directory"""
         tmdb_id_file = media_dir / '.tmdbId'
@@ -179,32 +246,9 @@ class MetadataManager:
             is_series = self._is_series_directory(media_dir)
             
             if is_series:
-                # Use TV API for series
-                try:
-                    from tmdbv3api import TV
-                    tv = TV()
-                    tv_details = tv.details(tmdb_id_from_file)
-                    tv_credits = tv.credits(tmdb_id_from_file)
-                    
-                    # Convert TV details to movie-like format
-                    tv_data = {
-                        'id': getattr(tv_details, 'id', None),
-                        'title': getattr(tv_details, 'name', ''),
-                        'original_title': getattr(tv_details, 'original_name', ''),
-                        'overview': getattr(tv_details, 'overview', ''),
-                        'vote_average': getattr(tv_details, 'vote_average', 0.0),
-                        'vote_count': getattr(tv_details, 'vote_count', 0),
-                        'release_date': getattr(tv_details, 'first_air_date', ''),
-                        'genres': getattr(tv_details, 'genres', []),
-                        'credits': tv_credits,
-                        'runtime': getattr(tv_details, 'episode_run_time', [0])[0] if getattr(tv_details, 'episode_run_time') else 0,
-                        'poster_path': getattr(tv_details, 'poster_path', None),
-                        'backdrop_path': getattr(tv_details, 'backdrop_path', None)
-                    }
-                    
+                tv_data = self._fetch_series_tmdb_data(tmdb_id_from_file)
+                if tv_data:
                     return self._parse_tmdb_series(tv_data)
-                except Exception as e:
-                    print(f"TV show TMDB fetch failed for .tmdbId {tmdb_id_from_file}: {e}")
             else:
                 # Use Movie API for movies
                 movie_details = self.get_movie_details_tmdb(tmdb_id_from_file)
@@ -233,34 +277,10 @@ class MetadataManager:
 
             if tmdb_id:
                 if is_tv_show:
-                    # For TV shows, use the TV API
-                    try:
-                        from tmdbv3api import TV
-                        tv = TV()
-                        details = tv.details(tmdb_id)
-                        credits = tv.credits(tmdb_id)
-                        
-                        # Convert TV details to movie-like format
-                        details_data = {
-                            'id': getattr(details, 'id', None),
-                            'title': getattr(details, 'name', ''),
-                            'original_title': getattr(details, 'original_name', ''),
-                            'overview': getattr(details, 'overview', ''),
-                            'vote_average': getattr(details, 'vote_average', 0.0),
-                            'vote_count': getattr(details, 'vote_count', 0),
-                            'release_date': getattr(details, 'first_air_date', ''),
-                            'genres': getattr(details, 'genres', []),
-                            'credits': credits,
-                            'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time') else 0,
-                            'poster_path': getattr(details, 'poster_path', None),
-                            'backdrop_path': getattr(details, 'backdrop_path', None)
-                        }
-                        
-                        # Parse as series metadata
-                        return self._parse_tmdb_series(details_data)
-                    except Exception as e:
-                        print(f"TV show TMDB fetch failed: {e}")
-                        # Fall back to NFO parsing
+                    tv_data = self._fetch_series_tmdb_data(tmdb_id)
+                    if tv_data:
+                        return self._parse_tmdb_series(tv_data)
+                    # Fall back to NFO parsing
                 else:
                     # For movies, use the existing movie API
                     details = self.get_movie_details_tmdb(tmdb_id)
@@ -708,7 +728,40 @@ class MetadataManager:
         
         directors = [crew['name'] for crew in crew_data if crew.get('job') == 'Director']
         writers = [crew['name'] for crew in crew_data if crew.get('job') in ['Writer', 'Screenplay']]
-        
+
+        # Build normalized crew list with ids/thumbs for person-based recommendations.
+        # For series, `data['aggregate_crew']` (from TMDB /tv/{id}/aggregate_credits)
+        # provides episode-aggregated directors/DOP/production designers that the
+        # sparse show-level credits.crew usually lacks.
+        combined_crew = list(crew_data) + list(data.get('aggregate_crew') or [])
+
+        # Sort by episode_count desc so the most prolific person per job wins dedup
+        combined_crew.sort(key=lambda m: (m.get('episode_count', 0) if isinstance(m, dict) else 0), reverse=True)
+
+        crew_normalized: List[Dict] = []
+        seen_crew_keys = set()
+        for member in combined_crew:
+            if not isinstance(member, dict):
+                continue
+            pid = member.get('id')
+            job = member.get('job')
+            name = member.get('name')
+            if not name or not job:
+                continue
+            key = (pid, job)
+            if key in seen_crew_keys:
+                continue
+            seen_crew_keys.add(key)
+            profile_path = member.get('profile_path')
+            thumb = f"https://image.tmdb.org/t/p/w185{profile_path}" if profile_path else ''
+            crew_normalized.append({
+                'id': pid,
+                'name': name,
+                'job': job,
+                'department': member.get('department', ''),
+                'thumb': thumb,
+            })
+
         return SeriesMetadata(
             title=data.get('title', data.get('name', '')),  # Try 'title' first, then 'name'
             original_title=data.get('original_title', data.get('original_name', '')),
@@ -728,7 +781,8 @@ class MetadataManager:
             network="Unknown",
             poster_url=f"https://image.tmdb.org/t/p/w500{data.get('poster_path', '')}" if data.get('poster_path') else None,
             fanart_url=f"https://image.tmdb.org/t/p/w1280{data.get('backdrop_path', '')}" if data.get('backdrop_path') else None,
-            tmdb_id=data.get('id')  # Add the missing tmdb_id!
+            tmdb_id=data.get('id'),  # Add the missing tmdb_id!
+            crew=crew_normalized,
         )
     
     def get_episode_details_tmdb(self, series_tmdb_id: int, season: int, episode: int) -> Optional[Dict]:
@@ -1018,30 +1072,10 @@ class MetadataManager:
             
             result = results[0]
             tmdb_id = getattr(result, 'id', None)
-            
-            # Get detailed info
-            tv = TV()
-            details = tv.details(tmdb_id)
-            credits = tv.credits(tmdb_id)
-            
-            details_data = {
-                'id': getattr(details, 'id', None),
-                'name': getattr(details, 'name', ''),
-                'original_name': getattr(details, 'original_name', ''),
-                'overview': getattr(details, 'overview', ''),
-                'vote_average': getattr(details, 'vote_average', 0.0),
-                'vote_count': getattr(details, 'vote_count', 0),
-                'first_air_date': getattr(details, 'first_air_date', ''),
-                'last_air_date': getattr(details, 'last_air_date', ''),
-                'status': getattr(details, 'status', 'Unknown'),
-                'genres': getattr(details, 'genres', []),
-                'production_countries': getattr(details, 'production_countries', []),
-                'production_companies': getattr(details, 'production_companies', []),
-                'credits': credits,
-                'poster_path': getattr(details, 'poster_path', None),
-                'backdrop_path': getattr(details, 'backdrop_path', None)
-            }
-            
+
+            details_data = self._fetch_series_tmdb_data(tmdb_id)
+            if not details_data:
+                return None
             return self._parse_tmdb_series(details_data)
         except Exception as e:
             print(f"TMDB series search error for {title}: {e}")
@@ -1117,6 +1151,78 @@ class MetadataManager:
             print(f"Error saving metadata: {e}")
             return False
     
+    def get_person_movies(self, person_id: int, jobs) -> List[Dict]:
+        """Get a person's top movies from TMDB filtered by one or more crew jobs.
+
+        `jobs` may be a single job string (e.g. 'Director') or an iterable of
+        equivalent job names. Results are sorted by TMDB popularity desc and
+        cached. Returns up to 20 entries.
+        """
+        if not self.tmdb:
+            return []
+
+        if isinstance(jobs, str):
+            job_set = {jobs}
+        else:
+            job_set = set(jobs)
+
+        cache_key = f"person_movies_{person_id}_{'_'.join(sorted(job_set))}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached:
+            return cached
+
+        try:
+            import requests
+            url = f'https://api.themoviedb.org/3/person/{person_id}/movie_credits'
+            params = {
+                'api_key': self.tmdb.api_key,
+                'language': 'en-US',
+            }
+            response = requests.get(url, params=params)
+            if response.status_code != 200:
+                print(f"TMDB person movie_credits API error for {person_id}: {response.status_code}")
+                return []
+
+            data = response.json()
+            crew = data.get('crew', []) or []
+
+            # Dedupe by movie id, keep most relevant job entry
+            by_id: Dict[int, Dict] = {}
+            for entry in crew:
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get('job') not in job_set:
+                    continue
+                mid = entry.get('id')
+                if not mid:
+                    continue
+                if mid in by_id:
+                    continue
+                by_id[mid] = {
+                    'id': mid,
+                    'title': entry.get('title', ''),
+                    'release_date': entry.get('release_date', ''),
+                    'overview': entry.get('overview', ''),
+                    'vote_average': entry.get('vote_average', 0) or 0,
+                    'vote_count': entry.get('vote_count', 0) or 0,
+                    'popularity': entry.get('popularity', 0) or 0,
+                    'poster_path': entry.get('poster_path'),
+                    'backdrop_path': entry.get('backdrop_path'),
+                }
+
+            movies = sorted(
+                by_id.values(),
+                key=lambda m: (m.get('popularity', 0), m.get('vote_count', 0)),
+                reverse=True,
+            )[:20]
+
+            self.save_to_cache('tmdb', cache_key, movies)
+            return movies
+
+        except Exception as e:
+            print(f"TMDB person movies error for {person_id}: {e}")
+            return []
+
     def get_similar_movies(self, tmdb_id: int) -> List[Dict]:
         """Get similar movies from TMDB API with caching"""
         if not self.tmdb:

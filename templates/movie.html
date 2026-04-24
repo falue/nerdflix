@@ -5,6 +5,52 @@
 {% endblock %}
 
 {% block content %}
+{% macro render_movie_list(movies) -%}
+<ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr;">
+    {% for movie in movies %}
+        {% set year = movie.release_date.split('-')[0] if movie.release_date else 'Unknown' %}
+        {% set tmdb_url = 'https://www.themoviedb.org/movie/' ~ movie.id %}
+        {% set pirate_url = 'https://thepiratebay.org/search/' ~ (movie.title | urlencode) ~ '%20' ~ year %}
+        <li>
+            {% if movie.local_info %}
+                {% if movie.local_info.type == 'movie' %}
+                    <a href="/media/movies/{{movie.local_info.path}}/index.html"
+                        class="focusable"
+                        title="This is in your media library"
+                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                    >
+                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                    </a>
+                {% else %}
+                    <a href="/media/series/{{movie.local_info.path}}/index.html"
+                        class="focusable"
+                        title="This is in your media library"
+                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                    >
+                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                    </a>
+                {% endif %}
+            {% else %}
+                <a href="{{ tmdb_url }}"
+                    title="View on TMDB"
+                   style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
+                   target="_blank" rel="noopener"
+                >
+                    <strong>{{ movie.title or 'Unknown Title' }}</strong>
+                    <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
+                </a>
+                <a href="{{ pirate_url }}"
+                    title="Search on The Pirate Bay"
+                    style="text-decoration: none; font-size: 1.3rem; margin-right: 0.5em; line-height: 0;"
+                    target="_blank" rel="noopener"
+                >🏴‍☠️</a>
+            {% endif %}
+        </li>
+    {% endfor %}
+</ul>
+{%- endmacro %}
 <div class="container" style="padding-bottom: 6em;">
     <h1 style="color: white; margin-bottom: 2rem; padding-top: 5rem;">
         {{title}} <span class="muted" style="font-weight: 100;">{{year}}{% if runtime and not is_series %} - {{runtime|format_runtime}}{% endif %}</span>
@@ -119,53 +165,32 @@
 
     <!-- SIMILAR MOVIE RECOMMONDATIONS -->
     <div id="similar-block" style="margin-top: 2rem;">
-        <h2 style="color: white; margin-bottom: 1rem;">Similar Movies</h2>
-        <div style="color: #aaa;">
+        <h2 style="color: white; margin: 2rem 0 1rem; ">Similar</h2>
+        {% if director_movies %}
+        <h3 style="color: white;">From Director {{ director_name }}</h3>
+        <div style="color: #aaa; padding-left: 1rem">
+            {{ render_movie_list(director_movies) }}
+        </div>
+        {% endif %}
+
+        {% if cinematographer_movies %}
+        <h3 style="color: white; margin: 2rem 0 0;">From Cinematographer {{ cinematographer_name }}</h2>
+        <div style="color: #aaa; padding-left: 1rem">
+            {{ render_movie_list(cinematographer_movies) }}
+        </div>
+        {% endif %}
+
+        {% if production_designer_movies %}
+        <h3 style="color: white; margin: 2rem 0 0;">From Production Designer {{ production_designer_name }}</h2>
+        <div style="color: #aaa; padding-left: 1rem">
+            {{ render_movie_list(production_designer_movies) }}
+        </div>
+        {% endif %}
+
+        <h3 style="color: white; margin: 2rem 0 0;">Similar Movies</h2>
+        <div style="color: #aaa; padding-left: 1rem">
             {% if similar_movies %}
-                <ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr;">
-                    {% for movie in similar_movies %}
-                        {% set year = movie.release_date.split('-')[0] if movie.release_date else 'Unknown' %}
-                        {% set tmdb_url = 'https://www.themoviedb.org/movie/' ~ movie.id %}
-                        {% set pirate_url = 'https://thepiratebay.org/search/' ~ (movie.title | urlencode) ~ '%20' ~ year %}
-                        <li>
-                            {% if movie.local_info %}
-                                {% if movie.local_info.type == 'movie' %}
-                                    <a href="/media/movies/{{movie.local_info.path}}/index.html" 
-                                        class="focusable"
-                                        title="This is in your media library"
-                                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                                    >
-                                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                                    </a>
-                                {% else %}
-                                    <a href="/media/series/{{movie.local_info.path}}/index.html" 
-                                        class="focusable"
-                                        title="This is in your media library"
-                                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                                    >
-                                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                                    </a>
-                                {% endif %}
-                            {% else %}
-                                <a href="{{ tmdb_url }}" 
-                                    title="View on TMDB"
-                                   style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                                   target="_blank" rel="noopener"
-                                >
-                                    <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                                    <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                                </a>
-                                <a href="{{ pirate_url }}" 
-                                    title="Search on The Pirate Bay"
-                                    style="text-decoration: none; font-size: 1.3rem; margin-right: 0.5em; line-height: 0;"
-                                    target="_blank" rel="noopener"
-                                >🏴‍☠️</a>
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
+                {{ render_movie_list(similar_movies) }}
             {% else %}
                 <p>No similar movies found.</p>
             {% endif %}

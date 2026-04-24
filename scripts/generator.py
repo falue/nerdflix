@@ -1131,6 +1131,64 @@ class HTMLGenerator:
         else:
             processed['similar_movies'] = []
             processed['similar_series'] = []
+
+        # Person-based movie recommendations (movies only)
+        processed['director_movies'] = []
+        processed['cinematographer_movies'] = []
+        processed['production_designer_movies'] = []
+        processed['director_name'] = ''
+        processed['cinematographer_name'] = ''
+        processed['production_designer_name'] = ''
+
+        if tmdb_id:
+            # if item.is_series:
+                # print(f"DEBUG person_movies: {item.title} tmdb_id={tmdb_id} crew_by_job_keys={list(crew_by_job.keys())}")
+            def _enhance_person_movies(person_id, jobs, limit=6):
+                try:
+                    pid = int(person_id)
+                except (TypeError, ValueError):
+                    return []
+                try:
+                    movies = self.metadata_manager.get_person_movies(pid, jobs) or []
+                except Exception as e:
+                    print(f"Error fetching person movies for {person_id}: {e}")
+                    return []
+                out = []
+                for m in movies:
+                    mid = m.get('id') if isinstance(m, dict) else None
+                    if not mid or mid == tmdb_id:
+                        continue
+                    local_info = tmdb_to_local.get(mid) if tmdb_to_local else None
+                    out.append({
+                        'id': mid,
+                        'title': m.get('title'),
+                        'release_date': m.get('release_date'),
+                        'local_info': local_info,
+                    })
+                    if len(out) >= limit:
+                        break
+                return out
+
+            director = crew_by_job.get('Director', [])
+            if director:
+                processed['director_name'] = director[0].get('name', '')
+                processed['director_movies'] = _enhance_person_movies(
+                    director[0].get('id'), 'Director'
+                )
+
+            dops = crew_by_job.get('Director of Photography', [])
+            if dops:
+                processed['cinematographer_name'] = dops[0].get('name', '')
+                processed['cinematographer_movies'] = _enhance_person_movies(
+                    dops[0].get('id'), 'Director of Photography'
+                )
+
+            pds = crew_by_job.get('Production Design', [])
+            if pds:
+                processed['production_designer_name'] = pds[0].get('name', '')
+                processed['production_designer_movies'] = _enhance_person_movies(
+                    pds[0].get('id'), 'Production Design'
+                )
         
         return processed
     
@@ -1337,6 +1395,12 @@ class HTMLGenerator:
             episodes=item.get('episodes', []),
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
+            director_movies=item.get('director_movies', []),
+            cinematographer_movies=item.get('cinematographer_movies', []),
+            production_designer_movies=item.get('production_designer_movies', []),
+            director_name=item.get('director_name', ''),
+            cinematographer_name=item.get('cinematographer_name', ''),
+            production_designer_name=item.get('production_designer_name', ''),
             # Additional movie metadata
             budget=item.get('budget'),
             revenue=item.get('revenue'),
@@ -1489,6 +1553,12 @@ class HTMLGenerator:
             is_series_index=True,
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
+            director_movies=item.get('director_movies', []),
+            cinematographer_movies=item.get('cinematographer_movies', []),
+            production_designer_movies=item.get('production_designer_movies', []),
+            director_name=item.get('director_name', ''),
+            cinematographer_name=item.get('cinematographer_name', ''),
+            production_designer_name=item.get('production_designer_name', ''),
             version=self.get_version()
         )
         
@@ -1640,6 +1710,12 @@ class HTMLGenerator:
                 is_episode_page=True,
                 similar_movies=item.get('similar_movies', []),
                 similar_series=item.get('similar_series', []),
+                director_movies=item.get('director_movies', []),
+                cinematographer_movies=item.get('cinematographer_movies', []),
+                production_designer_movies=item.get('production_designer_movies', []),
+                director_name=item.get('director_name', ''),
+                cinematographer_name=item.get('cinematographer_name', ''),
+                production_designer_name=item.get('production_designer_name', ''),
                 # Add missing video and subtitle data
                 video_files=episode_video_files,
                 subtitle_files=episode_subtitle_files,
