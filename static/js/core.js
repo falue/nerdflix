@@ -541,7 +541,13 @@ class MediaLibrary {
                 }
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
-            if (ok && watched === 'unwatched' && isWatched) ok = false;
+            if (ok && watched === 'unwatched') {
+                if (isWatched) ok = false;
+                else {
+                    const progressPercent = parseInt(item.querySelector('.progress-bar-item')?.style.width?.replace('%', '') || '0');
+                    if (progressPercent > 0) ok = false;
+                }
+            }
             if (ok && watched === 'watched' && !isWatched) ok = false;
             if (ok && watched === 'in_progress') {
                 const progressPercent = parseInt(item.querySelector('.progress-bar-item')?.style.width?.replace('%', '') || '0');
