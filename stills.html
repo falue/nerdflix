@@ -331,16 +331,23 @@
             }
             if (pauseBtn) pauseBtn.addEventListener('click', () => setPaused(!isPaused));
 
+            // Prevent Enter on a focused button from firing click twice:
+            // spatial-nav's sn:enter-down handler calls element.click()
+            // synthetically, but it does NOT preventDefault the keydown,
+            // so the browser also fires its own native Enter→click. That
+            // makes the pause toggle cancel itself out (and prev/next
+            // advance twice). Swallow the default for buttons here.
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && e.target && e.target.tagName === 'BUTTON') {
+                    e.preventDefault();
+                }
+            });
+
             // Arrow keys are owned by spatial navigation (they move focus
-            // between .focusable chrome elements). Space manually advances
-            // the gallery; click (on the image area) advances too.
+            // between .focusable chrome elements).
             document.addEventListener('keydown', (e) => {
                 if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-                if (e.key === ' ') {
-                    e.preventDefault();
-                    advance();
-                    scheduleAutoAdvance();
-                } else if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
+                if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
                     // Exit the screensaver back to wherever the user came from.
                     // `x` matches the global `activate_screensaver` shortcut so
                     // the same key toggles in/out of the gallery.
