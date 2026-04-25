@@ -106,12 +106,9 @@
             <div class="media-info">
                 <div class="media-title" title="{{item.title}}">{{item.title}}</div>
                 <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
-                {% if item.director %}
-                <div class="media-director">Directed:<br><a href="/index.html?q={{item.director.name|urlencode}}" class="person-link">{{item.director.name}}</a></div>
-                {% endif %}
-                {% if item.production_designers %}
-                <div class="media-director">Production Design:<br>{% for person in item.production_designers %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
-                {% endif %}
+                {% for role in item.card_roles or [] %}
+                <div class="media-director">{{role.label}}:<br>{% for person in role.people %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                {% endfor %}
             </div>
         </div>
         {% endfor %}

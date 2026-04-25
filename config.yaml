@@ -57,6 +57,63 @@ watching:
   scan_interval: 5  # seconds
   debounce_delay: 3  # seconds
 
+# Crew roles displayed on cards / details / similar.
+# Each role has a canonical id, a display label, and a list of TMDB job
+# synonyms (matched case-insensitively when grouping crew_by_job).
+# `defaults` lists which role ids show up in each of the three places
+# unless the user overrides them via settings (user/role_settings.json).
+roles:
+  available:
+    - id: director
+      label: Director
+      jobs: [Director]
+    - id: producer
+      label: Producer
+      jobs: [Producer, Executive Producer]
+    - id: writer
+      label: Writer
+      jobs: [Writer, Screenplay, Story, Author]
+    - id: dop
+      label: Director of Photography
+      jobs: [Director of Photography, Cinematography]
+    - id: editor
+      label: Editor
+      jobs: [Editor]
+    - id: production_design
+      label: Production Design
+      jobs: [Production Design, Production Designer]
+    - id: art_direction
+      label: Art Direction
+      jobs: [Art Direction, Art Director, Supervising Art Director]
+    - id: costume_design
+      label: Costume Design
+      jobs: [Costume Design, Costume Designer]
+    - id: makeup
+      label: Makeup
+      jobs: [Makeup Department Head, Key Makeup Artist, Makeup Artist, Makeup Designer, Makeup & Hair]
+    - id: hair
+      label: Hair
+      jobs: [Hair Department Head, Key Hair Stylist, Hairstylist, Hair Designer]
+    - id: sound
+      label: Sound
+      jobs: [Sound Designer, Sound Mixer, Sound Re-Recording Mixer, Supervising Sound Editor, Sound Editor]
+    - id: music
+      label: Music
+      jobs: [Original Music Composer, Music, Composer, Music Director]
+    - id: vfx
+      label: Visual Effects
+      jobs: [Visual Effects Supervisor, VFX Supervisor, Visual Effects Producer]
+    - id: special_effects
+      label: Special Effects
+      jobs: [Special Effects, Special Effects Supervisor, Special Effects Coordinator]
+    - id: stunts
+      label: Stunts
+      jobs: [Stunt Coordinator, Stunts]
+  defaults:
+    cards:    [director, production_design]
+    details:  [director, production_design, dop, hair, costume_design]
+    similar:  [director, dop, production_design]
+
 # Metadata
 metadata:
   cache_duration: 86400  # 24 hours in seconds

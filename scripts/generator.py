@@ -108,6 +108,173 @@ class HTMLGenerator:
     def set_status_callback(self, callback):
         """Set callback function for status updates"""
         self.status_callback = callback
+
+    # ----- Role configuration ---------------------------------------------------
+    def _get_role_settings(self):
+        """Load + cache the role configuration combined with user overrides.
+
+        The `roles` section of config.yaml is re-read from disk on every
+        cache miss so that adding/editing roles takes effect on the next
+        regenerate without requiring a server restart.
+
+        Returns a dict with keys:
+            available_by_id : {id: {id,label,jobs}}
+            cards / details / similar : ordered list of role ids
+        """
+        if getattr(self, '_role_settings_cache', None) is not None:
+            return self._role_settings_cache
+
+        # Hot-reload roles from config.yaml so the section can be edited
+        # without restarting the server.
+        roles_cfg = self.config.get('roles') or {}
+        try:
+            with open(self.config_path, 'r', encoding='utf-8') as f:
+                disk_cfg = yaml.safe_load(f) or {}
+            disk_roles = disk_cfg.get('roles')
+            if isinstance(disk_roles, dict):
+                roles_cfg = disk_roles
+                self.config['roles'] = disk_roles  # keep in-memory copy fresh too
+        except Exception as e:
+            print(f"Warning: could not re-read roles from {self.config_path}: {e}")
+
+        available = roles_cfg.get('available') or []
+        defaults = roles_cfg.get('defaults') or {}
+
+        # Normalize available entries
+        available_by_id = {}
+        ordered_ids = []
+        for entry in available:
+            if not isinstance(entry, dict):
+                continue
+            rid = entry.get('id')
+            if not rid:
+                continue
+            jobs = entry.get('jobs') or [entry.get('label') or rid]
+            available_by_id[rid] = {
+                'id': rid,
+                'label': entry.get('label') or rid,
+                'jobs': [str(j) for j in jobs if j],
+            }
+            ordered_ids.append(rid)
+
+        # User overrides — lives under the per-user dir (`<user_root>/user/`)
+        # so it sits alongside other per-user artefacts (stills, etc.).
+        user_root = (self.config.get('server') or {}).get('user_root') or './user'
+        settings_path = Path(user_root) / 'user' / 'role_settings.json'
+        user_settings = {}
+        try:
+            if settings_path.exists():
+                user_settings = json.loads(settings_path.read_text(encoding='utf-8')) or {}
+        except Exception as e:
+            print(f"Warning: failed to read {settings_path}: {e}")
+            user_settings = {}
+
+        def select(place):
+            ids = user_settings.get(place)
+            if not isinstance(ids, list):
+                ids = defaults.get(place, []) or []
+            return [rid for rid in ids if rid in available_by_id]
+
+        self._role_settings_cache = {
+            'available_by_id': available_by_id,
+            'ordered_ids': ordered_ids,
+            'cards': select('cards'),
+            'details': select('details'),
+            'similar': select('similar'),
+        }
+        return self._role_settings_cache
+
+    @staticmethod
+    def _resolve_role_people(crew_by_job, synonyms):
+        """Pick people from crew_by_job whose job matches any synonym (case-insensitive)."""
+        if not crew_by_job:
+            return []
+        lower_map = {}
+        for job, people in crew_by_job.items():
+            lower_map.setdefault(str(job).lower(), []).extend(people or [])
+        seen = set()
+        out = []
+        for syn in synonyms:
+            for person in lower_map.get(str(syn).lower(), []):
+                if not isinstance(person, dict):
+                    continue
+                key = person.get('id') or person.get('name')
+                if not key or key in seen:
+                    continue
+                seen.add(key)
+                out.append(person)
+        return out
+
+    def _build_role_lists(self, crew_by_job, tmdb_id, tmdb_to_local):
+        """Build (card_roles, details_roles, similar_roles) for a single item.
+
+        Each role entry is `{id, label, people: [...]}`. Similar entries
+        additionally carry `person_name` and `movies` (list of related films).
+        """
+        rs = self._get_role_settings()
+        avail = rs['available_by_id']
+
+        def make(place):
+            out = []
+            for rid in rs.get(place, []):
+                role = avail.get(rid)
+                if not role:
+                    continue
+                people = self._resolve_role_people(crew_by_job, role['jobs'])
+                if not people:
+                    continue
+                out.append({'id': rid, 'label': role['label'], 'people': people})
+            return out
+
+        card_roles = make('cards')
+        details_roles = make('details')
+
+        similar_roles = []
+        if tmdb_id:
+            for rid in rs.get('similar', []):
+                role = avail.get(rid)
+                if not role:
+                    continue
+                people = self._resolve_role_people(crew_by_job, role['jobs'])
+                if not people:
+                    continue
+                primary = people[0]
+                pid = primary.get('id')
+                try:
+                    pid_int = int(pid) if pid else None
+                except (TypeError, ValueError):
+                    pid_int = None
+                movies = []
+                if pid_int:
+                    try:
+                        raw = self.metadata_manager.get_person_movies(pid_int, role['jobs']) or []
+                    except Exception as e:
+                        print(f"Error fetching person movies for {pid_int} ({role['label']}): {e}")
+                        raw = []
+                    for m in raw:
+                        mid = m.get('id') if isinstance(m, dict) else None
+                        if not mid or mid == tmdb_id:
+                            continue
+                        local_info = tmdb_to_local.get(mid) if tmdb_to_local else None
+                        movies.append({
+                            'id': mid,
+                            'title': m.get('title'),
+                            'release_date': m.get('release_date'),
+                            'local_info': local_info,
+                        })
+                        if len(movies) >= 6:
+                            break
+                if not movies:
+                    continue
+                similar_roles.append({
+                    'id': rid,
+                    'label': role['label'],
+                    'people': people,
+                    'person_name': primary.get('name', ''),
+                    'person_id': primary.get('id', ''),
+                    'movies': movies,
+                })
+        return card_roles, details_roles, similar_roles
     
     def emit_status(self, status, details=None):
         """Emit status update via callback if available"""
@@ -1132,64 +1299,15 @@ class HTMLGenerator:
             processed['similar_movies'] = []
             processed['similar_series'] = []
 
-        # Person-based movie recommendations (movies only)
-        processed['director_movies'] = []
-        processed['cinematographer_movies'] = []
-        processed['production_designer_movies'] = []
-        processed['director_name'] = ''
-        processed['cinematographer_name'] = ''
-        processed['production_designer_name'] = ''
+        # Build configurable role buckets (cards / details top / similar bottom).
+        # See `_get_role_settings` for the role config + user override flow.
+        card_roles, details_roles, similar_roles = self._build_role_lists(
+            crew_by_job, tmdb_id, tmdb_to_local
+        )
+        processed['card_roles'] = card_roles
+        processed['details_roles'] = details_roles
+        processed['similar_roles'] = similar_roles
 
-        if tmdb_id:
-            # if item.is_series:
-                # print(f"DEBUG person_movies: {item.title} tmdb_id={tmdb_id} crew_by_job_keys={list(crew_by_job.keys())}")
-            def _enhance_person_movies(person_id, jobs, limit=6):
-                try:
-                    pid = int(person_id)
-                except (TypeError, ValueError):
-                    return []
-                try:
-                    movies = self.metadata_manager.get_person_movies(pid, jobs) or []
-                except Exception as e:
-                    print(f"Error fetching person movies for {person_id}: {e}")
-                    return []
-                out = []
-                for m in movies:
-                    mid = m.get('id') if isinstance(m, dict) else None
-                    if not mid or mid == tmdb_id:
-                        continue
-                    local_info = tmdb_to_local.get(mid) if tmdb_to_local else None
-                    out.append({
-                        'id': mid,
-                        'title': m.get('title'),
-                        'release_date': m.get('release_date'),
-                        'local_info': local_info,
-                    })
-                    if len(out) >= limit:
-                        break
-                return out
-
-            director = crew_by_job.get('Director', [])
-            if director:
-                processed['director_name'] = director[0].get('name', '')
-                processed['director_movies'] = _enhance_person_movies(
-                    director[0].get('id'), 'Director'
-                )
-
-            dops = crew_by_job.get('Director of Photography', [])
-            if dops:
-                processed['cinematographer_name'] = dops[0].get('name', '')
-                processed['cinematographer_movies'] = _enhance_person_movies(
-                    dops[0].get('id'), 'Director of Photography'
-                )
-
-            pds = crew_by_job.get('Production Design', [])
-            if pds:
-                processed['production_designer_name'] = pds[0].get('name', '')
-                processed['production_designer_movies'] = _enhance_person_movies(
-                    pds[0].get('id'), 'Production Design'
-                )
-        
         return processed
     
     def generate_index_page(self, media_data: Dict[str, Any]):
@@ -1383,6 +1501,9 @@ class HTMLGenerator:
             crew=item.get('crew', []),
             production_designers=item.get('production_designers', ''),
             crew_by_job=item.get('crew_by_job', {}),
+            card_roles=item.get('card_roles', []),
+            details_roles=item.get('details_roles', []),
+            similar_roles=item.get('similar_roles', []),
             watched=item['watched'],
             progress_percent=item['progress_percent'],
             resume_position=item['resume_position'],
@@ -1395,12 +1516,6 @@ class HTMLGenerator:
             episodes=item.get('episodes', []),
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
-            director_movies=item.get('director_movies', []),
-            cinematographer_movies=item.get('cinematographer_movies', []),
-            production_designer_movies=item.get('production_designer_movies', []),
-            director_name=item.get('director_name', ''),
-            cinematographer_name=item.get('cinematographer_name', ''),
-            production_designer_name=item.get('production_designer_name', ''),
             # Additional movie metadata
             budget=item.get('budget'),
             revenue=item.get('revenue'),
@@ -1553,12 +1668,9 @@ class HTMLGenerator:
             is_series_index=True,
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
-            director_movies=item.get('director_movies', []),
-            cinematographer_movies=item.get('cinematographer_movies', []),
-            production_designer_movies=item.get('production_designer_movies', []),
-            director_name=item.get('director_name', ''),
-            cinematographer_name=item.get('cinematographer_name', ''),
-            production_designer_name=item.get('production_designer_name', ''),
+            card_roles=item.get('card_roles', []),
+            details_roles=item.get('details_roles', []),
+            similar_roles=item.get('similar_roles', []),
             version=self.get_version()
         )
         
@@ -1710,12 +1822,9 @@ class HTMLGenerator:
                 is_episode_page=True,
                 similar_movies=item.get('similar_movies', []),
                 similar_series=item.get('similar_series', []),
-                director_movies=item.get('director_movies', []),
-                cinematographer_movies=item.get('cinematographer_movies', []),
-                production_designer_movies=item.get('production_designer_movies', []),
-                director_name=item.get('director_name', ''),
-                cinematographer_name=item.get('cinematographer_name', ''),
-                production_designer_name=item.get('production_designer_name', ''),
+                card_roles=item.get('card_roles', []),
+                details_roles=item.get('details_roles', []),
+                similar_roles=item.get('similar_roles', []),
                 # Add missing video and subtitle data
                 video_files=episode_video_files,
                 subtitle_files=episode_subtitle_files,
@@ -1800,6 +1909,11 @@ class HTMLGenerator:
         newly added media actually shows up on the home page.
         """
         print("Starting HTML generation...")
+
+        # Always re-read roles + user role overrides from disk so edits to
+        # config.yaml or user/user/role_settings.json take effect without
+        # restarting the server.
+        self._role_settings_cache = None
 
         # Delete existing files for specific folder if provided
         if specific_folder:

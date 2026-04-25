@@ -92,10 +92,11 @@ class StatusClient {
         }
     }
     
-    sendCommand(command) {
+    sendCommand(command, payload) {
         if (this.isConnected) {
-            console.log('📤 Sending WebSocket command:', command);
-            this.socket.emit('command', {command: command});
+            const msg = Object.assign({command: command}, payload || {});
+            console.log('📤 Sending WebSocket command:', msg);
+            this.socket.emit('command', msg);
         } else {
             console.error('❌ Cannot send command: WebSocket not connected');
         }

@@ -46,25 +46,25 @@
                 </div>
                 <div class="setting-item">
                     <label>Screensaver:</label>
-                    <div class="seek-inputs">
-                        <div class="seek-input">
-                            <label for="enableScreensaver" class="seek-input-label">
+                    <div class="labeled-fields">
+                        <div class="labeled-field">
+                            <label for="enableScreensaver" class="labeled-field-label">
                                 Enable screensaver
                             </label>
                             <input type="checkbox" id="enableScreensaver" class="focusable" onchange="savePlayerSettings()">
                         </div>
-                        <div class="seek-input">
-                            <label for="screensaverDelay" class="seek-input-label">
+                        <div class="labeled-field">
+                            <label for="screensaverDelay" class="labeled-field-label">
                                 Delay (<span id="activate_screensaver_hint"></span>)
                             </label>
                             <input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
                             <span class="setting-unit">s</span>
                             <small class="setting-help">
-                                After this many seconds of inactivity, the stills gallery auto-launches as a screensaver. Auto-advance controls how fast images rotate once it's running.
+                                After this many seconds of inactivity, the stills gallery auto-launches as a screensaver.
                             </small>
                         </div>
-                        <div class="seek-input">
-                            <label for="stillsAutoAdvanceDelay" class="seek-input-label">
+                        <div class="labeled-field">
+                            <label for="stillsAutoAdvanceDelay" class="labeled-field-label">
                                 Auto-advance
                             </label>
                             <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()">
@@ -73,8 +73,8 @@
                                 Speed of slideshow
                             </small>
                         </div>
-                        <div class="seek-input">
-                            <label for="kenBurns" class="seek-input-label">
+                        <div class="labeled-field">
+                            <label for="kenBurns" class="labeled-field-label">
                                 Ken Burns
                             </label>
                             <input type="checkbox" id="kenBurns" class="focusable" onchange="savePlayerSettings()">
@@ -86,11 +86,13 @@
                 </div>
                 <div class="setting-item">
                     <label for="displaySimilar">Display similar movies:</label>
-                    <input type="checkbox" id="displaySimilar" class="focusable" onchange="savePlayerSettings()">
+                    <input type="checkbox" id="displaySimilar" class="focusable" onchange="onDisplaySimilarChange()">
                     <small class="setting-help">
-                        When enabled, shows the "Similar Movies" and "Movies by same
-                        director / DOP / Prod. Designer" recommendations section
-                        on movie and series pages.
+                        When enabled, shows the "Kinda Similar Movies" and "Other movies by.."
+                        recommendations section on movie and series pages.
+                    </small>
+                    <small class="setting-help">
+                        See below for adjustment of which jobs to show.
                     </small>
                 </div>
             </div>
@@ -98,16 +100,16 @@
             <div class="settings-grid">
                 <div class="setting-item">
                     <label>Seeking:</label>
-                    <div class="seek-inputs">
-                        <div class="seek-input">
-                            <label for="shortSeek" class="seek-input-label">
+                    <div class="labeled-fields">
+                        <div class="labeled-field">
+                            <label for="shortSeek" class="labeled-field-label">
                                 Short (<span id="seek_backward_short_hint"></span>/<span id="seek_forward_short_hint"></span>)
                             </label>
                             <input type="number" id="shortSeek" min="1" max="60" value="5" class="setting-input focusable" onchange="savePlayerSettings()">
                             <span class="setting-unit">s</span>
                         </div>
-                        <div class="seek-input">
-                            <label for="longSeek" class="seek-input-label">
+                        <div class="labeled-field">
+                            <label for="longSeek" class="labeled-field-label">
                                 Long (<span id="seek_backward_long_hint"></span>/<span id="seek_forward_long_hint"></span>)
                             </label>
                             <input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
@@ -130,6 +132,23 @@
             <div class="btn-group">
                 <!-- <button onclick="savePlayerSettings()" class="btn btn-primary">Save Settings</button> -->
                 <button onclick="resetPlayerSettings()" class="btn btn-secondary focusable">Reset to Defaults</button>
+            </div>
+        </div>
+
+        <div class="settings-section">
+            <h2>Displayed Crew Roles</h2>
+            <p>
+                Pick which crew jobs are shown where. Each place has its own selection. Changes
+                are saved immediately; click <strong>Apply &amp; Regenerate</strong>
+                below to rebuild the library so they take effect.
+            </p>
+            <div class="settings-grid" id="role-settings-grid">
+                <!-- Three checklists are rendered here at runtime -->
+                <p style="color: #aaa;">Loading roles…</p>
+            </div>
+            <div class="btn-group">
+                <button onclick="resetRoleSettings()" class="btn btn-secondary focusable">Reset to Defaults</button>
+                <button onclick="applyRoleSettings()" class="btn btn-success focusable">Apply &amp; Regenerate</button>
             </div>
         </div>
         
@@ -264,7 +283,8 @@
                 'media_watchlist',
                 'general_settings',
                 'keymap',
-                'capturedStills'
+                'capturedStills',
+                'role_settings'
             ];
             
             // Only get current media keys
@@ -387,7 +407,7 @@
                     }
                     
                     // Clear existing media-related data
-                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills'];
+                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings'];
                     mediaKeys.forEach(key => localStorage.removeItem(key));
                     
                     // Import new data
@@ -426,7 +446,7 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
@@ -828,6 +848,7 @@
             updateNetworkInfo();
             loadPlayerSettings();
             loadMediaPaths();
+            loadRoleSettings();
             generateKeyboardFields();
             
             // Initialize WebSocket client
@@ -858,6 +879,159 @@
             }
         }
         
+        // ===== CREW ROLE SETTINGS =====
+
+        // Cached role catalogue from /api/roles + the user's currently
+        // edited selection (mirrored to localStorage for instant feedback).
+        const ALL_ROLE_PLACES = [
+            { id: 'cards',   label: 'On film cards, show..' },
+            { id: 'details', label: 'Top of the details panel, show..' },
+            { id: 'similar', label: 'Similar: Show other movies by same..' },
+        ];
+        // `similar` only makes sense when the user has "Display similar movies"
+        // enabled in Player Settings — otherwise that recommendations section
+        // isn't rendered at all, so the checklist would be dead weight.
+        function getRolePlaces() {
+            let displaySimilar = true;
+            try {
+                const raw = localStorage.getItem('general_settings');
+                if (raw) displaySimilar = !!JSON.parse(raw).displaySimilar;
+            } catch (e) { /* ignore, default to showing */ }
+            return ALL_ROLE_PLACES.filter(p => p.id !== 'similar' || displaySimilar);
+        }
+        // Save general settings, then re-render the role checklists so the
+        // `similar` column appears/disappears in sync with the checkbox.
+        function onDisplaySimilarChange() {
+            savePlayerSettings();
+            if (roleCatalogue) renderRoleSettings();
+        }
+        let roleCatalogue = null;   // {available, defaults, current}
+        let roleSelection = null;   // {cards: [...], details: [...], similar: [...]}
+
+        function getStoredRoleSelection() {
+            try {
+                const raw = localStorage.getItem('role_settings');
+                if (raw) return JSON.parse(raw);
+            } catch (e) { /* ignore */ }
+            return null;
+        }
+
+        function saveStoredRoleSelection(sel) {
+            localStorage.setItem('role_settings', JSON.stringify(sel));
+        }
+
+        async function loadRoleSettings() {
+            const grid = document.getElementById('role-settings-grid');
+            if (!grid) return;
+            try {
+                const res = await fetch('/api/roles', { cache: 'no-store' });
+                const data = await res.json();
+                if (!data || data.status !== 'success') {
+                    grid.innerHTML = '<p style="color: #dc3545;">Failed to load role configuration.</p>';
+                    return;
+                }
+                roleCatalogue = data;
+                // Prefer localStorage (instant edits); fall back to backend `current`.
+                const stored = getStoredRoleSelection();
+                roleSelection = {
+                    cards:   (stored && Array.isArray(stored.cards))   ? stored.cards   : data.current.cards.slice(),
+                    details: (stored && Array.isArray(stored.details)) ? stored.details : data.current.details.slice(),
+                    similar: (stored && Array.isArray(stored.similar)) ? stored.similar : data.current.similar.slice(),
+                };
+                renderRoleSettings();
+            } catch (e) {
+                console.error('loadRoleSettings error:', e);
+                grid.innerHTML = '<p style="color: #dc3545;">Failed to load role configuration.</p>';
+            }
+        }
+
+        function renderRoleSettings() {
+            const grid = document.getElementById('role-settings-grid');
+            if (!grid || !roleCatalogue) return;
+            const available = roleCatalogue.available || [];
+
+            let html = '';
+            getRolePlaces().forEach(place => {
+                const selected = new Set(roleSelection[place.id] || []);
+                html += `
+                    <div class="setting-item">
+                        <h3>${place.label}</h3>
+                        <div class="role-checklist">
+                `;
+                available.forEach(role => {
+                    const checked = selected.has(role.id) ? 'checked' : '';
+                    html += `
+                        <label class="role-check focusable" for="role_${place.id}_${role.id}">
+                            <input type="checkbox"
+                                   id="role_${place.id}_${role.id}"
+                                   data-place="${place.id}"
+                                   data-role="${role.id}"
+                                   ${checked}
+                                   onchange="onRoleCheckboxChange(this)">
+                            <span>${role.label}</span>
+                        </label>
+                    `;
+                });
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+            grid.innerHTML = html;
+        }
+
+        function onRoleCheckboxChange(input) {
+            const place = input.dataset.place;
+            const role = input.dataset.role;
+            if (!place || !role || !roleSelection) return;
+            const list = roleSelection[place] || [];
+            if (input.checked) {
+                if (!list.includes(role)) list.push(role);
+            } else {
+                const idx = list.indexOf(role);
+                if (idx >= 0) list.splice(idx, 1);
+            }
+            roleSelection[place] = list;
+            saveStoredRoleSelection(roleSelection);
+
+            // Push to backend immediately so a manual `regenerate` would
+            // already pick up the latest selection, but DON'T trigger
+            // regenerate on every checkbox tick — that's the dedicated
+            // Apply & Regenerate button below.
+            if (statusClient && statusClient.isConnected) {
+                statusClient.sendCommand('update_role_settings', { settings: roleSelection });
+            }
+        }
+
+        function resetRoleSettings() {
+            if (!roleCatalogue) return;
+            if (!confirm('Reset crew role selections in all three places to their defaults?')) return;
+            roleSelection = {
+                cards:   roleCatalogue.defaults.cards.slice(),
+                details: roleCatalogue.defaults.details.slice(),
+                similar: roleCatalogue.defaults.similar.slice(),
+            };
+            saveStoredRoleSelection(roleSelection);
+            renderRoleSettings();
+            if (statusClient && statusClient.isConnected) {
+                statusClient.sendCommand('update_role_settings', { settings: roleSelection });
+            }
+            showNotification('Role selections reset to defaults', 'info');
+        }
+
+        function applyRoleSettings() {
+            if (!roleSelection) return;
+            if (!statusClient || !statusClient.isConnected) {
+                showNotification('WebSocket not connected. Cannot regenerate.', 'error');
+                return;
+            }
+            if (!confirm('Save role selections and regenerate the entire library? This may take a while.')) return;
+            statusClient.sendCommand('update_role_settings', { settings: roleSelection });
+            // Small delay so the settings file lands before the generator reads it.
+            setTimeout(() => statusClient.sendCommand('regenerate'), 250);
+            showNotification('Role settings saved; library regeneration initiated', 'success');
+        }
+
         // ===== MEDIA PATHS FUNCTIONS =====
         
         function getMediaPaths() {

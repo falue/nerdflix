@@ -89,56 +89,14 @@
             </div>
             {% endif %}
             <!-- CREW -->
-            {% if director or production_designers or crew_by_job %}
+            {% if details_roles %}
             <div style="line-height: 1.6; margin-bottom: 1.5rem;">
-                {% if director %}
+                {% for role in details_roles %}
                 <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Director:</span>
-                    <span><a href="/index.html?q={{director.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{director.name}}</a>{% if director.id %}<a href="https://www.themoviedb.org/person/{{director.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}</span>
+                    <span class="detail-label">{{role.label}}:</span>
+                    <span>{% for person in role.people %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
                 </div>
-                {% endif %}
-
-                {% if production_designers %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Production Design:</span>
-                    <span>{% for person in production_designers %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endif %}
-
-                {% if crew_by_job and crew_by_job.get('Director of Photography') %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Director of Photography:</span>
-                    <span>{% for person in crew_by_job['Director of Photography'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endif %}
-
-                {% if crew_by_job and crew_by_job.get('Key Hair Stylist') %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Key Hair Stylist:</span>
-                    <span>{% for person in crew_by_job['Key Hair Stylist'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endif %}
-
-                {% if crew_by_job and crew_by_job.get('Costume Design') %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Costume Design:</span>
-                    <span>{% for person in crew_by_job['Costume Design'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endif %}
-
-                {% if crew_by_job and crew_by_job.get('Sound Designer') %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Sound Designer:</span>
-                    <span>{% for person in crew_by_job['Sound Designer'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endif %}
-
-                {% if crew_by_job and crew_by_job.get('Special Effects') %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">Special Effects:</span>
-                    <span>{% for person in crew_by_job['Special Effects'] %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endif %}
+                {% endfor %}
             </div>
             {% endif %}
 
@@ -166,28 +124,16 @@
     <!-- SIMILAR MOVIE RECOMMONDATIONS -->
     <div id="similar-block" style="margin-top: 2rem;">
         <h2 style="color: white; margin: 2rem 0 1rem; ">Similar</h2>
-        {% if director_movies %}
-        <h3 style="color: white;">From Director {{ director_name }}</h3>
+        {% for role in similar_roles or [] %}
+        {% if role.movies %}
+        <h3 style="color: white;{% if not loop.first %} margin: 2rem 0 0;{% endif %}">From {{role.label}} <a href="/index.html?q={{role.person_name|urlencode}}" style="color: inherit; text-decoration: underline;">{{role.person_name}}</a>{% if role.person_id %} <a href="https://www.themoviedb.org/person/{{role.person_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link">[↗]</a>{% endif %}</h3>
         <div style="color: #aaa; padding-left: 1rem">
-            {{ render_movie_list(director_movies) }}
+            {{ render_movie_list(role.movies) }}
         </div>
         {% endif %}
+        {% endfor %}
 
-        {% if cinematographer_movies %}
-        <h3 style="color: white; margin: 2rem 0 0;">From Cinematographer {{ cinematographer_name }}</h2>
-        <div style="color: #aaa; padding-left: 1rem">
-            {{ render_movie_list(cinematographer_movies) }}
-        </div>
-        {% endif %}
-
-        {% if production_designer_movies %}
-        <h3 style="color: white; margin: 2rem 0 0;">From Production Designer {{ production_designer_name }}</h2>
-        <div style="color: #aaa; padding-left: 1rem">
-            {{ render_movie_list(production_designer_movies) }}
-        </div>
-        {% endif %}
-
-        <h3 style="color: white; margin: 2rem 0 0;">Similar Movies</h2>
+        <h3 style="color: white; margin: 2rem 0 0;">Kinda Similar Movies</h2>
         <div style="color: #aaa; padding-left: 1rem">
             {% if similar_movies %}
                 {{ render_movie_list(similar_movies) }}

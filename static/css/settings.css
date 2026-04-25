@@ -180,7 +180,6 @@
     color: #fff;
     font-size: 0.9rem;
     display: block;
-    margin-bottom: 8px;
 }
 
 .setting-input {
@@ -221,36 +220,70 @@
     margin-left: 6px;
 }
 
-/* Seek setting: two number inputs sharing one setting-item. */
-.seek-inputs {
+/* Generic labeled-field layout: label stacked above its input.
+   Originally named `seek-input` but reused everywhere (screensaver
+   toggles, seek durations, role checklists, etc.), so the name is now
+   generic. `labeled-field-row` is the horizontal variant. */
+.labeled-fields {
     display: flex;
     flex-direction: column;
     gap: 8px;
 }
-.seek-input {
+.labeled-field {
     display: block;
 }
-.seek-input-label {
+.labeled-field-label {
     display: block !important;
     font-size: 0.8rem !important;
     color: #bbb !important;
     margin: 0 0 4px 0 !important;
 }
 /* Keep the number input and its "s" unit on the same row. */
-.seek-input > input {
+.labeled-field > input {
     display: inline-block;
     width: auto;
     flex: 0 0 auto;
 }
-.seek-input .setting-unit {
+.labeled-field .setting-unit {
     display: inline;
     margin-top: 0;
     margin-left: 6px;
 }
-.seek-input-row {
+.labeled-field-row {
     display: flex;
     align-items: baseline;
     gap: 6px;
+}
+
+/* Dense vertical list of checkbox+label pairs, each on one line.
+   Used by the Crew Roles section (3 lists side-by-side). */
+.role-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.role-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px;
+    font-size: 0.85rem;
+    color: #ddd;
+    cursor: pointer;
+    border-radius: 3px;
+    user-select: none;
+}
+.role-check:hover {
+    background: rgba(255, 255, 255, 0.04);
+}
+.role-check > input[type="checkbox"] {
+    margin: 0;
+    flex: 0 0 auto;
+    vertical-align: text-bottom;
+}
+.role-check > span {
+    line-height: 1.2;
+    padding-left: 0.25em;
 }
 
 .setting-help {

@@ -5,6 +5,7 @@ Orchestrates all components and provides main interface
 """
 
 import os
+import json
 import logging
 import sys
 import argparse
@@ -60,7 +61,11 @@ class MediaLibraryApp:
         self.crawler.set_status_callback(self.emit_status)  # Set status callback
         
         self.metadata_manager = MetadataManager(config_path)
-        self.generator = HTMLGenerator(".")
+        # NOTE: positional args are (config_path, output_root). Passing "." as
+        # the first arg left self.config empty and self.config_path pointing at
+        # a directory, which broke anything that reads from the YAML (e.g. the
+        # `roles` section used by the details/cards role buckets).
+        self.generator = HTMLGenerator(config_path, ".")
         self.generator.set_status_callback(self.emit_status)  # Set status callback
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
@@ -199,6 +204,68 @@ print("✅ Reboot process completed")
                 'port': int(port) if port.isdigit() else 8080,
             })
 
+        @self.app.route('/api/roles')
+        def get_roles():
+            """Return the configured role catalogue and the current selections.
+
+            `available` is the master list of role ids+labels (from config.yaml),
+            `defaults` is the per-place default selection, and `current` is what
+            is presently in effect (user override merged on top of defaults).
+            """
+            try:
+                # Hot-read roles from config.yaml so newly added entries
+                # show up in the settings UI without a server restart.
+                roles_cfg = (self.config.get('roles') or {})
+                try:
+                    import yaml as _yaml
+                    with open('config.yaml', 'r', encoding='utf-8') as _cf:
+                        _disk = _yaml.safe_load(_cf) or {}
+                    if isinstance(_disk.get('roles'), dict):
+                        roles_cfg = _disk['roles']
+                        self.config['roles'] = roles_cfg
+                except Exception as _e:
+                    print(f'Warning: could not re-read roles from config.yaml: {_e}')
+
+                available = roles_cfg.get('available') or []
+                defaults = roles_cfg.get('defaults') or {}
+                avail_simple = [
+                    {'id': r.get('id'), 'label': r.get('label'), 'jobs': r.get('jobs') or []}
+                    for r in available if isinstance(r, dict) and r.get('id')
+                ]
+                valid_ids = {r['id'] for r in avail_simple}
+
+                user_root = (self.config.get('server') or {}).get('user_root') or './user'
+                settings_path = Path(user_root) / 'user' / 'role_settings.json'
+                user_settings = {}
+                if settings_path.exists():
+                    try:
+                        user_settings = json.loads(settings_path.read_text(encoding='utf-8')) or {}
+                    except Exception:
+                        user_settings = {}
+
+                def merged(place):
+                    ids = user_settings.get(place)
+                    if not isinstance(ids, list):
+                        ids = defaults.get(place, []) or []
+                    return [rid for rid in ids if rid in valid_ids]
+
+                return jsonify({
+                    'status': 'success',
+                    'available': avail_simple,
+                    'defaults': {
+                        'cards':   list(defaults.get('cards', []) or []),
+                        'details': list(defaults.get('details', []) or []),
+                        'similar': list(defaults.get('similar', []) or []),
+                    },
+                    'current': {
+                        'cards':   merged('cards'),
+                        'details': merged('details'),
+                        'similar': merged('similar'),
+                    }
+                })
+            except Exception as e:
+                return jsonify({'status': 'error', 'message': str(e)}), 500
+
         @self.app.route('/api/similar/<media_type>/<int:tmdb_id>')
         def similar_media(media_type, tmdb_id):
             """Get similar movies or series"""
@@ -256,6 +323,9 @@ print("✅ Reboot process completed")
                 tmdb_id = data.get('tmdb_id')
                 print(f'📤 Set TMDB ID command for: {media_path} -> {tmdb_id}')
                 threading.Thread(target=self.set_tmdb_id, args=(media_path, tmdb_id), daemon=True).start()
+            elif command == 'update_role_settings':
+                # Persist user role selections so the next regenerate uses them.
+                self.update_role_settings(data.get('settings') or {})
             else:
                 print(f'❌ Unknown command: {command}')
                 emit('error', {'message': f'Unknown command: {command}'})
@@ -315,6 +385,59 @@ print("✅ Reboot process completed")
         except Exception as e:
             self.emit_status('error', {'message': f'Scan failed: {str(e)}'})
     
+    def update_role_settings(self, settings: dict):
+        """Persist user role selections to user/role_settings.json.
+
+        Validates submitted role ids against the configured `roles.available`
+        list and ignores anything unknown. The generator picks this file up on
+        the next regenerate (`HTMLGenerator._get_role_settings`).
+        """
+        try:
+            # Re-read roles from config.yaml so validation matches whatever is
+            # currently on disk, even if the server hasn't been restarted
+            # since the section was added/edited.
+            roles_cfg = (self.config.get('roles') or {})
+            try:
+                import yaml as _yaml
+                with open('config.yaml', 'r', encoding='utf-8') as _cf:
+                    _disk = _yaml.safe_load(_cf) or {}
+                if isinstance(_disk.get('roles'), dict):
+                    roles_cfg = _disk['roles']
+                    self.config['roles'] = roles_cfg
+            except Exception as _e:
+                print(f'Warning: could not re-read roles from config.yaml: {_e}')
+
+            valid_ids = {
+                r.get('id') for r in (roles_cfg.get('available') or [])
+                if isinstance(r, dict) and r.get('id')
+            }
+            cleaned = {}
+            for place in ('cards', 'details', 'similar'):
+                ids = settings.get(place)
+                if not isinstance(ids, list):
+                    continue
+                cleaned[place] = [rid for rid in ids if rid in valid_ids]
+
+            user_root = (self.config.get('server') or {}).get('user_root') or './user'
+            settings_dir = Path(user_root) / 'user'
+            settings_dir.mkdir(parents=True, exist_ok=True)
+            settings_path = settings_dir / 'role_settings.json'
+            with open(settings_path, 'w', encoding='utf-8') as f:
+                json.dump(cleaned, f, indent=2)
+
+            # Invalidate the generator's cached role settings so the next
+            # regenerate picks them up without restarting the server.
+            try:
+                self.generator._role_settings_cache = None
+            except Exception:
+                pass
+
+            print(f'💾 Role settings saved: {cleaned}')
+            self.emit_status('idling', {'message': 'Role settings saved. Regenerate to apply.'})
+        except Exception as e:
+            print(f'❌ update_role_settings failed: {e}')
+            self.emit_status('error', {'message': f'Role settings save failed: {e}'})
+
     def regenerate_all(self):
         """Regenerate all HTML pages"""
         try:

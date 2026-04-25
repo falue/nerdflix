@@ -1137,7 +1137,7 @@ body:not(.smart-tv) .tv-only {
 input[type="checkbox"] {
     -webkit-appearance: none;
     appearance: none;
-    /* !important needed because some containers (e.g. `.seek-input > input`
+    /* !important needed because some containers (e.g. `.labeled-field > input`
        in settings.css) set `width: auto`, which collapses a borderless
        native-looking checkbox to a 0-wide sliver. */
     width: 1.15rem !important;

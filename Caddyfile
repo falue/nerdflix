@@ -35,6 +35,14 @@
 	}
 	header @static Cache-Control "public, max-age=86400"
 
+	# Generated HTML pages must always revalidate so changes from a
+	# regenerate (e.g. updated crew/role buckets) are picked up on
+	# the next normal reload — without users having to hard-refresh.
+	@html {
+		path *.html /
+	}
+	header @html Cache-Control "no-cache, must-revalidate"
+
 	# Security headers
 	header X-Content-Type-Options nosniff
 	header X-Frame-Options SAMEORIGIN
