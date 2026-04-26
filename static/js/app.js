@@ -160,7 +160,7 @@ function rebootSystem() {
             })
             .catch(error => {
                 console.error('Reboot failed:', error);
-                alert('Reboot failed. Please run ./stop.sh && ./start.sh manually.');
+                alert('Reboot failed. Please run ./stop.command && ./start.command manually.');
             });
     }
     toggleSettings();
@@ -189,7 +189,7 @@ function shutdownSystem() {
         })
         .catch(error => {
             console.error('Shutdown failed:', error);
-            showNotification('Shutdown failed. Please run ./stop.sh manually.', 'error');
+            showNotification('Shutdown failed. Please run ./stop.command manually.', 'error');
         });
 }
 

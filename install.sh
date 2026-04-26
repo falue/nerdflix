@@ -38,8 +38,8 @@ echo "📦 Installing Python requirements..."
 "$PYTHON3" -m pip install -r requirements.txt --break-system-packages || "$PYTHON3" -m pip install -r requirements.txt
 
 # 5. Make scripts executable
-chmod +x start.sh stop.sh generate.sh 2>/dev/null || true
+chmod +x start.command stop.command generate.sh 2>/dev/null || true
 
 echo ""
 echo "✅ Install complete."
-echo "   Edit config.yaml (set media_root + TMDB/OpenSubtitles keys), then run ./start.sh"
+echo "   Edit config.yaml (set media_root + TMDB/OpenSubtitles keys), then run ./start.command"

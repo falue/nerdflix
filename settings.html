@@ -473,7 +473,7 @@
         }
         
         // Update network info display.
-        // The backend returns the exact IP that start.sh resolved at launch —
+        // The backend returns the exact IP that start.command resolved at launch —
         // no client-side scanning, no guessing.
         async function updateNetworkInfo() {
             const networkInfo = document.getElementById('networkInfo');
@@ -1125,7 +1125,7 @@
                     })
                     .catch(error => {
                         console.error('Reboot failed:', error);
-                        showNotification('Reboot failed. Please run ./stop.sh && ./start.sh manually.', 'error');
+                        showNotification('Reboot failed. Please run ./stop.command && ./start.command manually.', 'error');
                     });
             }
         }
@@ -1154,7 +1154,7 @@
                     })
                     .catch(error => {
                         console.error('Shutdown failed:', error);
-                        showNotification('Shutdown failed. Please run ./stop.sh manually.', 'error');
+                        showNotification('Shutdown failed. Please run ./stop.command manually.', 'error');
                     });
             }
         }

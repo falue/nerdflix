@@ -149,7 +149,7 @@ if curl -s "http://localhost:8080" > /dev/null; then
     echo "🎉 Media Library is ready!"
     echo "� File watcher is monitoring for changes"
     echo "�📱 Access from other devices using your IP address"
-    echo "🛑 Run './stop.sh' to stop all services"
+    echo "🛑 Run './stop.command' to stop all services"
     echo "📋 Media server logs: tail -f /tmp/media_server.log"
     echo "📋 Transcode server logs: tail -f /tmp/transcode_server.log"
     

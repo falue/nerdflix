@@ -23,8 +23,8 @@ See `INSTALL.md` for details.
 
 ## Start/Stop
 ```bash
-./start.sh      # Starts all services, opens http://localhost:8080
-./stop.sh       # Stops all services and clears caches
+./start.command      # Starts all services, opens http://localhost:8080
+./stop.command       # Stops all services and clears caches
 ./generate.sh   # One-shot HTML regeneration
 ```
 
@@ -98,7 +98,7 @@ If TMDB does not find your movie from just the folder name, or the films name is
 
 
 ## Features
-Included in the `start.sh` script:
+Included in the `start.command` script:
 
 - **Generator:** Generates main index file and files for each movie/series
 - **Crawler:** Auto-scans media folders every 30 seconds, finds poster, fanart and generates metadata

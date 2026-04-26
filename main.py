@@ -110,7 +110,7 @@ import sys
 print("🔄 Starting reboot process...")
 
 # Stop services
-result = subprocess.run(['./stop.sh'], cwd='.', capture_output=True, text=True)
+result = subprocess.run(['./stop.command'], cwd='.', capture_output=True, text=True)
 print(f"🛑 Stop script output: {result.stdout}")
 if result.stderr:
     print(f"🛑 Stop script errors: {result.stderr}")
@@ -119,7 +119,7 @@ time.sleep(3)
 
 # Start services
 print("🚀 Starting services...")
-result = subprocess.run(['./start.sh'], cwd='.', capture_output=True, text=True)
+result = subprocess.run(['./start.command'], cwd='.', capture_output=True, text=True)
 print(f"🚀 Start script output: {result.stdout}")
 if result.stderr:
     print(f"🚀 Start script errors: {result.stderr}")
@@ -165,7 +165,7 @@ print("✅ Reboot process completed")
                 
                 def shutdown_in_background():
                     # Stop services
-                    subprocess.run(['./stop.sh'], cwd='.', capture_output=True, text=True)
+                    subprocess.run(['./stop.command'], cwd='.', capture_output=True, text=True)
                 
                 # Run in background thread
                 threading.Thread(target=shutdown_in_background, daemon=True).start()
@@ -189,12 +189,12 @@ print("✅ Reboot process completed")
 
         @self.app.route('/api/network-info')
         def network_info():
-            """Return the LAN IP that start.sh resolved at launch time.
+            """Return the LAN IP that start.command resolved at launch time.
 
-            start.sh detects the canonical IP once (via `ipconfig getifaddr en0`
+            start.command detects the canonical IP once (via `ipconfig getifaddr en0`
             on macOS, `hostname -I` on Linux) and passes it through the
             NERDFLIX_NETWORK_IP env var, so the frontend shows the exact same
-            URL that start.sh printed — no re-detection needed.
+            URL that start.command printed — no re-detection needed.
             """
             ip = os.environ.get('NERDFLIX_NETWORK_IP', '').strip()
             port = os.environ.get('NERDFLIX_NETWORK_PORT', '8080').strip() or '8080'
