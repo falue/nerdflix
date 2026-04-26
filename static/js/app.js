@@ -166,6 +166,33 @@ function rebootSystem() {
     toggleSettings();
 }
 
+function shutdownSystem() {
+    showNotification('Initiating system shutdown...', 'warning');
+    fetch('/api/shutdown', {method: 'POST'})
+        .then(response => response.json())
+        .then(data => {
+            console.log('Shutdown initiated:', data);
+            showNotification('System shutting down...', 'warning');
+            
+            if (statusClient) {
+                statusClient.updateStatus({status: 'shutting', message: 'System shutting down...'});
+            }
+            
+            // Show shutdown message
+            document.body.innerHTML = `
+                <div style="display: flex; justify-content: center; align-items: center; height: 100vh; background: #000;">
+                    <div style="text-align: center;">
+                        <img src="static/images/shutdown.webp" alt="Shutdown" style="width: 666px;">
+                    </div>
+                </div>
+            `;
+        })
+        .catch(error => {
+            console.error('Shutdown failed:', error);
+            showNotification('Shutdown failed. Please run ./stop.sh manually.', 'error');
+        });
+}
+
 
 // ===== MEDIA DETECTION & ACTIONS =====
 
