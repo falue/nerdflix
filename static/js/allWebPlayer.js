@@ -1922,6 +1922,7 @@
     }
 
     state.controls.classList.toggle('is-visible', visible);
+    // console.log("set controls to", visible ? "visible" : "hide");
   }
 
   function scheduleControlsHide(video) {
@@ -2699,6 +2700,7 @@
       if (await advanceToNextSource(video)) {
         return;
       }
+      setControlsVisible(video, true);
       invokePlayerHandler(state.options.onEnded, video, {
         audioStreams: state.availableAudioStreams,
         subtitleStreams: state.availableSubtitleStreams,
