@@ -66,11 +66,11 @@ function toggleKeypressDebug() {
     
     if (popover.style.display === 'block') {
         popover.style.display = 'none';
-        toggleBtn.textContent = '🎯 Show Keypress Debug';
+        toggleBtn.textContent = 'Show Keypress Debug';
         document.removeEventListener('keydown', handleKeypress);
     } else {
         popover.style.display = 'block';
-        toggleBtn.textContent = '🎯 Hide Keypress Debug';
+        toggleBtn.textContent = 'Hide Keypress Debug';
         
         // Display user agent
         const userAgentDisplay = document.getElementById('user-agent-display');

@@ -52,22 +52,26 @@
                                 <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
                                 <button onclick="window.location.href='/stills.html'" class="settings-btn-action focusable">Stills screensaver</button>
                                 <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">More settings..</button>
+                                
+                                <!-- debug actions -->
                                 <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
-                                <!-- admin actions -->
-                                <button onclick="regenerateAll()" class="settings-btn-action focusable">Update whole library</button>
-                                <button onclick="rescanLibrary()" class="settings-btn-action focusable">Rescan library</button>
-                                <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
-                                <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">🎯 Show Keypress Debug</button>
-                                <button onclick="shutdownSystem()" class="btn btn-danger focusable">Shutdown System</button>
+                                <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">Show Keypress Debug</button>
 
-                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
-                                <!-- media actions -->
+                                <!-- media site actions -->
                                 <div id="media-actions" style="display: none;">
+                                    <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
                                     <p style="margin: 5px 0; color: #666;">Actions for this media</p>
                                     <button onclick="generateThisMedia()" class="settings-btn-action focusable">Re-generate this page</button>
                                     <button onclick="showTmdbIdDialog()" class="settings-btn-action focusable">Set specific TMDB ID</button>
                                     <button onclick="searchOnTmdb(); event.stopPropagation()" class="settings-btn-action focusable">Search this title on TMDB</button>
                                 </div>
+
+                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
+                                <!-- library and server actions -->
+                                <button onclick="regenerateAll()" class="settings-btn-action focusable">Update whole library</button>
+                                <button onclick="rescanLibrary()" class="settings-btn-action focusable">Rescan library</button>
+                                <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
+                                <button onclick="shutdownSystem()" class="settings-btn-action focusable">Shutdown System</button>
                             </div>
                             <button onclick="toggleSettings()" class="settings-close focusable">×</button>
                         </div>
