@@ -46,7 +46,11 @@ FFPROBE_BIN = "ffprobe"
 DEFAULT_VIDEO_CODEC = "libx264"
 DEFAULT_AUDIO_CODEC = "aac"
 DEFAULT_PRESET = "ultrafast"
-USE_VIDEOTOOLBOX = os.environ.get("NERDFLIX_USE_VIDEOTOOLBOX", "1").strip().lower() not in {"0", "false", "no", "off"}
+# Default OFF: VideoToolbox H.264 produces visibly worse quality per bit than
+# libx264 even at high bitrates. libx264 -preset superfast is fast enough for
+# real-time HLS on Apple Silicon (>200 fps @ 1080p) and the encoder choice is
+# the dominant quality factor. Re-enable explicitly with NERDFLIX_USE_VIDEOTOOLBOX=1.
+USE_VIDEOTOOLBOX = os.environ.get("NERDFLIX_USE_VIDEOTOOLBOX", "0").strip().lower() not in {"0", "false", "no", "off"}
 VIDEOTOOLBOX_VIDEO_CODEC = "h264_videotoolbox"
 
 CHUNK_SIZE = 16 * 1024  # Even smaller chunks for instant response
@@ -86,8 +90,8 @@ MAX_HLS_JOBS = 8
 ACTIVE_JOB_PROTECT_SECONDS = 120
 SEGMENT_CACHE_TTL_SECONDS = 3600
 STILL_CACHE_TTL_SECONDS = 1800
-MAX_DELIVERED_VIDEO_BITRATE = 12000000
-MIN_DELIVERED_VIDEO_BITRATE = 2200000
+MAX_DELIVERED_VIDEO_BITRATE = 28000000
+MIN_DELIVERED_VIDEO_BITRATE = 3500000
 
 _HLS_JOBS_LOCK = threading.Lock()
 _HLS_JOBS: dict[str, "HlsJob"] = {}
@@ -349,13 +353,13 @@ def estimate_quality_floor(width: Optional[int], height: Optional[int]) -> int:
         return MIN_DELIVERED_VIDEO_BITRATE
     pixels = width * height
     if pixels >= 3840 * 2160:
-        return 10000000
+        return 18000000
     if pixels >= 2560 * 1440:
-        return 7000000
+        return 12000000
     if pixels >= 1920 * 1080:
-        return 4800000
+        return 8000000
     if pixels >= 1280 * 720:
-        return 3200000
+        return 5000000
     return MIN_DELIVERED_VIDEO_BITRATE
 
 
@@ -364,7 +368,7 @@ def estimate_target_video_bitrate(probe: dict, video_stream: Optional[dict], aud
     width, height = get_video_dimensions(video_stream)
     quality_floor = estimate_quality_floor(width, height)
     if source_video_bitrate is not None:
-        target = int(min(MAX_DELIVERED_VIDEO_BITRATE, max(quality_floor, source_video_bitrate * (0.92 if not for_seek_cache else 0.55))))
+        target = int(min(MAX_DELIVERED_VIDEO_BITRATE, max(quality_floor, source_video_bitrate * (1.35 if not for_seek_cache else 0.55))))
     else:
         codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
         if codec == VIDEOTOOLBOX_VIDEO_CODEC:
@@ -638,11 +642,14 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
     level = _h264_level_for_stream(video_stream)
 
     if codec == VIDEOTOOLBOX_VIDEO_CODEC:
+        # Constant-quality (CQ) mode on VideoToolbox: allocates bits per scene
+        # complexity instead of flatlining at -b:v. -maxrate/-bufsize kept as a
+        # safety ceiling so pathological scenes can't blow network budgets.
         args = [
             "-c:v", codec,
             "-allow_sw", "1",
             "-pix_fmt", "yuv420p",
-            "-b:v", str(bitrate),
+            "-q:v", "55" if for_seek_cache else "70",
             "-maxrate", str(maxrate),
             "-bufsize", str(bufsize),
             "-g", "48",
@@ -652,19 +659,36 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
         ]
         return args
 
+    # libx264 path: pure CRF rate control on the live HLS path (no -b:v, no
+    # -tune fastdecode) so quality is not starved on complex scenes. The seek
+    # cache keeps a tighter ABR-style cap so its file size stays bounded.
+    if for_seek_cache:
+        return [
+            "-c:v", DEFAULT_VIDEO_CODEC,
+            "-preset", DEFAULT_PRESET,
+            "-tune", "fastdecode",
+            "-pix_fmt", "yuv420p",
+            "-profile:v", "high",
+            "-crf", "21",
+            "-g", "48",
+            "-keyint_min", "48",
+            "-sc_threshold", "0",
+            "-b:v", str(bitrate),
+            "-maxrate", str(maxrate),
+            "-bufsize", str(bufsize),
+        ]
     return [
         "-c:v", DEFAULT_VIDEO_CODEC,
-        "-preset", "veryfast" if not for_seek_cache else DEFAULT_PRESET,
-        "-tune", "fastdecode",
+        "-preset", "superfast",
         "-pix_fmt", "yuv420p",
         "-profile:v", "high",
-        "-crf", "18" if not for_seek_cache else "21",
+        "-level:v", level,
+        "-crf", "17",
         "-g", "48",
         "-keyint_min", "48",
         "-sc_threshold", "0",
-        "-b:v", str(bitrate),
-        "-maxrate", str(maxrate),
-        "-bufsize", str(bufsize),
+        "-maxrate", str(int(maxrate * 1.8)),
+        "-bufsize", str(int(bufsize * 1.8)),
     ]
 
 
