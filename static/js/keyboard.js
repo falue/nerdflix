@@ -155,6 +155,12 @@ function togglePlayPause() {
     const v = getPlayerElement();
     if (!v || !window.AllWebPlayer) return;
     window.AllWebPlayer.togglePlayPause(v);
+    // The container's keydown listener reveals the controls bar on any
+    // keypress. For the play/pause toggle (whatever key the user mapped
+    // it to) we don't want that flash, so hide them right after.
+    if (window.AllWebPlayer.hideControls) {
+        window.AllWebPlayer.hideControls(v);
+    }
 }
 
 // ===== NAVIGATION FUNCTIONS =====

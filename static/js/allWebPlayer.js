@@ -2829,6 +2829,17 @@
         v.pause();
       }
     },
+    hideControls: (video) => {
+      const v = resolveVideoArg(video);
+      if (!v) return;
+      const state = playerStates.get(v);
+      if (!state) return;
+      if (state.hideControlsTimer) {
+        clearTimeout(state.hideControlsTimer);
+        state.hideControlsTimer = null;
+      }
+      setControlsVisible(v, false);
+    },
     toggleFullscreen: async (video) => {
       const v = resolveVideoArg(video);
       if (!v) return;
