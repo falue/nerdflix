@@ -4,6 +4,29 @@
   const playerStates = new WeakMap();
   const subtitleCueOffsetState = new WeakMap();
   const HLS_BUCKET_SECONDS = 10;
+  const HLS_QUALITY_STORAGE_KEY = 'nerdflix:hls-quality';
+  const HLS_QUALITY_OPTIONS = [
+    { value: 'auto',   label: 'Auto (recommended)' },
+    { value: 'low',    label: 'Low (smaller, faster)' },
+    { value: 'high',   label: 'High' },
+    { value: 'source', label: 'Source (near-lossless)' },
+  ];
+  const HLS_QUALITY_VALUES = new Set(HLS_QUALITY_OPTIONS.map((o) => o.value));
+  function getStoredHlsQuality() {
+    try {
+      const v = localStorage.getItem(HLS_QUALITY_STORAGE_KEY);
+      return HLS_QUALITY_VALUES.has(v) ? v : 'auto';
+    } catch (_e) {
+      return 'auto';
+    }
+  }
+  function setStoredHlsQuality(value) {
+    try {
+      if (HLS_QUALITY_VALUES.has(value)) {
+        localStorage.setItem(HLS_QUALITY_STORAGE_KEY, value);
+      }
+    } catch (_e) {}
+  }
   const HLS_JS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
   let hlsLibraryPromise = null;
   let serverReachableCache = null;
@@ -261,6 +284,10 @@
     const params = getSelectedStreamParams(state, { excludeSubtitles: true });
     if (Number.isFinite(seekTime) && seekTime >= 0) {
       params.set('t', String(seekTime));
+    }
+    const quality = state && HLS_QUALITY_VALUES.has(state.hlsQuality) ? state.hlsQuality : 'auto';
+    if (quality !== 'auto') {
+      params.set('q', quality);
     }
     const query = params.toString();
     return `${TRANSCODE_BASE}/hls/${videoPath}${query ? `?${query}` : ''}`;
@@ -1086,6 +1113,19 @@
     state.audioSelect.value = audioStreams.some((_, index) => String(index) === nextValue) ? nextValue : '0';
   }
 
+  function syncQualitySelect(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.qualitySelect) {
+      return;
+    }
+    const mode = String(video.dataset.playbackMode || '').trim().toLowerCase();
+    const isDirect = mode === 'direct';
+    state.qualitySelect.disabled = isDirect;
+    if (state.qualityNote) {
+      state.qualityNote.hidden = !isDirect;
+    }
+  }
+
   function syncSubtitleSelect(video) {
     const state = playerStates.get(video);
     if (!state || !state.subtitleSelect) {
@@ -1240,6 +1280,7 @@
     syncNativeTextTracks(video);
     syncAudioSelect(video);
     syncSubtitleSelect(video);
+    syncQualitySelect(video);
     renderDebugInfo(video);
 
     const targetTime = preserveTime ? getDisplayCurrentTime(video, state.totalDuration || video.duration) : null;
@@ -2250,7 +2291,32 @@
     subtitleOffsetReset.className = 'settingsToggle';
 
     subtitleOffsetGroup.append(subtitleOffsetLabel, subtitleOffsetSlider, subtitleOffsetValue, subtitleOffsetReset);
-    settingsPlaceholder.append(settingsPlaceholderTitle, settingsPlaceholderText, subtitleOffsetGroup);
+
+    const qualityGroup = document.createElement('div');
+    qualityGroup.className = 'qualityGroup';
+
+    const qualityLabel = document.createElement('label');
+    qualityLabel.textContent = 'Streaming quality';
+
+    const qualitySelect = document.createElement('select');
+    qualitySelect.className = 'qualitySelect';
+    qualitySelect.setAttribute('aria-label', 'Streaming quality');
+    HLS_QUALITY_OPTIONS.forEach((opt) => {
+      const option = document.createElement('option');
+      option.value = opt.value;
+      option.textContent = opt.label;
+      qualitySelect.appendChild(option);
+    });
+    qualitySelect.value = getStoredHlsQuality();
+
+    const qualityNote = document.createElement('small');
+    qualityNote.className = 'qualityNote';
+    qualityNote.textContent = 'Direct-play file: served as-is, no re-encoding. Quality applies only to HLS-transcoded streams.';
+    qualityNote.hidden = true;
+
+    qualityGroup.append(qualityLabel, qualitySelect, qualityNote);
+
+    settingsPlaceholder.append(settingsPlaceholderTitle, settingsPlaceholderText, subtitleOffsetGroup, qualityGroup);
 
     settingsPanelInner.append(settingsHeader, settingsPlaceholder);
     settingsPanel.appendChild(settingsPanelInner);
@@ -2441,6 +2507,9 @@
       hlsNativeSubtitleTrack: null,
       hlsNativeSubtitleUrl: null,
       hlsNativeSubtitleBlobUrl: null,
+      hlsQuality: getStoredHlsQuality(),
+      qualitySelect,
+      qualityNote,
     };
     playerStates.set(video, state);
 
@@ -2578,6 +2647,29 @@
 
     subtitleOffsetReset.addEventListener('click', () => {
       setSubtitleOffset(video, 0);
+    });
+
+    qualitySelect.addEventListener('change', async () => {
+      const next = HLS_QUALITY_VALUES.has(qualitySelect.value) ? qualitySelect.value : 'auto';
+      qualitySelect.value = next;
+      if (state.hlsQuality === next) {
+        return;
+      }
+      state.hlsQuality = next;
+      setStoredHlsQuality(next);
+      if (!shouldUseSegmentedPlayback(video)) {
+        // Direct-play sources do not honor the quality selector; the change
+        // will take effect the next time HLS is used.
+        return;
+      }
+      const targetTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
+      const wasPlaying = !video.paused;
+      try {
+        const nextUrl = buildHlsPlaybackUrl(video, targetTime);
+        await attachPlaybackSource(video, nextUrl, wasPlaying, targetTime);
+      } catch (error) {
+        console.error('Failed to switch quality:', error);
+      }
     });
 
     retryButton.addEventListener('click', async () => {
@@ -2732,6 +2824,7 @@
       syncNativeTextTracks(video);
       syncAudioSelect(video);
       syncSubtitleSelect(video);
+      syncQualitySelect(video);
       renderDebugInfo(video);
       if (!state.currentPlaybackUrl) {
         const initialUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, resolvedOptions.startTime) : buildPlaybackUrl(video, resolvedOptions.startTime);

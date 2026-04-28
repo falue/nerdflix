@@ -93,6 +93,23 @@ STILL_CACHE_TTL_SECONDS = 1800
 MAX_DELIVERED_VIDEO_BITRATE = 28000000
 MIN_DELIVERED_VIDEO_BITRATE = 3500000
 
+# Quality presets for the live HLS path. `auto` is the current default
+# (libx264 CRF 17 superfast, ~1.35x source bitrate ceiling).
+HLS_QUALITY_PRESETS = {
+    "auto":   {"crf": "17", "preset": "superfast", "bitrate_mult": 1.35, "maxrate_mult": 1.8, "vt_q": "70"},
+    "low":    {"crf": "23", "preset": "superfast", "bitrate_mult": 0.7,  "maxrate_mult": 1.2, "vt_q": "55"},
+    "high":   {"crf": "14", "preset": "superfast", "bitrate_mult": 2.0,  "maxrate_mult": 2.4, "vt_q": "80"},
+    "source": {"crf": "11", "preset": "veryfast",  "bitrate_mult": 3.0,  "maxrate_mult": 3.5, "vt_q": "90"},
+}
+DEFAULT_HLS_QUALITY = "auto"
+
+
+def normalize_hls_quality(value: Optional[str]) -> str:
+    if not value:
+        return DEFAULT_HLS_QUALITY
+    v = str(value).strip().lower()
+    return v if v in HLS_QUALITY_PRESETS else DEFAULT_HLS_QUALITY
+
 _HLS_JOBS_LOCK = threading.Lock()
 _HLS_JOBS: dict[str, "HlsJob"] = {}
 _HLS_JOB_PARAMS: dict[str, dict] = {}
@@ -363,12 +380,14 @@ def estimate_quality_floor(width: Optional[int], height: Optional[int]) -> int:
     return MIN_DELIVERED_VIDEO_BITRATE
 
 
-def estimate_target_video_bitrate(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False) -> int:
+def estimate_target_video_bitrate(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False, quality: str = DEFAULT_HLS_QUALITY) -> int:
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, audio_stream)
     width, height = get_video_dimensions(video_stream)
     quality_floor = estimate_quality_floor(width, height)
+    preset = HLS_QUALITY_PRESETS.get(normalize_hls_quality(quality), HLS_QUALITY_PRESETS[DEFAULT_HLS_QUALITY])
+    live_mult = float(preset["bitrate_mult"])
     if source_video_bitrate is not None:
-        target = int(min(MAX_DELIVERED_VIDEO_BITRATE, max(quality_floor, source_video_bitrate * (1.35 if not for_seek_cache else 0.55))))
+        target = int(min(MAX_DELIVERED_VIDEO_BITRATE, max(quality_floor, source_video_bitrate * (live_mult if not for_seek_cache else 0.55))))
     else:
         codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
         if codec == VIDEOTOOLBOX_VIDEO_CODEC:
@@ -390,8 +409,8 @@ def get_target_video_maxrate(for_seek_cache: bool = False, force_software: bool 
     return int(bitrate * (1.18 if not for_seek_cache else 1.12))
 
 
-def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False) -> tuple[int, int, int]:
-    bitrate = estimate_target_video_bitrate(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software)
+def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False, quality: str = DEFAULT_HLS_QUALITY) -> tuple[int, int, int]:
+    bitrate = estimate_target_video_bitrate(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software, quality=quality)
     maxrate = int(bitrate * (1.18 if not for_seek_cache else 1.12))
     bufsize = int(maxrate * (1.6 if not for_seek_cache else 1.35))
     return bitrate, maxrate, bufsize
@@ -636,10 +655,11 @@ def _h264_level_for_stream(video_stream: Optional[dict]) -> str:
     return "5.1"
 
 
-def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False) -> list[str]:
+def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False, quality: str = DEFAULT_HLS_QUALITY) -> list[str]:
     codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
-    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software)
+    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software, quality=quality)
     level = _h264_level_for_stream(video_stream)
+    preset_profile = HLS_QUALITY_PRESETS.get(normalize_hls_quality(quality), HLS_QUALITY_PRESETS[DEFAULT_HLS_QUALITY])
 
     if codec == VIDEOTOOLBOX_VIDEO_CODEC:
         # Constant-quality (CQ) mode on VideoToolbox: allocates bits per scene
@@ -649,7 +669,7 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
             "-c:v", codec,
             "-allow_sw", "1",
             "-pix_fmt", "yuv420p",
-            "-q:v", "55" if for_seek_cache else "70",
+            "-q:v", "55" if for_seek_cache else preset_profile["vt_q"],
             "-maxrate", str(maxrate),
             "-bufsize", str(bufsize),
             "-g", "48",
@@ -679,16 +699,16 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
         ]
     return [
         "-c:v", DEFAULT_VIDEO_CODEC,
-        "-preset", "superfast",
+        "-preset", preset_profile["preset"],
         "-pix_fmt", "yuv420p",
         "-profile:v", "high",
         "-level:v", level,
-        "-crf", "17",
+        "-crf", preset_profile["crf"],
         "-g", "48",
         "-keyint_min", "48",
         "-sc_threshold", "0",
-        "-maxrate", str(int(maxrate * 1.8)),
-        "-bufsize", str(int(bufsize * 1.8)),
+        "-maxrate", str(int(maxrate * float(preset_profile["maxrate_mult"]))),
+        "-bufsize", str(int(bufsize * float(preset_profile["maxrate_mult"]))),
     ]
 
 
@@ -713,19 +733,19 @@ def ffmpeg_cmd_audio_only(filepath: Path, probe: dict, seek_time: Optional[float
     return cmd
 
 
-def ffmpeg_cmd_hls_transcode(filepath: Path, probe: dict, out_dir: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
+def ffmpeg_cmd_hls_transcode(filepath: Path, probe: dict, out_dir: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, quality: str = DEFAULT_HLS_QUALITY) -> list[str]:
     subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
     force_software = subtitle_filter is not None
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software)
+    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software, quality=quality)
     playlist_path = out_dir / "index.m3u8"
     segment_pattern = str(out_dir / "seg_%06d.ts")
 
     cmd = ffmpeg_base_input_args(filepath, float(start_time), audio_stream_index, accurate_seek=subtitle_filter is not None)
     cmd.extend([
-        *build_video_encoder_args(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software),
+        *build_video_encoder_args(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software, quality=quality),
         "-c:a", DEFAULT_AUDIO_CODEC,
         "-ac", "2",
         "-b:a", "192k",
@@ -1070,10 +1090,11 @@ def _hls_out_dir(job_id: str) -> Path:
     return (HLS_CACHE_DIR / job_id).resolve()
 
 
-def _start_hls_job_if_needed(filepath: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> HlsJob:
+def _start_hls_job_if_needed(filepath: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, quality: str = DEFAULT_HLS_QUALITY) -> HlsJob:
     maintenance_tick()
+    quality = normalize_hls_quality(quality)
     subtitle_key = str(subtitle_file) if subtitle_file is not None else f"stream:{subtitle_stream_index}" if subtitle_stream_index is not None else "none"
-    job_hash = hashlib.md5(f"{filepath}|{start_time}|{audio_stream_index}|{subtitle_key}".encode()).hexdigest()[:12]
+    job_hash = hashlib.md5(f"{filepath}|{start_time}|{audio_stream_index}|{subtitle_key}|{quality}".encode()).hexdigest()[:12]
     job_id = f"{job_hash}_{start_time}"
     out_dir = _hls_out_dir(job_id)
 
@@ -1084,6 +1105,7 @@ def _start_hls_job_if_needed(filepath: Path, start_time: int, audio_stream_index
         "audio_stream_index": audio_stream_index,
         "subtitle_stream_index": subtitle_stream_index,
         "subtitle_file": subtitle_file,
+        "quality": quality,
     }
 
     with _HLS_JOBS_LOCK:
@@ -1119,7 +1141,7 @@ def _start_hls_job_if_needed(filepath: Path, start_time: int, audio_stream_index
                 pass
 
         probe = run_ffprobe(filepath)
-        cmd = ffmpeg_cmd_hls_transcode(filepath, probe, out_dir, start_time, audio_stream_index, subtitle_stream_index, subtitle_file)
+        cmd = ffmpeg_cmd_hls_transcode(filepath, probe, out_dir, start_time, audio_stream_index, subtitle_stream_index, subtitle_file, quality=quality)
 
         try:
             process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -1498,8 +1520,10 @@ def hls_playlist(relative_path: str):
         except ValueError:
             start_time = 0
 
+    quality = normalize_hls_quality(request.args.get("q"))
+
     try:
-        job = _start_hls_job_if_needed(filepath, start_time, audio_stream_index, subtitle_stream_index, subtitle_file)
+        job = _start_hls_job_if_needed(filepath, start_time, audio_stream_index, subtitle_stream_index, subtitle_file, quality=quality)
     except RuntimeError as exc:
         return _cors_text_response(str(exc), "text/plain", status=503)
     job.last_accessed_at = time.time()
