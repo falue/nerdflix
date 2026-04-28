@@ -490,6 +490,12 @@ video.allWebPlayer {
     overflow: auto;
 }
 
+.allWebPlayer-container .settingsPanelInner > div {
+    backdrop-filter: blur(12px);
+    border-radius: 0.75rem;
+    background-color: rgba(0, 0, 0, 0.5);
+}
+
 .allWebPlayer-container .settingsPanelInner {
     width: 100%;
     height: 100%;
@@ -497,7 +503,7 @@ video.allWebPlayer {
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    background-color: rgba(0, 0, 0, 0.5);
+    backdrop-filter: initial;
 }
 
 .allWebPlayer-container .settingsHeader,
@@ -596,6 +602,7 @@ video.allWebPlayer {
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
     max-height: calc(100% - 1rem);
+    z-index: 111;
 }
 
 .allWebPlayer-container .debugPanel.isExpanded .debugPanelInner {
