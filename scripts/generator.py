@@ -104,6 +104,27 @@ class HTMLGenerator:
         self.jinja_env.filters['format_runtime'] = self.format_runtime_filter
         self.jinja_env.filters['urlencode'] = lambda s: quote(str(s))
         self.jinja_env.filters['tojson'] = lambda obj: Markup(json.dumps(obj))
+        self.jinja_env.filters['display_title'] = self.display_title_filter
+
+    @staticmethod
+    def display_title_filter(filename, title=None, year=None):
+        """Compute a human-friendly title for a video file.
+
+        If the filename (normalized) starts with the item's title (normalized),
+        the file is considered the "real" movie/episode and we return
+        "Title (Year)". Otherwise we return the filename stem with any
+        non-alphanumeric characters replaced by spaces.
+        """
+        if not filename:
+            return ''
+        stem = os.path.splitext(str(filename))[0]
+        norm_stem = re.sub(r'[^a-z0-9]', '', stem.lower())
+        norm_title = re.sub(r'[^a-z0-9]', '', (title or '').lower())
+        if norm_title and norm_stem.startswith(norm_title):
+            if year:
+                return f"{title} ({year})"
+            return title
+        return re.sub(r'[^A-Za-z0-9]+', ' ', stem).strip()
 
     def set_status_callback(self, callback):
         """Set callback function for status updates"""

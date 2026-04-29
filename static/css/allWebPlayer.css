@@ -224,6 +224,27 @@ video.allWebPlayer {
     display: none;
 }
 
+/* MEDIA TITLE OVERLAY */
+.allWebPlayer-container > .mediaTitle {
+    display: none;
+}
+
+.allWebPlayer-container.is-fullscreen:has(> .controls.is-visible) > .mediaTitle,
+.allWebPlayer-container:not(.is-fullscreen).is-paused > .mediaTitle {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 1em;
+    color: white;
+    font-weight: bold;
+    mix-blend-mode: difference;
+    opacity: 0.9;
+    pointer-events: none;
+    z-index: 5;
+}
+
 .allWebPlayer-container .controls .time {
     display: flex;
     align-items: center;

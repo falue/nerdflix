@@ -51,6 +51,7 @@
     parentClasses: '',
     parentStyle: '',
     disableFullscreen: false,
+    showMediaTitle: false,
     startTime: null,
     audioStream: null,
     subtitleStream: null,
@@ -124,6 +125,7 @@
       parentClasses: video.dataset.awpParentClasses || '',
       parentStyle: video.dataset.awpParentStyle || '',
       disableFullscreen: parseBooleanOption(video.dataset.awpDisableFullscreen, defaultOptions.disableFullscreen),
+      showMediaTitle: parseBooleanOption(video.dataset.awpShowMediaTitle, defaultOptions.showMediaTitle),
       audioStream: video.dataset.awpAudioStream,
       subtitleStream: video.dataset.awpSubtitleStream,
       subtitleFile: video.dataset.awpSubtitleFile || '',
@@ -179,6 +181,7 @@
 
     mergedOptions.swapPosterOnSeek = parseBooleanOption(mergedOptions.swapPosterOnSeek, defaultOptions.swapPosterOnSeek);
     mergedOptions.disableFullscreen = parseBooleanOption(mergedOptions.disableFullscreen, defaultOptions.disableFullscreen);
+    mergedOptions.showMediaTitle = parseBooleanOption(mergedOptions.showMediaTitle, defaultOptions.showMediaTitle);
     mergedOptions.parentClasses = typeof mergedOptions.parentClasses === 'string' ? mergedOptions.parentClasses : '';
     mergedOptions.parentStyle = typeof mergedOptions.parentStyle === 'string' ? mergedOptions.parentStyle : '';
     mergedOptions.startTime = resolveConfiguredStartTime(mergedOptions);
@@ -1583,12 +1586,46 @@
     }
     const { sources, currentIdx } = getSourceIndex(video);
     const hasMultiple = sources.length > 1;
+    const getSrcTitle = (idx) => {
+      const src = sources[idx];
+      return src ? (src.getAttribute('data-src-title') || '').trim() : '';
+    };
     if (state.prevFileButton) {
-      state.prevFileButton.disabled = !hasMultiple || currentIdx <= 0;
+      const disabled = !hasMultiple || currentIdx <= 0;
+      state.prevFileButton.disabled = disabled;
+      const prevTitle = disabled ? '' : getSrcTitle(currentIdx - 1);
+      if (prevTitle) {
+        state.prevFileButton.setAttribute('title', `Previous: ${prevTitle}`);
+      } else {
+        state.prevFileButton.setAttribute('title', 'Previous file');
+      }
     }
     if (state.nextFileButton) {
-      state.nextFileButton.disabled = !hasMultiple || currentIdx < 0 || currentIdx >= sources.length - 1;
+      const disabled = !hasMultiple || currentIdx < 0 || currentIdx >= sources.length - 1;
+      state.nextFileButton.disabled = disabled;
+      const nextTitle = disabled ? '' : getSrcTitle(currentIdx + 1);
+      if (nextTitle) {
+        state.nextFileButton.setAttribute('title', `Next: ${nextTitle}`);
+      } else {
+        state.nextFileButton.setAttribute('title', 'Next file');
+      }
     }
+    updateContainerMediaTitle(video);
+  }
+
+  function updateContainerMediaTitle(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.mediaTitleEl) {
+      return;
+    }
+    if (!state.options || !state.options.showMediaTitle) {
+      return;
+    }
+    const { sources, currentIdx } = getSourceIndex(video);
+    const activeSource = currentIdx >= 0 ? sources[currentIdx] : sources[0];
+    const title = activeSource ? (activeSource.getAttribute('data-src-title') || '').trim() : '';
+    state.mediaTitleEl.textContent = title;
+    state.mediaTitleEl.hidden = !title;
   }
 
   async function switchToSourceByDelta(video, delta) {
@@ -1666,6 +1703,11 @@
 
   function updatePlayPauseButton(video, button) {
     button.classList.toggle('playing', !video.paused);
+    const state = playerStates.get(video);
+    if (state && state.container) {
+      state.container.classList.toggle('is-playing', !video.paused);
+      state.container.classList.toggle('is-paused', video.paused);
+    }
   }
 
   function getSafeVolume(video) {
@@ -2436,6 +2478,12 @@
       settings: settingsButton,
     };
 
+    let mediaTitleEl = null;
+    if (resolvedOptions.showMediaTitle) {
+      mediaTitleEl = document.createElement('div');
+      mediaTitleEl.className = 'mediaTitle';
+    }
+
     const hasMultipleSources = video.querySelectorAll('source').length > 1;
     const layout = Array.isArray(resolvedOptions.controls) ? resolvedOptions.controls : [];
     const appendedControls = new Set();
@@ -2462,6 +2510,9 @@
     container.appendChild(video);
     container.appendChild(posterOverlay);
     container.appendChild(controls);
+    if (mediaTitleEl) {
+      container.appendChild(mediaTitleEl);
+    }
     container.appendChild(settingsPanel);
     container.appendChild(debugPanel);
     container.appendChild(errorDiv);
@@ -2486,6 +2537,7 @@
       debugExpandButton,
       debugContent,
       seekBar,
+      mediaTitleEl,
       timeDisplay,
       currentTimeDisplay,
       totalTimeDisplay,
