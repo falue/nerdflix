@@ -58,6 +58,28 @@ function toggleTvMode() {
     updateTvModeButton();
 }
 
+function isConsoleDebugEnabled() {
+    try { return localStorage.getItem('nerdflixDebug') === '1'; } catch (e) { return false; }
+}
+
+function updateConsoleDebugButton() {
+    const btn = document.getElementById('console-debug-toggle-btn');
+    if (!btn) return;
+    btn.textContent = isConsoleDebugEnabled() ? 'Disable On-Screen Console' : 'Enable On-Screen Console';
+}
+
+function toggleConsoleDebug() {
+    try {
+        if (isConsoleDebugEnabled()) {
+            localStorage.removeItem('nerdflixDebug');
+        } else {
+            localStorage.setItem('nerdflixDebug', '1');
+        }
+    } catch (e) {}
+    // The overlay attaches at <head> load time, so reload to (de)activate it.
+    window.location.reload();
+}
+
 function toggleKeypressDebug() {
     const popover = document.getElementById('keypress-debug-popover');
     const toggleBtn = document.getElementById('debug-toggle-btn');
@@ -335,6 +357,7 @@ function initializeApp() {
         document.body.classList.add('smart-tv');
     }
     updateTvModeButton();
+    updateConsoleDebugButton();
     
     // Initialize video player if present
     if (typeof initializeVideoPlayer !== 'undefined') {
@@ -368,6 +391,7 @@ function showNotification(message, type = 'info') {
 // Make functions globally available for onclick handlers
 window.toggleSettings = toggleSettings;
 window.toggleKeypressDebug = toggleKeypressDebug;
+window.toggleConsoleDebug = toggleConsoleDebug;
 window.toggleTvMode = toggleTvMode;
 window.rebootSystem = rebootSystem;
 window.searchOnTmdb = searchOnTmdb;

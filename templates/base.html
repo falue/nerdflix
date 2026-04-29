@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/static/css/core.css?v={{version}}">
     <link rel="stylesheet" href="/static/css/allWebPlayer.css?v={{version}}">
     {% block extra_css %}{% endblock %}
+    <script src="/static/js/debugConsole.js?v={{version}}"></script>
 </head>
 <body>
     <div class="status-indicator" id="status-indicator">
@@ -56,6 +57,7 @@
                                 <!-- debug actions -->
                                 <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
                                 <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">Show Keypress Debug</button>
+                                <button onclick="toggleConsoleDebug()" class="settings-btn-action focusable" id="console-debug-toggle-btn">Enable On-Screen Console</button>
 
                                 <!-- media site actions -->
                                 <div id="media-actions" style="display: none;">

@@ -598,6 +598,34 @@
       state.hlsInstance = hls;
       state.currentPlaybackUrl = sourceUrl;
 
+      // Forward HLS.js diagnostics to the debug overlay (only when it is active).
+      if (window.__nerdflixDebugConsole) {
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          const fn = data?.fatal ? console.error : console.warn;
+          fn('HLS', {
+            fatal: !!data?.fatal,
+            type: data?.type,
+            details: data?.details,
+            reason: data?.reason,
+            url: data?.url || data?.frag?.url,
+            response: data?.response && { code: data.response.code, text: data.response.text },
+          });
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
+          console.info('HLS manifest parsed', { levels: (data?.levels || []).map((l) => ({ bitrate: l.bitrate, codecs: l.codecs, w: l.width, h: l.height })) });
+        });
+        hls.on(Hls.Events.LEVEL_LOADED, (_e, data) => {
+          console.info('HLS level loaded', { live: data?.details?.live, totalduration: data?.details?.totalduration, fragments: data?.details?.fragments?.length });
+        });
+        hls.on(Hls.Events.FRAG_LOADED, (_e, data) => {
+          console.info('HLS frag loaded', { sn: data?.frag?.sn, url: data?.frag?.url });
+        });
+        hls.on(Hls.Events.BUFFER_CODECS, (_e, data) => {
+          console.info('HLS buffer codecs', data);
+        });
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => console.info('HLS media attached'));
+      }
+
       let hlsMediaErrorCount = 0;
       hls.on(Hls.Events.ERROR, async (_event, data) => {
         if (state.attachGeneration !== attachGeneration || !data?.fatal) {
