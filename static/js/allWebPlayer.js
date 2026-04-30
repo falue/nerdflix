@@ -3036,7 +3036,7 @@
         console.error('toggleFullscreen failed:', error);
       }
     },
-    cycleSubtitles: (video) => {
+    toggleSubtitles: (video) => {
       const v = resolveVideoArg(video);
       if (!v) return null;
       const state = playerStates.get(v);
@@ -3044,11 +3044,18 @@
       const select = state.subtitleSelect;
       const options = Array.from(select.options || []);
       if (options.length <= 1) return null;
-      const currentIndex = options.findIndex((opt) => opt.value === select.value);
-      const nextIndex = (currentIndex + 1 + options.length) % options.length;
-      select.value = options[nextIndex].value;
+      let nextValue;
+      if (select.value) {
+        state.lastSubtitleValue = select.value;
+        nextValue = '';
+      } else {
+        const remembered = state.lastSubtitleValue;
+        const hasRemembered = remembered && options.some((opt) => opt.value === remembered);
+        nextValue = hasRemembered ? remembered : options[1].value;
+      }
+      select.value = nextValue;
       select.dispatchEvent(new Event('change', { bubbles: true }));
-      return options[nextIndex].value;
+      return nextValue;
     },
     setAudioStream: async (video, audioStream) => {
       const state = playerStates.get(video);

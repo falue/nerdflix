@@ -21,11 +21,11 @@ const defaultKeymap = {
     'toggle_playpause': {value: ' ', modifiers: [], comment: 'Toggle play/pause'},
     'toggle_playpause_alt': {value: 'Enter', modifiers: [], comment: 'Alt. toggle play/pause'},
     'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen'},
-    'cycle_captions': {value: 'c', modifiers: [], comment: 'Cycle through captions'},
+    'toggle_subtitles': {value: 'c', modifiers: [], comment: 'Toggle subtitles'},
     'save_still': {value: '0', modifiers: [], comment: 'Save still image'}
 };
 
-const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'cycle_captions', 'save_still'];
+const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'toggle_playpause', 'toggle_playpause_alt', 'toggle_fullscreen', 'toggle_subtitles', 'save_still'];
 
 // ===== KEYMAP MANAGEMENT =====
 
@@ -139,10 +139,10 @@ function seekBy(seconds) {
     window.AllWebPlayer.skipBy(v, seconds);
 }
 
-function cycleCaptions() {
+function toggleCaptions() {
     const v = getPlayerElement();
     if (!v || !window.AllWebPlayer) return;
-    window.AllWebPlayer.cycleSubtitles(v);
+    window.AllWebPlayer.toggleSubtitles(v);
 }
 
 function toggleFullscreen() {
@@ -261,7 +261,7 @@ function setupGlobalKeyboardShortcuts() {
             'toggle_playpause',
             'toggle_playpause_alt',
             'toggle_fullscreen',
-            'cycle_captions',
+            'toggle_subtitles',
         ];
 
         // While the video is playing (or focused+space to start), swallow keys
@@ -380,9 +380,9 @@ function setupGlobalKeyboardShortcuts() {
                     }
                     break;
                     
-                case 'cycle_captions':
+                case 'toggle_subtitles':
                     if (hasVideoPlayer) {
-                        cycleCaptions();
+                        toggleCaptions();
                     }
                     break;
 
@@ -660,7 +660,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // Export functions for global access
 window.setupGlobalKeyboardShortcuts = setupGlobalKeyboardShortcuts;
 window.seekBy = seekBy;
-window.cycleCaptions = cycleCaptions;
+window.toggleCaptions = toggleCaptions;
 window.getKeymap = getKeymap;
 window.saveKeymap = saveKeymap;
 window.resetKeymap = resetKeymap;
