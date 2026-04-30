@@ -27,7 +27,7 @@
       }
     } catch (_e) {}
   }
-  const HLS_JS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+  const HLS_JS_URL = '/static/vendor/hls.js/hls.min.js';
   let hlsLibraryPromise = null;
   let serverReachableCache = null;
   const DEFAULT_CONTROLS_LAYOUT = [
@@ -2849,8 +2849,20 @@
       handleSeekLoadedFrame(video);
       setLoading(video, false);
     });
+    // Some smart TVs never fire `canplay` until `play()` is invoked, leaving
+    // the player stuck in the loading state. `loadeddata` fires once the
+    // first frame is decoded and is reliably emitted on those devices.
+    video.addEventListener('loadeddata', () => {
+      setLoading(video, false);
+    });
     video.addEventListener('progress', () => {
       rememberLoadedSeekWindow(video);
+      // Safety net: once enough data is buffered to render a frame, drop
+      // the loading overlay even if neither `canplay` nor `loadeddata`
+      // fired (observed on some TV browsers).
+      if (video.readyState >= 2) {
+        setLoading(video, false);
+      }
     });
     video.addEventListener('timeupdate', () => {
       const totalDuration = state.totalDuration || video.duration;

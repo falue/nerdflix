@@ -7,7 +7,7 @@ let statusClient;
 
 class StatusClient {
     constructor() {
-        this.socket = io('http://localhost:5001');
+        this.socket = io(`${window.location.protocol}//${window.location.hostname}:5001`);
         this.statusDot = document.getElementById('status-dot');
         this.statusText = document.getElementById('status-text');
         this.isConnected = false;
