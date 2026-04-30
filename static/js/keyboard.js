@@ -252,15 +252,16 @@ function setupGlobalKeyboardShortcuts() {
         // actively playing. `save_still` is intentionally NOT in this
         // list: it just asks the server for a frame at video.currentTime
         // and must work even while the video is paused, buffering, or
-        // out of focus.
+        // out of focus. `toggle_playpause`, `toggle_playpause_alt` and
+        // `toggle_fullscreen` are also intentionally excluded — those
+        // shortcuts must work no matter where focus currently lives, so
+        // the user can pause / fullscreen the video while interacting
+        // with anything else on the page.
         let videoCommands = [
             'seek_backward_short',
             'seek_forward_short',
             'seek_backward_long',
             'seek_forward_long',
-            'toggle_playpause',
-            'toggle_playpause_alt',
-            'toggle_fullscreen',
             'toggle_subtitles',
         ];
 
@@ -370,12 +371,20 @@ function setupGlobalKeyboardShortcuts() {
                 case 'toggle_playpause':
                 case 'toggle_playpause_alt':
                     if (hasVideoPlayer) {
+                        // Prevent the key from also activating whatever
+                        // happens to be focused (e.g. space clicking a
+                        // focused button) so play/pause is the only
+                        // effect, regardless of focus.
+                        e.preventDefault();
+                        e.stopPropagation();
                         togglePlayPause();
                     }
                     break;
                     
                 case 'toggle_fullscreen':
                     if (hasVideoPlayer) {
+                        e.preventDefault();
+                        e.stopPropagation();
                         toggleFullscreen();
                     }
                     break;
