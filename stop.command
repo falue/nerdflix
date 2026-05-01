@@ -2,6 +2,12 @@
 
 # Media Library Stop Script
 # This script stops all media library processes
+# Use --skip-flask to skip killing the Flask main.py process (for API-initiated shutdowns)
+
+SKIP_FLASK=false
+if [ "$1" = "--skip-flask" ]; then
+    SKIP_FLASK=true
+fi
 
 echo "🛑 Stopping Media Library..."
 
@@ -20,7 +26,11 @@ if [ -n "$TRANS_PID_LIST" ]; then
         pkill -KILL -P "$PID" 2>/dev/null || true
     done
 fi
-pkill -f "python.*main.py" 2>/dev/null && echo "✅ Main server stopped" || echo "ℹ️  Main server not running"
+if [ "$SKIP_FLASK" = false ]; then
+    pkill -f "python.*main.py" 2>/dev/null && echo "✅ Main server stopped" || echo "ℹ️  Main server not running"
+else
+    echo "ℹ️  Skipping Flask main.py process (API-initiated shutdown)"
+fi
 pkill -f "python.*scripts/transcode_server.py" 2>/dev/null && echo "✅ Transcode server stopped" || echo "ℹ️  Transcode server not running"
 pkill -f "python.*http.server" 2>/dev/null && echo "✅ HTTP server stopped" || echo "ℹ️  HTTP server not running"
 lsof -ti:5001 | xargs kill -9 2>/dev/null && echo "✅ Port 5001 killed" || echo "ℹ️  Port 5001 not in use"

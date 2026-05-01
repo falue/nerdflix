@@ -162,19 +162,39 @@ print("✅ Reboot process completed")
             try:
                 import subprocess
                 import threading
+                import time
+                import sys
+                import os
                 
                 def shutdown_in_background():
-                    # Stop services
-                    subprocess.run(['./stop.command'], cwd='.', capture_output=True, text=True)
+                    try:
+                        # Give time for the HTTP response to be sent
+                        time.sleep(1)
+                        print("🛑 Shutdown thread started, running stop.command --skip-flask...", file=sys.stderr)
+                        
+                        # Run stop.command with --skip-flask to avoid killing the calling process
+                        # Don't capture output so it goes directly to stderr (which is logged)
+                        result = subprocess.run(['./stop.command', '--skip-flask'], cwd='.')
+                        print(f"🛑 stop.command completed. Return code: {result.returncode}", file=sys.stderr)
+                        
+                        # Kill this Flask process last
+                        print("🛑 Exiting Flask process...", file=sys.stderr)
+                        os._exit(0)
+                        
+                    except Exception as e:
+                        print(f"❌ Shutdown thread error: {e}", file=sys.stderr)
                 
-                # Run in background thread
-                threading.Thread(target=shutdown_in_background, daemon=True).start()
+                # Run in background thread (non-daemon to ensure it completes)
+                thread = threading.Thread(target=shutdown_in_background, daemon=False)
+                thread.start()
+                print("🛑 Shutdown thread started", file=sys.stderr)
                 
                 return jsonify({
                     'status': 'success',
                     'message': 'System shutdown initiated'
                 })
             except Exception as e:
+                print(f"❌ Shutdown endpoint error: {e}", file=sys.stderr)
                 return jsonify({
                     'status': 'error',
                     'message': f'Shutdown failed: {str(e)}'
