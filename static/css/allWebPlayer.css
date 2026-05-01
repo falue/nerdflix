@@ -114,6 +114,7 @@ video.allWebPlayer {
     top: 0;
     left: 0;
     right: 0;
+    width: 100%;
     aspect-ratio: 16/9;
     background-size: contain;
     background-repeat: no-repeat;
@@ -618,6 +619,30 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-container .qualityGroup .qualityNote {
+    grid-column: 1 / -1;
+    font-size: 0.85em;
+    opacity: 0.7;
+    line-height: 1.35;
+}
+
+.allWebPlayer-container .aspectRatioGroup {
+    display: grid;
+    grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+    gap: 0.6rem;
+    align-items: center;
+}
+
+.allWebPlayer-container .aspectRatioGroup .aspectRatioSelect {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0.4rem;
+    font: inherit;
+}
+
+.allWebPlayer-container .aspectRatioGroup .aspectRatioNote {
     grid-column: 1 / -1;
     font-size: 0.85em;
     opacity: 0.7;

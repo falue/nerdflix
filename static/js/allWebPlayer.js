@@ -12,6 +12,76 @@
     { value: 'source', label: 'Source (near-lossless)' },
   ];
   const HLS_QUALITY_VALUES = new Set(HLS_QUALITY_OPTIONS.map((o) => o.value));
+
+  // Aspect ratio override storage (per-movie via tmdbId)
+  const ASPECT_RATIO_STORAGE_KEY = 'nerdflix:aspect-ratio';
+  const ASPECT_RATIO_OPTIONS = [
+    { value: 'auto', label: 'Auto (default)' },
+    { value: '16/9', label: '16:9 (Widescreen)' },
+    { value: '4/3', label: '4:3 (Standard)' },
+    { value: '21/9', label: '21:9 (Ultrawide)' },
+    { value: '2.35/1', label: '2.35:1 (CinemaScope)' },
+    { value: '2.39/1', label: '2.39:1 (Anamorphic)' },
+    { value: '1/1', label: '1:1 (Square)' },
+    { value: '3/2', label: '3:2 (Photo)' },
+    { value: '9/16', label: '9:16 (Vertical)' },
+  ];
+  const ASPECT_RATIO_VALUES = new Set(ASPECT_RATIO_OPTIONS.map((o) => o.value));
+
+  function getStoredAspectRatio(tmdbId) {
+    if (!tmdbId) return 'auto';
+    try {
+      const stored = localStorage.getItem(ASPECT_RATIO_STORAGE_KEY);
+      if (!stored) return 'auto';
+      const data = JSON.parse(stored);
+      const value = data[tmdbId];
+      return ASPECT_RATIO_VALUES.has(value) ? value : 'auto';
+    } catch (_e) {
+      return 'auto';
+    }
+  }
+
+  function setStoredAspectRatio(tmdbId, value) {
+    if (!tmdbId) return;
+    try {
+      let data = {};
+      const stored = localStorage.getItem(ASPECT_RATIO_STORAGE_KEY);
+      if (stored) {
+        data = JSON.parse(stored);
+      }
+      if (ASPECT_RATIO_VALUES.has(value) && value !== 'auto') {
+        data[tmdbId] = value;
+      } else {
+        delete data[tmdbId];
+      }
+      localStorage.setItem(ASPECT_RATIO_STORAGE_KEY, JSON.stringify(data));
+    } catch (_e) {}
+  }
+
+  function applyAspectRatio(video, aspectRatio) {
+    if (!video) return;
+    const container = video.closest('.allWebPlayer-container');
+    const isFullscreen = container && container.classList.contains('is-fullscreen');
+    
+    if (aspectRatio && aspectRatio !== 'auto') {
+      if (isFullscreen) {
+        video.style.width = 'auto';
+        video.style.height = 'auto';
+        video.style.aspectRatio = aspectRatio;
+        video.style.objectFit = 'fill';
+      } else {
+        video.style.width = '';
+        video.style.height = '';
+        video.style.aspectRatio = aspectRatio;
+        video.style.objectFit = 'fill';
+      }
+    } else {
+      video.style.width = '';
+      video.style.height = '';
+      video.style.aspectRatio = '';
+      video.style.objectFit = '';
+    }
+  }
   function getStoredHlsQuality() {
     try {
       const v = localStorage.getItem(HLS_QUALITY_STORAGE_KEY);
@@ -1157,6 +1227,17 @@
     }
   }
 
+  function syncAspectRatioSelect(video) {
+    const state = playerStates.get(video);
+    if (!state || !state.aspectRatioSelect) {
+      return;
+    }
+    const tmdbId = window.tmdbId || null;
+    const storedAspectRatio = getStoredAspectRatio(tmdbId);
+    state.aspectRatioSelect.value = storedAspectRatio;
+    applyAspectRatio(video, storedAspectRatio);
+  }
+
   function syncSubtitleSelect(video) {
     const state = playerStates.get(video);
     if (!state || !state.subtitleSelect) {
@@ -2093,6 +2174,13 @@
       const isFullscreen = document.fullscreenElement === state.container;
       state.container.classList.toggle('is-fullscreen', isFullscreen);
 
+      // Re-apply aspect ratio when fullscreen state changes
+      if (state.aspectRatioSelect) {
+        const tmdbId = window.tmdbId || null;
+        const storedAspectRatio = getStoredAspectRatio(tmdbId);
+        applyAspectRatio(video, storedAspectRatio);
+      }
+
       if (state.hideControlsTimer) {
         clearTimeout(state.hideControlsTimer);
         state.hideControlsTimer = null;
@@ -2307,9 +2395,10 @@
 
     const settingsHeader = document.createElement('div');
     settingsHeader.className = 'settingsHeader';
+    settingsHeader.style.padding = '6px 16px';
 
     const settingsTitle = document.createElement('h3');
-    settingsTitle.textContent = 'Settings';
+    settingsTitle.textContent = 'Playback settings';
 
     const settingsActions = document.createElement('div');
     settingsActions.className = 'settingsActions';
@@ -2331,12 +2420,6 @@
 
     const settingsPlaceholder = document.createElement('div');
     settingsPlaceholder.className = 'settingsPlaceholder';
-
-    const settingsPlaceholderTitle = document.createElement('h4');
-    settingsPlaceholderTitle.textContent = 'Playback settings';
-
-    const settingsPlaceholderText = document.createElement('p');
-    settingsPlaceholderText.textContent = 'Native subtitles can be shifted to stay in sync after seeking.';
 
     const subtitleOffsetGroup = document.createElement('div');
     subtitleOffsetGroup.className = 'subtitleOffsetGroup';
@@ -2386,7 +2469,30 @@
 
     qualityGroup.append(qualityLabel, qualitySelect, qualityNote);
 
-    settingsPlaceholder.append(settingsPlaceholderTitle, settingsPlaceholderText, subtitleOffsetGroup, qualityGroup);
+    // Aspect ratio override group
+    const aspectRatioGroup = document.createElement('div');
+    aspectRatioGroup.className = 'aspectRatioGroup';
+
+    const aspectRatioLabel = document.createElement('label');
+    aspectRatioLabel.textContent = 'Aspect ratio';
+
+    const aspectRatioSelect = document.createElement('select');
+    aspectRatioSelect.className = 'aspectRatioSelect';
+    aspectRatioSelect.setAttribute('aria-label', 'Aspect ratio override');
+    ASPECT_RATIO_OPTIONS.forEach((opt) => {
+      const option = document.createElement('option');
+      option.value = opt.value;
+      option.textContent = opt.label;
+      aspectRatioSelect.appendChild(option);
+    });
+
+    const aspectRatioNote = document.createElement('small');
+    aspectRatioNote.className = 'aspectRatioNote';
+    aspectRatioNote.textContent = 'Override video aspect ratio when the file is encoded incorrectly.';
+
+    aspectRatioGroup.append(aspectRatioLabel, aspectRatioSelect, aspectRatioNote);
+
+    settingsPlaceholder.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup);
 
     settingsPanelInner.append(settingsHeader, settingsPlaceholder);
     settingsPanel.appendChild(settingsPanelInner);
@@ -2590,6 +2696,8 @@
       hlsQuality: getStoredHlsQuality(),
       qualitySelect,
       qualityNote,
+      aspectRatioSelect,
+      aspectRatioNote,
     };
     playerStates.set(video, state);
 
@@ -2750,6 +2858,14 @@
       } catch (error) {
         console.error('Failed to switch quality:', error);
       }
+    });
+
+    aspectRatioSelect.addEventListener('change', () => {
+      const next = ASPECT_RATIO_VALUES.has(aspectRatioSelect.value) ? aspectRatioSelect.value : 'auto';
+      aspectRatioSelect.value = next;
+      const tmdbId = window.tmdbId || null;
+      setStoredAspectRatio(tmdbId, next);
+      applyAspectRatio(video, next);
     });
 
     retryButton.addEventListener('click', async () => {
@@ -2917,6 +3033,7 @@
       syncAudioSelect(video);
       syncSubtitleSelect(video);
       syncQualitySelect(video);
+      syncAspectRatioSelect(video);
       renderDebugInfo(video);
       if (!state.currentPlaybackUrl) {
         const initialUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, resolvedOptions.startTime) : buildPlaybackUrl(video, resolvedOptions.startTime);

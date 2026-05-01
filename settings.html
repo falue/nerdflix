@@ -284,7 +284,8 @@
                 'general_settings',
                 'keymap',
                 'capturedStills',
-                'role_settings'
+                'role_settings',
+                'nerdflix:aspect-ratio'
             ];
             
             // Only get current media keys
@@ -407,7 +408,7 @@
                     }
                     
                     // Clear existing media-related data
-                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings'];
+                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings', 'nerdflix:aspect-ratio'];
                     mediaKeys.forEach(key => localStorage.removeItem(key));
                     
                     // Import new data
@@ -446,7 +447,7 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings', 'nerdflix:aspect-ratio'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
