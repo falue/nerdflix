@@ -65,6 +65,10 @@ header {
     z-index: 100;
 }
 
+header .container {
+    padding: 0;
+}
+
 .header-content {
     display: flex;
     justify-content: space-between;
@@ -79,7 +83,7 @@ header {
 }
 
 .logo_img {
-    position: fixed;
+    position: absolute;
     background-image: url('/static/images/logo.png');
     background-size: contain;
     background-repeat: no-repeat;
@@ -87,8 +91,10 @@ header {
     display: inline-block;
     width: 200px;
     height: 50px;
-    left: 10px;
-    top: 10px;
+    left: 0;
+    top: 0;
+    margin:10px;
+    transition: width 200ms;
 }
 
 /* Status indicator styles */
@@ -1035,6 +1041,12 @@ body:not(.smart-tv) .tv-only {
     }
 }
 
+@media (max-width: 1250px) {
+    .logo_img {
+        width: 80px;
+    }
+}
+
 /* MOBILE */
 @media (max-width: 768px) {
     .media-grid {
@@ -1051,6 +1063,10 @@ body:not(.smart-tv) .tv-only {
         flex-wrap: wrap;
         gap: .5rem;
         align-items: center;
+    }
+
+    header .container {
+        padding-left: 100px;
     }
     
     /* Hide logo, desktop navigation, show mobile dropdown */
