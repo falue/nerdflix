@@ -202,7 +202,7 @@ class MediaLibrary {
     markAvailableLetters() {
         const available = new Set();
         document.querySelectorAll('.media-item .media-title').forEach(el => {
-            const ch = (el.textContent || '').trim().charAt(0).toLowerCase();
+            const ch = (el.getAttribute('title') || '').trim().charAt(0).toLowerCase();
             if (ch) available.add(ch);
         });
         document.querySelectorAll('.filters.letters .letter').forEach(btn => {
@@ -523,7 +523,7 @@ class MediaLibrary {
             const itemYear = item.dataset.year || '';
             const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
             const itemSearch = (item.dataset.search || '').toLowerCase();
-            const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
+            const itemTitle = item.querySelector('.media-title')?.getAttribute('title').toLowerCase() || '';
             const isWatched = item.classList.contains('watched');
             const mediaId = item.dataset.mediaId;
 
