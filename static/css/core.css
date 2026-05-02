@@ -1029,6 +1029,12 @@ body:not(.smart-tv) .tv-only {
     }
 }
 
+@media (max-width: 1555px) {
+    .logo {
+        opacity: 0;
+    }
+}
+
 /* MOBILE */
 @media (max-width: 768px) {
     .media-grid {
