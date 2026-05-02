@@ -629,7 +629,6 @@ function setupScreensaverIdleTrigger() {
         if (!Number.isFinite(delay) || delay <= 0) return false;
         // Don't interrupt active playback or when in fullscreen
         const v = (typeof window.AllWebPlayer !== 'undefined') ? window.AllWebPlayer : null;
-        console.log("fullscreen", v.fullscreen, "playing", !v.paused)
         if (v && (!v.paused || v.fullscreen)) return false;
         return true;
     }
