@@ -2173,6 +2173,7 @@
 
     document.addEventListener('fullscreenchange', () => {
       const isFullscreen = document.fullscreenElement === state.container;
+      window.AllWebPlayer.fullscreen = isFullscreen;
       state.container.classList.toggle('is-fullscreen', isFullscreen);
 
       // Re-apply aspect ratio when fullscreen state changes
@@ -3114,6 +3115,7 @@
   window.AllWebPlayer = {
     defaults: defaultOptions,
     paused: true,
+    fullscreen: false,
     enhance: async (video, options = {}) => enhanceVideo(video, 0, options),
     init: initWebPlayers,
     initAll: (options = {}) => initWebPlayers('video.allWebPlayer', options),

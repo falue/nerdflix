@@ -627,9 +627,10 @@ function setupScreensaverIdleTrigger() {
         if (!settings || settings.enableScreensaver === false) return false;
         const delay = Number(settings.screensaverDelay);
         if (!Number.isFinite(delay) || delay <= 0) return false;
-        // Don't interrupt active playback.
+        // Don't interrupt active playback or when in fullscreen
         const v = (typeof window.AllWebPlayer !== 'undefined') ? window.AllWebPlayer : null;
-        if (v && !v.paused) return false;
+        console.log("fullscreen", v.fullscreen, "playing", !v.paused)
+        if (v && (!v.paused || v.fullscreen)) return false;
         return true;
     }
 
