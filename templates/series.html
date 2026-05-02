@@ -326,8 +326,8 @@
         // Otherwise saveProgress below would overwrite a freshly "Mark as Watched" entry with
         // {percentage:0, watched:false} and flip the button from red to blue on page load.
         if (currentTime <= 0) return;
-        // Below 3%: clear any existing progress entry instead of persisting trivial progress.
-        if (currentTime / totalDuration < 0.03) {
+        // Below 1%: clear any existing progress entry instead of persisting trivial progress.
+        if (currentTime / totalDuration < 0.01) {
             window.mediaLibrary.clearProgress(window.currentMediaId);
             return;
         }
