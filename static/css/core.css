@@ -85,11 +85,13 @@ header {
 }
 
 /* Status indicator styles */
+.status-indicator.idling {
+    opacity: .2;
+}
 .status-indicator:hover {
     opacity: 1;
 }
 .status-indicator {
-    opacity: .2;
     display: flex;
     font-size: 0.8rem;
     position: fixed;

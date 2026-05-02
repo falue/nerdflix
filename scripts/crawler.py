@@ -332,7 +332,7 @@ class MediaCrawler:
             item_type = "Series" if item.is_series else "Movie"
             self.emit_status(f'Found new media: {item.title} ({item.year})')
         
-        self.emit_status(f'Scan complete: {len(media_items)} items found')
+        self.emit_status('scanning', {'message': f'Scan complete: {len(media_items)} items found.', 'showNotification': True})
         return media_items
     
     def save_index(self, media_items: List[MediaItem], output_path: str):

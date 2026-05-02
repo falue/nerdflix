@@ -8,6 +8,7 @@ let statusClient;
 class StatusClient {
     constructor() {
         this.socket = io(`${window.location.protocol}//${window.location.hostname}:5001`);
+        this.statusIndicator = document.getElementById('status-indicator');
         this.statusDot = document.getElementById('status-dot');
         this.statusText = document.getElementById('status-text');
         this.isConnected = false;
@@ -30,9 +31,7 @@ class StatusClient {
         
         this.socket.on('status', (data) => {
             console.log('📡 WebSocket status received:', data);
-            const statusMessage = data.message || '';
-            const statusType = data.status || '';
-            this.updateStatus({status: statusType, message: statusMessage});
+            this.updateStatus(data);
         });
         
         this.socket.on('error', (data) => {
@@ -57,6 +56,7 @@ class StatusClient {
     updateStatus(data) {
         const status = data.status || 'idling';
         const message = data.message || '';
+        const showNotification = data.showNotification || false;
         
         if (this.statusDot) {
             this.statusDot.style.display = 'block';
@@ -64,13 +64,18 @@ class StatusClient {
             
             if (status === 'scanning') {
                 this.statusDot.classList.add('scanning');
+                this.statusIndicator.classList.remove('idling');
             } else if (status === 'generating') {
                 this.statusDot.classList.add('generating');
+                this.statusIndicator.classList.remove('idling');
             } else if (status === 'error') {
                 this.statusDot.classList.add('error');
+                this.statusIndicator.classList.remove('idling');
             } else if (status === 'disconnected') {
                 this.statusDot.classList.add('error');
+                this.statusIndicator.classList.remove('idling');
             } else if (status === 'connected' || status === 'idling') {
+                this.statusIndicator.classList.add('idling');
                 this.statusDot.style.background = '#4ade80';
                 this.statusDot.style.animation = 'pulse 2s infinite';
             }
@@ -89,6 +94,10 @@ class StatusClient {
                 const statusStr = String(status);
                 this.statusText.textContent = statusStr.charAt(0).toUpperCase() + statusStr.slice(1);
             }
+        }
+
+        if(showNotification) {
+            window.showNotification(this.statusText.textContent, status);
         }
     }
     
@@ -131,10 +140,6 @@ function rescanLibrary() {
     // Close settings popover first
     if (typeof window.toggleSettings === 'function') {
         window.toggleSettings();
-    }
-    
-    if (!confirm('Rescan entire library? This may take a while.')) {
-        return;
     }
     
     if (statusClient && statusClient.isConnected) {

@@ -157,6 +157,8 @@
             const navSearchContainer = document.getElementById('nav-search-container');
             if (!(navSearchContainer && !window.location.pathname.includes('/index.html'))) {
                 navSearchContainer.style.opacity = 0;
+                navSearchContainer.style.pointerEvents = 'none';
+                navSearchContainer.classList.remove('focusable')
             }
         });
     </script>

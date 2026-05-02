@@ -1463,6 +1463,7 @@ class HTMLGenerator:
                         movie_template = self.jinja_env.get_template('movie.html')
                         self._generate_movie_page(item, movie_template)
                     return
+            self.emit_status('generating', f'Generation specific folder complete.')
             
             # If no direct match found, try partial matching
             logger.info(f"No exact match found, trying partial matching")
@@ -1496,6 +1497,7 @@ class HTMLGenerator:
             else:
                 movie_template = self.jinja_env.get_template('movie.html')
                 self._generate_movie_page(item, movie_template)
+        self.emit_status('generating', {'message': f'Generation complete.', 'showNotification': True})
     
     def _generate_movie_page(self, item: Dict, template):
         """Generate movie page (existing structure)"""

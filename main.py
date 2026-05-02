@@ -366,7 +366,7 @@ print("✅ Reboot process completed")
         else:
             # Pattern 2: Two arguments (status, details)
             message = {'status': status}
-            
+
             if details:
                 if isinstance(details, dict):
                     message['message'] = details.get('message', status)
@@ -401,9 +401,9 @@ print("✅ Reboot process completed")
                 })
                 time.sleep(0.1)  # Small delay to show progress
             
-            self.emit_status('scanning', {'message': f'Scan complete: {len(media_items)} items found'})
+            self.emit_status('scanning', {'message': f'Scan complete: {len(media_items)} items found.', 'showNotification': True})
         except Exception as e:
-            self.emit_status('error', {'message': f'Scan failed: {str(e)}'})
+            self.emit_status('error', {'message': f'Scan failed: {str(e)}', 'showNotification': True})
     
     def update_role_settings(self, settings: dict):
         """Persist user role selections to user/role_settings.json.
@@ -463,9 +463,9 @@ print("✅ Reboot process completed")
         try:
             self.emit_status('generating', {'message': 'Regenerating HTML pages...'})
             self.generator.generate_all()
-            self.emit_status('generating', {'message': 'HTML generation complete - refresh to see updates'})
+            self.emit_status('generating', {'message': 'HTML generation complete - refresh to see updates', 'showNotification': True})
         except Exception as e:
-            self.emit_status('error', {'message': f'Generation failed: {str(e)}'})
+            self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
     def generate_media_only(self, media_path):
         """Generate HTML for specific media only and update index"""
@@ -496,10 +496,10 @@ print("✅ Reboot process completed")
             # Update index pages only
             self.generator.update_index_only()
             
-            self.emit_status('generating', {'message': f'{folder_name} page generated successfully!'})
+            self.emit_status('generating', {'message': f'{folder_name} page generated successfully! Reload to see changes.', 'showNotification': True})
 
         except Exception as e:
-            self.emit_status('error', {'message': f'Generation failed: {str(e)}'})
+            self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
     def set_tmdb_id(self, media_path, tmdb_id):
         """Set TMDB ID for media and regenerate"""
@@ -566,7 +566,7 @@ print("✅ Reboot process completed")
             print(f"DEBUG: Updating index pages only")
             self.generator.update_index_only()
             
-            self.emit_status('generating', {'message': f'{media_dir.name} page regenerated successfully!'})
+            self.emit_status('generating', {'message': f'{media_dir.name} page regenerated successfully!', 'showNotification': True})
             
         except Exception as e:
             print(f"DEBUG: Exception in set_tmdb_id: {type(e).__name__}: {e}")
