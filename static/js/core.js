@@ -558,14 +558,49 @@ class MediaLibrary {
                     // For letter filtering, check if title starts with the letter
                     ok = itemTitle.startsWith(query);
                 } else {
-                    // For regular search, check if search text contains the query
-                    ok = itemSearch.includes(query);
+                    // For regular search, calculate relevance score
+                    const titleMatch = itemTitle.includes(query);
+                    const searchMatch = itemSearch.includes(query);
+                    ok = titleMatch || searchMatch;
+                    if (ok) {
+                        let score = 0;
+                        if (titleMatch) {
+                            score += 1000; // Base score for title match
+                            // Bonus for exact word match (word boundary)
+                            const wordRegex = new RegExp(`\\b${query}\\b`, 'i');
+                            if (wordRegex.test(itemTitle)) {
+                                score += 500;
+                            }
+                            // Bonus for match at start of title
+                            if (itemTitle.startsWith(query)) {
+                                score += 300;
+                            }
+                            // Bonus for shorter titles (more precise match)
+                            score += Math.max(0, 200 - itemTitle.length);
+                        }
+                        item.dataset.searchPriority = score.toString();
+                    }
                 }
             }
-            
+
             item.style.display = ok ? '' : 'none';
             if (ok) found++;
         });
+
+        // Sort visible items by search priority (title matches first)
+        if (query && !startsWith) {
+            const mediaGridEl = document.querySelector('.media-grid');
+            if (mediaGridEl) {
+                const visibleItems = Array.from(mediaGridEl.querySelectorAll('.media-item'))
+                    .filter(el => el.style.display !== 'none');
+                visibleItems.sort((a, b) => {
+                    const aPriority = parseInt(a.dataset.searchPriority || '0');
+                    const bPriority = parseInt(b.dataset.searchPriority || '0');
+                    return bPriority - aPriority;
+                });
+                visibleItems.forEach(el => mediaGridEl.appendChild(el));
+            }
+        }
 
         // When filtering by "in progress", sort visible items by lastUpdated desc
         if (watched === 'in_progress') {
