@@ -161,6 +161,7 @@ function togglePlayPause() {
     if (window.AllWebPlayer.hideControls) {
         window.AllWebPlayer.hideControls(v);
     }
+    window.AllWebPlayer.paused = v.paused;
 }
 
 // ===== NAVIGATION FUNCTIONS =====
@@ -627,7 +628,7 @@ function setupScreensaverIdleTrigger() {
         const delay = Number(settings.screensaverDelay);
         if (!Number.isFinite(delay) || delay <= 0) return false;
         // Don't interrupt active playback.
-        const v = (typeof window.player !== 'undefined') ? window.player : null;
+        const v = (typeof window.AllWebPlayer !== 'undefined') ? window.AllWebPlayer : null;
         if (v && !v.paused) return false;
         return true;
     }

@@ -1785,6 +1785,7 @@
   function updatePlayPauseButton(video, button) {
     button.classList.toggle('playing', !video.paused);
     const state = playerStates.get(video);
+    window.AllWebPlayer.paused = video.paused;
     if (state && state.container) {
       state.container.classList.toggle('is-playing', !video.paused);
       state.container.classList.toggle('is-paused', video.paused);
@@ -3112,6 +3113,7 @@
 
   window.AllWebPlayer = {
     defaults: defaultOptions,
+    paused: true,
     enhance: async (video, options = {}) => enhanceVideo(video, 0, options),
     init: initWebPlayers,
     initAll: (options = {}) => initWebPlayers('video.allWebPlayer', options),
