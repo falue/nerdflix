@@ -104,10 +104,20 @@
                 <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title" title="{{item.title}}">{{item.title}}</div>
-                <div class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %}, {{item.runtime|format_runtime}}{% endif %}</div>
+                <div class="media-title" title="{{item.title}}">
+                    <span>{{item.title}}</span>
+                    <span class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %} <span class="muted">|</span> {{item.runtime|format_runtime}}{% endif %}</span>
+                </div>
                 {% for role in item.card_roles or [] %}
-                <div class="media-director">{{role.label}}:<br>{% for person in role.people %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                <div class="media-director"><span class="italics">{{role.label}}:</span><br>
+                    {% for person in role.people %}
+                        {% if loop.index <= 2 %}
+                            <a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a><!-- 
+                            -->{% if loop.index < 2 or (loop.index == 2 and role.people|length > 2) %}, {% endif %}
+                        {% endif %}
+                    {% endfor %}
+                    {% if role.people|length > 2 %} (..){% endif %}
+                </div>
                 {% endfor %}
             </div>
         </div>

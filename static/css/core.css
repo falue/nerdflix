@@ -32,6 +32,13 @@ a {
     text-decoration: none;
 }
 
+.italics {
+    font-style: italic;
+}
+.bold { 
+    font-weight: bold;
+}
+
 .container {
     max-width: 1200px;
     margin: 0 auto;
@@ -300,7 +307,7 @@ header {
 }
 
 .muted {
-    color: #aaa;
+    opacity: .6;
 }
 
 nav ul {
@@ -373,12 +380,12 @@ nav a:hover, nav a.active {
 .media-item:focus {
     outline: 3px solid #007bff;
     outline-offset: 2px;
-    transform: translateY(-5px);
+    transform: translateY(-5px) scale(1.02);
     box-shadow: 0 10px 30px rgba(0, 123, 255, 0.3);
 }
 
 .media-item:hover {
-    transform: translateY(-5px);
+    transform: translateY(-5px) scale(1.02);
     box-shadow: 0 10px 30px rgba(0,0,0,0.5);
 }
 
@@ -403,7 +410,7 @@ a:focus {
 }
 
 .media-info {
-    padding: 0 .5rem .5em .5em;
+    padding: 0 .5rem .75em .5em;
 }
 
 .media-title {
@@ -411,8 +418,15 @@ a:focus {
     font-weight: 100;
     color: white;
     margin-bottom: 0.5rem;
+    line-height: 1.25em;
 }
 
+/* actual title */
+.media-title > span {
+    padding-right:0.25em
+}
+
+/* year and duration */
 .media-year {
     color: #888;
     font-size: 0.9rem;
@@ -421,10 +435,8 @@ a:focus {
 .media-director {
     color: #666;
     font-size: 0.8rem;
-    margin-top: 0.25rem;
-    /* overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap; */
+    margin-top: 0.5rem;
+    line-height: 1.25em;
 }
 
 /* Progress */
