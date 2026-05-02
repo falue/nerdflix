@@ -113,7 +113,7 @@
                     {% for person in role.people %}
                         {% if loop.index <= 2 %}
                             <a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a><!-- 
-                            -->{% if loop.index < 2 or (loop.index == 2 and role.people|length > 2) %}, {% endif %}
+                            -->{% if (loop.index == 1 and role.people|length > 1) or (loop.index == 2 and role.people|length > 2) %}, {% endif %}
                         {% endif %}
                     {% endfor %}
                     {% if role.people|length > 2 %} (..){% endif %}
