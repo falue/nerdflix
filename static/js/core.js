@@ -577,6 +577,16 @@ class MediaLibrary {
                             }
                             // Bonus for shorter titles (more precise match)
                             score += Math.max(0, 200 - itemTitle.length);
+                            // Bonus for earlier match in title
+                            const titleIndex = itemTitle.indexOf(query);
+                            if (titleIndex >= 0) {
+                                score += Math.max(0, 100 - titleIndex);
+                            }
+                        }
+                        // Bonus for earlier match in search text (director before cast, etc.)
+                        const searchIndex = itemSearch.indexOf(query);
+                        if (searchIndex >= 0) {
+                            score += Math.max(0, 50 - (searchIndex / 10));
                         }
                         item.dataset.searchPriority = score.toString();
                     }
