@@ -1222,8 +1222,8 @@
     const mode = String(video.dataset.playbackMode || '').trim().toLowerCase();
     const isDirect = mode === 'direct';
     state.qualitySelect.disabled = isDirect;
-    if (state.qualityNote) {
-      state.qualityNote.hidden = !isDirect;
+    if (state.note) {
+      state.note.hidden = !isDirect;
     }
   }
 
@@ -2420,8 +2420,8 @@
     settingsActions.append(debugToggleButton, settingsCloseButton);
     settingsHeader.append(settingsTitle, settingsActions);
 
-    const settingsPlaceholder = document.createElement('div');
-    settingsPlaceholder.className = 'settingsPlaceholder';
+    const settingsContainer = document.createElement('div');
+    settingsContainer.className = 'settingsContainer';
 
     const subtitleOffsetGroup = document.createElement('div');
     subtitleOffsetGroup.className = 'subtitleOffsetGroup';
@@ -2464,12 +2464,12 @@
     });
     qualitySelect.value = getStoredHlsQuality();
 
-    const qualityNote = document.createElement('small');
-    qualityNote.className = 'qualityNote';
-    qualityNote.textContent = 'Direct-play file: served as-is, no re-encoding. Quality applies only to HLS-transcoded streams.';
-    qualityNote.hidden = true;
+    const note = document.createElement('small');
+    note.className = 'note';
+    note.textContent = 'Direct-play file: served as-is, no re-encoding. Quality applies only to HLS-transcoded streams.';
+    note.hidden = true;
 
-    qualityGroup.append(qualityLabel, qualitySelect, qualityNote);
+    qualityGroup.append(qualityLabel, qualitySelect, note);
 
     // Aspect ratio override group
     const aspectRatioGroup = document.createElement('div');
@@ -2489,14 +2489,29 @@
     });
 
     const aspectRatioNote = document.createElement('small');
-    aspectRatioNote.className = 'aspectRatioNote';
+    aspectRatioNote.className = 'note';
     aspectRatioNote.textContent = 'Override video aspect ratio when the file is encoded incorrectly.';
 
     aspectRatioGroup.append(aspectRatioLabel, aspectRatioSelect, aspectRatioNote);
 
-    settingsPlaceholder.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup);
+    // Blur filter group
+    const blurGroup = document.createElement('div');
+    blurGroup.className = 'blurGroup';
 
-    settingsPanelInner.append(settingsHeader, settingsPlaceholder);
+    const blurCheckbox = document.createElement('input');
+    blurCheckbox.type = 'checkbox';
+    blurCheckbox.id = 'blurCheckbox';
+    blurCheckbox.className = 'blurCheckbox';
+
+    const blurLabel = document.createElement('label');
+    blurLabel.htmlFor = 'blurCheckbox';
+    blurLabel.textContent = 'Blur picture for criminally bad encoded videos';
+
+    blurGroup.append(blurLabel, blurCheckbox);
+
+    settingsContainer.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup, blurGroup);
+
+    settingsPanelInner.append(settingsHeader, settingsContainer);
     settingsPanel.appendChild(settingsPanelInner);
 
     const debugPanel = document.createElement('div');
@@ -2697,9 +2712,10 @@
       hlsNativeSubtitleBlobUrl: null,
       hlsQuality: getStoredHlsQuality(),
       qualitySelect,
-      qualityNote,
+      note,
       aspectRatioSelect,
       aspectRatioNote,
+      blurCheckbox,
     };
     playerStates.set(video, state);
 
@@ -2868,6 +2884,14 @@
       const tmdbId = window.tmdbId || null;
       setStoredAspectRatio(tmdbId, next);
       applyAspectRatio(video, next);
+    });
+
+    blurCheckbox.addEventListener('change', () => {
+      if (blurCheckbox.checked) {
+        video.style.filter = 'blur(4px)';
+      } else {
+        video.style.filter = '';
+      }
     });
 
     retryButton.addEventListener('click', async () => {

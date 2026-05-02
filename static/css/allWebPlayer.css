@@ -535,7 +535,7 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-container .settingsHeader h3,
-.allWebPlayer-container .settingsPlaceholder h4,
+.allWebPlayer-container .settingsContainer h4,
 .allWebPlayer-container .debugPanelInner h3,
 .allWebPlayer-container .debugSection h4 {
     margin: 0;
@@ -564,7 +564,7 @@ video.allWebPlayer {
     padding: 0.45rem 0.8rem;
 }
 
-.allWebPlayer-container .settingsPlaceholder {
+.allWebPlayer-container .settingsContainer {
     font-size: .75em;
     padding: 1rem;
     border-radius: 1rem;
@@ -574,16 +574,13 @@ video.allWebPlayer {
     gap: 0.5rem;
 }
 
-.allWebPlayer-container .settingsPlaceholder p {
+.allWebPlayer-container .settingsContainer p {
     margin: 0;
     opacity: 0.8;
 }
 
 .allWebPlayer-container .subtitleOffsetGroup {
-    display: grid;
-    grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto auto;
-    gap: 0.6rem;
-    align-items: center;
+    grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto auto !important;
 }
 
 .allWebPlayer-container .subtitleOffsetValue {
@@ -596,14 +593,14 @@ video.allWebPlayer {
     width: 100%;
 }
 
-.allWebPlayer-container .qualityGroup {
+.allWebPlayer-container .settingsContainer > div {
     display: grid;
     grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
     gap: 0.6rem;
     align-items: center;
 }
 
-.allWebPlayer-container .qualityGroup .qualitySelect {
+.allWebPlayer-container .settingsContainer > div .qualitySelect {
     width: 100%;
     padding: 0.35rem 0.5rem;
     background: rgba(255, 255, 255, 0.08);
@@ -613,26 +610,20 @@ video.allWebPlayer {
     font: inherit;
 }
 
-.allWebPlayer-container .qualityGroup .qualitySelect:disabled {
+.allWebPlayer-container .settingsContainer > div .qualitySelect:disabled {
     opacity: 0.45;
     cursor: not-allowed;
 }
 
-.allWebPlayer-container .qualityGroup .qualityNote {
+.allWebPlayer-container .settingsContainer > div .note {
     grid-column: 1 / -1;
     font-size: 0.85em;
     opacity: 0.7;
     line-height: 1.35;
+    padding-bottom: .5em;
 }
 
-.allWebPlayer-container .aspectRatioGroup {
-    display: grid;
-    grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
-    gap: 0.6rem;
-    align-items: center;
-}
-
-.allWebPlayer-container .aspectRatioGroup .aspectRatioSelect {
+.allWebPlayer-container .settingsContainer > div .aspectRatioSelect {
     width: 100%;
     padding: 0.35rem 0.5rem;
     background: rgba(255, 255, 255, 0.08);
@@ -640,13 +631,6 @@ video.allWebPlayer {
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 0.4rem;
     font: inherit;
-}
-
-.allWebPlayer-container .aspectRatioGroup .aspectRatioNote {
-    grid-column: 1 / -1;
-    font-size: 0.85em;
-    opacity: 0.7;
-    line-height: 1.35;
 }
 
 .allWebPlayer-container .debugPanel {
