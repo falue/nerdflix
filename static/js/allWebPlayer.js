@@ -2271,6 +2271,11 @@
       video.style.width = '100%';
     }
 
+    // Disable right click on video element
+    video.addEventListener('contextmenu', function(e) {
+      e.preventDefault();
+    });
+
     const controls = document.createElement('div');
     controls.className = 'controls';
 
