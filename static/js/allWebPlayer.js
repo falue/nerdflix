@@ -2825,6 +2825,10 @@
       setVideoVolume(video, volumeSlider.value);
     });
 
+    ['mouseup', 'touchend', 'change'].forEach((evt) => {
+      volumeSlider.addEventListener(evt, () => volumeSlider.blur());
+    });
+
     settingsButton.addEventListener('click', () => {
       setSettingsPanelOpen(video, !state.isSettingsPanelOpen);
     });
@@ -2911,6 +2915,7 @@
       });
       const resolvedAudioStream = parseOptionalStreamIndex(selectionResult);
       await window.AllWebPlayer.setAudioStream(video, resolvedAudioStream ?? selectedAudioStream);
+      audioSelect.blur();
     });
 
     subtitleSelect.addEventListener('change', async () => {
@@ -2923,6 +2928,7 @@
         });
         await window.AllWebPlayer.setSubtitleFile(video, '');
         await window.AllWebPlayer.setSubtitleStream(video, null);
+        subtitleSelect.blur();
         return;
       }
 
@@ -2935,6 +2941,7 @@
         });
         const resolvedSubtitleStream = parseOptionalStreamIndex(selectionResult);
         await window.AllWebPlayer.setSubtitleStream(video, resolvedSubtitleStream ?? selectedSubtitleStream);
+        subtitleSelect.blur();
         return;
       }
 
@@ -2950,6 +2957,7 @@
           await window.AllWebPlayer.setSubtitleStream(video, null);
         }
         await window.AllWebPlayer.setSubtitleFile(video, resolvedSubtitleFile);
+        subtitleSelect.blur();
       }
     });
 
