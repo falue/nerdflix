@@ -654,11 +654,13 @@ class MediaLibrary {
     saveProgress(mediaId, currentTime, duration) {
         // Get existing progress data or create new object
         const progressData = this.getProgressData();
+
+        let aboutFinished = Math.round((currentTime / duration) * 100) >= 95;
         
         const progress = {
             percentage: Math.round((currentTime / duration) * 100),
             timeWatched: Math.round(currentTime),
-            watched: Math.round((currentTime / duration) * 100) >= 95,
+            watched: aboutFinished,
             lastUpdated: new Date().toISOString()
         };
         
@@ -667,6 +669,10 @@ class MediaLibrary {
         
         // Save to localStorage as single object
         localStorage.setItem('media_progress', JSON.stringify(progressData));
+        // Remove from watchlist if finished
+        if(aboutFinished && this.isWatchlisted(mediaId)) {
+            this.toggleWatchlist(mediaId);
+        }
         
         // Update visual indicators
         this.updateProgressIndicator(mediaId, progress.percentage);
