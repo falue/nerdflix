@@ -253,16 +253,29 @@ class MediaCrawler:
         is_series = is_in_series_folder or bool(parsed_is_series) or has_series_pattern
 
         # Update video files with parsed info
-        # If no season/episode numbers are present, assign sequentially in filename order.
+        # Files with SxxExx patterns keep their parsed season/episode.
+        # Files without patterns (or in subdirectories) are assigned to
+        # season 0 ("Extras") with sequential episode numbers.
         sorted_videos = sorted(video_files, key=lambda v: v.filename.lower())
+        extras_idx = 0
         for idx, video in enumerate(sorted_videos, start=1):
             _, v_year, v_is_series, v_season, v_episode = self.parse_filename(video.filename)
             video.title = title
             video.year = v_year or year
             video.is_series = bool(v_is_series) or is_series
             if is_series:
-                video.season = v_season or 1
-                video.episode = v_episode or idx
+                has_pattern = v_season is not None and v_episode is not None
+                is_in_subdir = str(Path(video.path).parent) != str(directory)
+                if has_pattern and not is_in_subdir:
+                    video.season = v_season
+                    video.episode = v_episode
+                elif has_series_pattern or is_in_subdir:
+                    extras_idx += 1
+                    video.season = 0
+                    video.episode = extras_idx
+                else:
+                    video.season = 1
+                    video.episode = idx
             else:
                 video.season = None
                 video.episode = None

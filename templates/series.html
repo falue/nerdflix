@@ -62,7 +62,7 @@
     </h1>
     
     {% if is_episode_page %}
-    <h4 style="color: #aaa; margin-bottom: 0.5rem;">S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}</h4>
+    <h4 style="color: #aaa; margin-bottom: 0.5rem;">{% if current_season == 0 %}Extras{% else %}S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}{% endif %}</h4>
     <script id="media-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
     <script>
         const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
@@ -114,13 +114,17 @@
         {% if episodes_by_season %}
             {% for season, episodes in episodes_by_season.items() %}
             <div style="margin-bottom: 1.5rem;">
-                <h4 style="color: #aaa; margin-bottom: 0.5rem;">Season {{season}}</h4>
+                <h4 style="color: #aaa; margin-bottom: 0.5rem;">{% if season == 0 %}Extras{% else %}Season {{season}}{% endif %}</h4>
                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
                     {% for episode in episodes %}
                     <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
+                        {% if season == 0 %}
+                        <div style="font-weight: bold;">{{episode.get('title', 'Extra ' ~ episode.get('episode', 1))}}</div>
+                        {% else %}
                         <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                         {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
                         {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
+                        {% endif %}
                         <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
                             <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
                         </div>
@@ -136,9 +140,13 @@
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
             {% for episode in episodes_by_season[season] %}
             <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: #333; border-radius: 4px; text-decoration: none; color: white; position: relative;">
+                {% if season == 0 %}
+                <div style="font-weight: bold;">{{episode.get('title', 'Extra ' ~ episode.get('episode', 1))}}</div>
+                {% else %}
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
                 {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
+                {% endif %}
                 <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
                     <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
                 </div>
@@ -222,14 +230,18 @@
     {% if is_episode_page %}
     <!-- Episode page - show navigation to other episodes -->
     <div style="margin-top: 2rem;">
-        <h3 style="color: white; margin-bottom: 0.75rem;">More Episodes of Season {{current_season}}</h3>
+        <h3 style="color: white; margin-bottom: 0.75rem;">{% if current_season == 0 %}More Extras{% else %}More Episodes of Season {{current_season}}{% endif %}</h3>
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
             {% for episode in current_season_episodes %}
             {% set episode_card_background = '#555' if episode.get('episode') == current_episode else '#333' %}
             <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable {% if episode.get('episode') == current_episode %}current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: {{ episode_card_background }}; border-radius: 4px; text-decoration: none; color: white; position: relative;">
+                {% if current_season == 0 %}
+                <div style="font-weight: bold;">{{episode.get('title', 'Extra ' ~ episode.get('episode', 1))}}</div>
+                {% else %}
                 <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
                 {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
                 {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
+                {% endif %}
                 <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
                     <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
                 </div>

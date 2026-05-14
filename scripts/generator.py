@@ -1248,7 +1248,7 @@ class HTMLGenerator:
         if item.is_series:
             processed['episodes'] = []
             for video_file in item.video_files:
-                if video_file.season and video_file.episode:
+                if video_file.season is not None and video_file.episode is not None:
                     ep_stem = Path(video_file.path).stem
                     ep_tracks = []
                     for sub in item.subtitle_files:
@@ -1260,10 +1260,14 @@ class HTMLGenerator:
                         track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
                         ep_tracks.append({'path': track_path, 'lang': lang, 'label': (lang or 'und').upper()})
 
+                    if video_file.season == 0:
+                        ep_title = re.sub(r'[._]+', ' ', Path(video_file.filename).stem).strip()
+                    else:
+                        ep_title = f"S{video_file.season:02d}E{video_file.episode:02d}"
                     episode_data = {
                         'season': video_file.season,
                         'episode': video_file.episode,
-                        'title': f"S{video_file.season:02d}E{video_file.episode:02d}",
+                        'title': ep_title,
                         'path': "/" + quote(os.path.relpath(video_file.path, self.output_root / "media").replace(os.sep, "/"), safe="/"),
                         'filename': video_file.filename,
                         'format': video_file.format,
@@ -1592,6 +1596,10 @@ class HTMLGenerator:
         for season in episodes_by_season:
             episodes_by_season[season].sort(key=lambda x: x.get('episode', 0))
         
+        # Sort seasons with 0 (Extras) at the end
+        episodes_by_season = dict(
+            sorted(episodes_by_season.items(), key=lambda x: (x[0] == 0, x[0])))
+        
         # Fetch episode metadata from TMDB
         metadata_manager = self.metadata_manager
         series_tmdb_id = item.get('tmdb_id')
@@ -1604,6 +1612,11 @@ class HTMLGenerator:
         
         if series_tmdb_id:
             for season, episodes in episodes_by_season.items():
+                if season == 0:
+                    # Use cleaned filename as title for extras
+                    for episode in episodes:
+                        episode['title'] = re.sub(r'[._]+', ' ', Path(episode.get('filename', '')).stem).strip()
+                    continue  # Skip TMDB fetch for Extras — local files don't map to TMDB specials
                 for episode in episodes:
                     episode_num = episode.get('episode', 1)
                     episode_data = metadata_manager.get_episode_details_tmdb(series_tmdb_id, season, episode_num)
