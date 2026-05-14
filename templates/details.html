@@ -183,85 +183,85 @@
             {% if video_files and video_files|length > 0 %}
                 <details name="data">
                     <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Media File Info</summary>
-                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
-                        {% set main_file = video_files[0] %}
+                    {% for file in video_files %}
+                    <div style="line-height: 1.6; margin-bottom: 1.5rem; {% if not loop.last %}border-bottom: 1px solid #333; padding-bottom: 1.5rem;{% endif %}">
                         <div>
                             <span class="detail-label">Source File:</span>
-                            <span>{{main_file.filename}} 
-                            {% if main_file.size %}
-                            ({{(main_file.size / 1000000000)|round(2)}} GB)
+                            <span>{{file.filename}}
+                            {% if file.size %}
+                            ({{(file.size / 1000000000)|round(2)}} GB)
                             {% endif %}
-                            <a href="{{main_file.path}}" download="{{main_file.filename}}" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;" onclick="event.stopPropagation()">[Download]</a></span>
+                            <a href="{{file.path}}" download="{{file.filename}}" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;" onclick="event.stopPropagation()">[Download]</a></span>
                         </div>
-                        
-                        {% if main_file.resolution %}
+
+                        {% if file.resolution %}
                         <div>
                             <span class="detail-label">Resolution:</span>
-                            <span>{{main_file.resolution}}</span>
+                            <span>{{file.resolution}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.frame_rate %}
+
+                        {% if file.frame_rate %}
                         <div>
                             <span class="detail-label">Frame Rate:</span>
-                            <span>{{main_file.frame_rate}}</span>
+                            <span>{{file.frame_rate}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.video_codec %}
+
+                        {% if file.video_codec %}
                         <div>
                             <span class="detail-label">Video Codec:</span>
-                            <span>{{main_file.video_codec}}</span>
+                            <span>{{file.video_codec}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.video_bitrate %}
+
+                        {% if file.video_bitrate %}
                         <div>
                             <span class="detail-label">Video Bitrate:</span>
-                            <span>{{main_file.video_bitrate}}</span>
+                            <span>{{file.video_bitrate}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.audio_codec %}
+
+                        {% if file.audio_codec %}
                         <div>
                             <span class="detail-label">Audio Codec:</span>
-                            <span>{{main_file.audio_codec}}</span>
+                            <span>{{file.audio_codec}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.sample_rate %}
+
+                        {% if file.sample_rate %}
                         <div>
                             <span class="detail-label">Audio Sample Rate:</span>
-                            <span>{{main_file.sample_rate}}</span>
+                            <span>{{file.sample_rate}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.channels %}
+
+                        {% if file.channels %}
                         <div>
                             <span class="detail-label">Audio Channels:</span>
-                            <span>{{main_file.channels}}</span>
+                            <span>{{file.channels}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.audio_bitrate %}
+
+                        {% if file.audio_bitrate %}
                         <div>
                             <span class="detail-label">Audio Bitrate:</span>
-                            <span>{{main_file.audio_bitrate}}</span>
+                            <span>{{file.audio_bitrate}}</span>
                         </div>
                         {% endif %}
 
-                        {% if main_file.audio_streams and not (main_file.audio_tracks and main_file.audio_tracks|length > 0) %}
+                        {% if file.audio_streams and not (file.audio_tracks and file.audio_tracks|length > 0) %}
                         <div>
                             <span class="detail-label">Audio Track(s):</span>
-                            <span>{{main_file.audio_streams}} available</span>
+                            <span>{{file.audio_streams}} available</span>
                         </div>
                         {% endif %}
 
-                        {% if main_file.audio_tracks and main_file.audio_tracks|length > 0 %}
+                        {% if file.audio_tracks and file.audio_tracks|length > 0 %}
                         <div>
                             <span class="detail-label">Audio Track(s):</span>
                             <span>
-                                {% for track in main_file.audio_tracks %}
+                                {% for track in file.audio_tracks %}
                                 {% if track.language %}{{track.language|upper }}{% else %}UND{% endif %}
                                 {% if track.title %} - {{track.title}}{% endif %}
                                 {% if track.codec %} - {{track.codec}}{% endif %}
@@ -274,67 +274,68 @@
                             </span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.container %}
+
+                        {% if file.container %}
                         <div>
                             <span class="detail-label">Container:</span>
-                            <span>{{main_file.container}}</span>
+                            <span>{{file.container}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.format %}
+
+                        {% if file.format %}
                         <div>
                             <span class="detail-label">Format:</span>
-                            <span>{{main_file.format.upper()}}</span>
+                            <span>{{file.format.upper()}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.aspect_ratio %}
+
+                        {% if file.aspect_ratio %}
                         <div>
                             <span class="detail-label">Aspect Ratio:</span>
-                            <span>{{main_file.aspect_ratio}}</span>
+                            <span>{{file.aspect_ratio}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.pixel_format %}
+
+                        {% if file.pixel_format %}
                         <div>
                             <span class="detail-label">Pixel Format:</span>
-                            <span>{{main_file.pixel_format}}</span>
+                            <span>{{file.pixel_format}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.duration %}
+
+                        {% if file.duration %}
                         <div>
                             <span class="detail-label">Duration:</span>
-                            <span>{{main_file.duration}}</span>
+                            <span>{{file.duration}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if main_file.total_bitrate %}
+
+                        {% if file.total_bitrate %}
                         <div>
                             <span class="detail-label">Total Bitrate:</span>
-                            <span>{{main_file.total_bitrate}}</span>
+                            <span>{{file.total_bitrate}}</span>
                         </div>
                         {% endif %}
-                        
-                        {% if subtitle_languages and subtitle_languages|length > 0 %}
+
+                        {% if file.subtitle_languages and file.subtitle_languages|length > 0 %}
                         <div>
                             <span class="detail-label">Subtitle Track(s):</span>
                             <span>
-                                {% for subtitle in subtitle_languages %}
+                                {% for subtitle in file.subtitle_languages %}
                                 {% if subtitle.code %}{{subtitle.code}}{% elif subtitle.name %}{{subtitle.name}}{% else %}UND{% endif %}
                                 {% if subtitle.name and subtitle.name != subtitle.code %} - {{subtitle.name}}{% endif %}
                                 {% if not loop.last %}<br>{% endif %}
                                 {% endfor %}
                             </span>
                         </div>
-                        {% elif subtitle_files %}
+                        {% elif file.subtitle_files %}
                         <div>
                             <span class="detail-label">Subtitle Track(s):</span>
-                            <span>{{subtitle_files|length}} available</span>
+                            <span>{{file.subtitle_files|length}} available</span>
                         </div>
                         {% endif %}
                     </div>
+                    {% endfor %}
                 </details>
             {% elif is_series and episodes_by_season %}
             <!-- SERIES INFO -->
