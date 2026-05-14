@@ -1635,12 +1635,8 @@ class HTMLGenerator:
         # Generate main series index page (show info + episode list)
         self._generate_series_index(item, series_dir, episodes_by_season, series_template)
         
-        # Generate season pages and episode pages
+        # Generate episode pages in series root
         for season, episodes in episodes_by_season.items():
-            # Create season directory for organization but episode files go in series root
-            season_dir = series_dir / f"s{season:02d}"
-            season_dir.mkdir(exist_ok=True)
-            
             # Generate individual episode pages in series root
             for episode in episodes:
                 episode_num = episode.get('episode', 1)
