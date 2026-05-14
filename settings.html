@@ -95,6 +95,14 @@
                         See below for adjustment of which jobs to show.
                     </small>
                 </div>
+                <div class="setting-item">
+                    <label for="blurSpoilers">Blur spoilers:</label>
+                    <input type="checkbox" id="blurSpoilers" class="focusable" onchange="savePlayerSettings()">
+                    <small class="setting-help">
+                        When enabled, elements marked as <code>.spoiler</code> are blurred <span class="spoiler" title="like this">like this</span> until
+                        hovered/focused. Adds the <code>hideSpoilers</code> class to <code>body</code>.
+                    </small>
+                </div>
             </div>
             <p>Video player:</p>
             <div class="settings-grid">
@@ -610,7 +618,8 @@
                 kenBurns: false,
                 libraryName: 'MEDIA LIBRARY',
                 tvDetection: 'smarttv',
-                displaySimilar: true
+                displaySimilar: true,
+                blurSpoilers: true
             };
             
             const saved = localStorage.getItem('general_settings');
@@ -638,10 +647,12 @@
                 kenBurns: !!document.getElementById('kenBurns').checked,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv',
-                displaySimilar: !!document.getElementById('displaySimilar').checked
+                displaySimilar: !!document.getElementById('displaySimilar').checked,
+                blurSpoilers: !!document.getElementById('blurSpoilers').checked
             };
 
             updateCurrentUserAgentDisplay(settings.tvDetection);
+            document.body.classList.toggle('hideSpoilers', settings.blurSpoilers);
             
             localStorage.setItem('general_settings', JSON.stringify(settings));
             showNotification('Player settings saved successfully!', 'success');
@@ -669,6 +680,16 @@
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
             document.getElementById('displaySimilar').checked = !!settings.displaySimilar;
+            document.getElementById('blurSpoilers').checked = !!settings.blurSpoilers;
+            document.body.classList.toggle('hideSpoilers', !!settings.blurSpoilers);
+            // Arm transition only after first paint so initial blur isn't animated.
+            if (!document.body.classList.contains('spoilers-ready')) {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        document.body.classList.add('spoilers-ready');
+                    });
+                });
+            }
             
             // Display current user agent
             updateCurrentUserAgentDisplay(settings.tvDetection);

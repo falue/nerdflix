@@ -12,7 +12,8 @@ function getPlayerSettings() {
         stillsAutoAdvanceDelay: 4500,
         libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv',
-        displaySimilar: true
+        displaySimilar: true,
+        blurSpoilers: true
     };
     
     const saved = localStorage.getItem('general_settings');
@@ -356,6 +357,18 @@ function initializeApp() {
     if (navigator.userAgent.toLowerCase().includes(tvDetectionString.toLowerCase())) {
         document.body.classList.add('smart-tv');
     }
+    if (settings && settings.blurSpoilers !== false) {
+        document.body.classList.add('hideSpoilers');
+    } else {
+        document.body.classList.remove('hideSpoilers');
+    }
+    // Arm the transition only after the first paint so the initial blur
+    // doesn't fade in on load — it should be there immediately.
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            document.body.classList.add('spoilers-ready');
+        });
+    });
     updateTvModeButton();
     updateConsoleDebugButton();
     

@@ -8,6 +8,25 @@
     <link rel="stylesheet" href="/static/css/allWebPlayer.css?v={{version}}">
     {% block extra_css %}{% endblock %}
     <script src="/static/js/debugConsole.js?v={{version}}"></script>
+    <script>
+        // Apply spoiler-blur body class early to avoid flash of unblurred content.
+        (function () {
+            try {
+                var raw = localStorage.getItem('general_settings');
+                var blur = true;
+                if (raw) {
+                    var s = JSON.parse(raw);
+                    if (s && s.blurSpoilers === false) blur = false;
+                }
+                if (blur) {
+                    document.documentElement.setAttribute('data-hide-spoilers', '1');
+                    document.addEventListener('DOMContentLoaded', function () {
+                        document.body.classList.add('hideSpoilers');
+                    });
+                }
+            } catch (e) { /* ignore */ }
+        })();
+    </script>
 </head>
 <body>
     <div class="status-indicator" id="status-indicator">

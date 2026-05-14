@@ -715,16 +715,19 @@ body:not(.smart-tv) .filters.letters {
     border-radius: 8px;
 }
 
-.spoiler {
-    filter:blur(3px);
+body.hideSpoilers.spoilers-ready .spoiler {
     transition: filter 300ms ease-in-out;
 }
 
-a.watched .spoiler,
-body.smart-tv details:has(summary:focus) .spoiler, /* only unveil if opened summary on tv */
-*:focus .spoiler,
-.spoiler:focus,
-.spoiler:hover {
+body.hideSpoilers .spoiler {
+    filter:blur(3px);
+}
+
+body.hideSpoilers a.watched .spoiler,
+body.hideSpoilers.smart-tv details:has(summary:focus) .spoiler, /* only unveil if opened summary on tv */
+body.hideSpoilers *:focus .spoiler,
+body.hideSpoilers .spoiler:focus,
+body.hideSpoilers .spoiler:hover {
     filter:blur(0px);
     cursor: none;
 }
