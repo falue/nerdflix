@@ -1261,6 +1261,27 @@ def health():
     return apply_cors_headers(response)
 
 
+@app.route("/open/<path:relative_path>", methods=["GET", "OPTIONS"])
+def open_file(relative_path: str):
+    if request.method == "OPTIONS":
+        return ("", 204, build_cors_headers())
+
+    try:
+        filepath = safe_media_path(relative_path)
+    except ValueError:
+        abort(403, "Invalid path")
+
+    if not is_allowed_video_file(filepath):
+        abort(404, "Video file not found")
+
+    try:
+        subprocess.run(["open", str(filepath)], check=False)
+        response = jsonify({"status": "opened"})
+        return apply_cors_headers(response)
+    except Exception as e:
+        abort(500, f"Failed to open file: {e}")
+
+
 @app.route("/duration/<path:relative_path>", methods=["GET", "OPTIONS"])
 def duration_endpoint(relative_path: str):
     if request.method == "OPTIONS":

@@ -191,6 +191,7 @@
                             {% if file.size %}
                             ({{(file.size / 1000000000)|round(2)}} GB)
                             {% endif %}
+                            <a href="#" onclick="openInDefaultApp('{{file.path}}'); event.stopPropagation(); return false;" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;">[Open with default app]</a>
                             <a href="{{file.path}}" download="{{file.filename}}" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;" onclick="event.stopPropagation()">[Download]</a></span>
                         </div>
 
@@ -388,7 +389,7 @@ function filterCrew(search) {
     const crewList = document.getElementById('crew-list');
     const crewItems = crewList.getElementsByTagName('a');
     const query = search.toLowerCase();
-    
+
     for (let item of crewItems) {
         const name = item.dataset.name;
         const job = item.dataset.job;
@@ -401,12 +402,29 @@ function filterCast(search) {
     const castList = document.getElementById('cast-list');
     const castItems = castList.getElementsByTagName('a');
     const query = search.toLowerCase();
-    
+
     for (let item of castItems) {
         const name = item.dataset.name;
         const role = item.dataset.role;
         const matches = name.includes(query) || role.includes(query);
         item.style.display = matches ? '' : 'none';
     }
+}
+
+function openInDefaultApp(path) {
+    const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+    const cleanPath = path.startsWith('/') ? path.slice(1) : path;
+    fetch(`${transcodeBase}/open/${cleanPath}`, { method: 'GET' })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('HTTP error');
+            }
+        })
+        .catch(() => {
+            console.error('Failed to open file. Make sure the transcode server is running.');
+            if (window.showNotification) {
+                window.showNotification('Failed to open file. Make sure the transcode server is running.');
+            }
+        });
 }
 </script>
