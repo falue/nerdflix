@@ -8,7 +8,8 @@
 <ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr;">
     {% for movie in movies %}
         {% set year = movie.release_date.split('-')[0] if movie.release_date else 'Unknown' %}
-        {% set tmdb_url = 'https://www.themoviedb.org/movie/' ~ movie.id %}
+        {% set tmdb_kind = 'tv' if movie.tmdb_kind == 'series' else 'movie' %}
+        {% set tmdb_url = 'https://www.themoviedb.org/' ~ tmdb_kind ~ '/' ~ movie.id %}
         {% set pirate_url = 'https://thepiratebay.org/search/' ~ (movie.title | urlencode) ~ '%20' ~ year %}
         <li>
             {% if movie.local_info %}

@@ -253,17 +253,24 @@ class HTMLGenerator:
             coll = getattr(metadata, attr, None) or []
             if coll:
                 break
+        # Stable ref key so the generator can run TMDB-backed similar
+        # lookups by company id (rid='production_companies') or by ISO
+        # 3166-1 code (rid='production_countries'). The templates only
+        # read `name`, so the extra `_ref` field is harmless there.
+        ref_key = 'id' if rid == 'production_companies' else 'iso_3166_1'
         out = []
         seen = set()
         for entry in coll:
             if isinstance(entry, dict):
                 name = entry.get('name')
+                ref = entry.get(ref_key)
             else:
                 name = str(entry) if entry else ''
+                ref = None
             if not name or name in seen:
                 continue
             seen.add(name)
-            out.append({'name': name})
+            out.append({'name': name, '_ref': ref})
         return out
 
     def _build_role_lists(self, crew_by_job, tmdb_id, tmdb_to_local, metadata=None, item_id=None):
@@ -285,7 +292,10 @@ class HTMLGenerator:
                     people = self._meta_role_people(rid, metadata)
                     if not people:
                         continue
-                    out.append({'id': rid, 'label': role['label'], 'people': people})
+                    # `_ref` is only needed by the `similar` loop below; keep
+                    # the public card/details payload to just `{name}`.
+                    public_people = [{'name': p.get('name', '')} for p in people]
+                    out.append({'id': rid, 'label': role['label'], 'people': public_people})
                     continue
                 people = self._resolve_role_people(crew_by_job, role['jobs'])
                 if not people:
@@ -309,15 +319,15 @@ class HTMLGenerator:
                 meta_people = self._meta_role_people(rid, metadata)
                 for entity in meta_people:
                     name = entity.get('name', '')
+                    ref = entity.get('_ref')
                     if not name:
                         continue
-                    entries = index_map.get(name.lower(), []) or []
                     movies = []
                     seen_keys = set()
-                    for entry in entries:
+                    # 1) Local library matches first.
+                    for entry in index_map.get(name.lower(), []) or []:
                         eid = entry.get('id')
                         epath = (entry.get('local_info') or {}).get('path')
-                        # Exclude the current item from its own similar list.
                         if item_id and epath == item_id:
                             continue
                         if tmdb_id and eid == tmdb_id:
@@ -334,6 +344,44 @@ class HTMLGenerator:
                         })
                         if len(movies) >= 6:
                             break
+                    # 2) Top up with TMDB Discover until 6 entries.
+                    if len(movies) < 6 and ref:
+                        try:
+                            if rid == 'production_companies':
+                                cid = int(ref) if ref else None
+                                tmdb_movies = (self.metadata_manager.get_company_movies(cid) or []) if cid else []
+                                tmdb_series = (self.metadata_manager.get_company_series(cid) or []) if cid else []
+                            else:
+                                iso = str(ref).upper() if ref else ''
+                                tmdb_movies = self.metadata_manager.get_country_movies(iso) or []
+                                tmdb_series = self.metadata_manager.get_country_series(iso) or []
+                        except Exception as e:
+                            print(f"TMDB meta-similar lookup failed ({rid}={ref}): {e}")
+                            tmdb_movies, tmdb_series = [], []
+                        # Interleave so both kinds are represented.
+                        merged = []
+                        i = 0
+                        while i < max(len(tmdb_movies), len(tmdb_series)):
+                            if i < len(tmdb_movies):
+                                merged.append(('movie', tmdb_movies[i]))
+                            if i < len(tmdb_series):
+                                merged.append(('series', tmdb_series[i]))
+                            i += 1
+                        for kind, m in merged:
+                            mid = m.get('id') if isinstance(m, dict) else None
+                            if not mid or mid == tmdb_id or mid in seen_keys:
+                                continue
+                            seen_keys.add(mid)
+                            local_info = (tmdb_to_local or {}).get(mid)
+                            movies.append({
+                                'id': mid,
+                                'title': m.get('title'),
+                                'release_date': m.get('release_date'),
+                                'local_info': local_info,
+                                'tmdb_kind': kind,  # 'movie' | 'series' for template links
+                            })
+                            if len(movies) >= 6:
+                                break
                     if not movies:
                         continue
                     similar_roles.append({

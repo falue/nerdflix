@@ -190,8 +190,20 @@ class MetadataManager:
             'release_date': getattr(details, 'first_air_date', ''),
             'status': getattr(details, 'status', 'Unknown'),
             'genres': getattr(details, 'genres', []),
-            'production_countries': getattr(details, 'production_countries', []),
-            'production_companies': getattr(details, 'production_companies', []),
+            'production_countries': [
+                {
+                    'iso_3166_1': getattr(c, 'iso_3166_1', None) if hasattr(c, '__dict__') else (c.get('iso_3166_1') if isinstance(c, dict) else None),
+                    'name': getattr(c, 'name', None) if hasattr(c, '__dict__') else (c.get('name') if isinstance(c, dict) else None),
+                }
+                for c in (getattr(details, 'production_countries', []) or [])
+            ],
+            'production_companies': [
+                {
+                    'id': getattr(c, 'id', None) if hasattr(c, '__dict__') else (c.get('id') if isinstance(c, dict) else None),
+                    'name': getattr(c, 'name', None) if hasattr(c, '__dict__') else (c.get('name') if isinstance(c, dict) else None),
+                }
+                for c in (getattr(details, 'production_companies', []) or [])
+            ],
             'credits': credits,
             'aggregate_crew': aggregate_crew,
             'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time', None) else 0,
@@ -463,7 +475,17 @@ class MetadataManager:
             cached = self.load_from_cache('tmdb', cache_key)
             if cached:
                 if isinstance(cached, dict) and cached.get('original_language'):
-                    return cached
+                    # Treat as stale if production company/country IDs are
+                    # missing — older caches stored only names, but the
+                    # generator now needs ids/iso codes for similar lookups.
+                    pcs = cached.get('production_companies') or []
+                    pcc = cached.get('production_countries') or []
+                    needs_refresh = (
+                        any(isinstance(c, dict) and not c.get('id') for c in pcs)
+                        or any(isinstance(c, dict) and not c.get('iso_3166_1') for c in pcc)
+                    )
+                    if not needs_refresh:
+                        return cached
         
         try:
             movie = Movie()
@@ -500,22 +522,24 @@ class MetadataManager:
                                 'english_name': getattr(lang, 'english_name')
                             })
                 
-                # Handle production companies
+                # Handle production companies (keep TMDB id for similar lookups)
                 if hasattr(details, 'production_companies'):
                     details_dict['production_companies'] = []
                     for company in getattr(details, 'production_companies', []):
-                        if hasattr(company, '__dict__'):
+                        if hasattr(company, '__dict__') or isinstance(company, dict):
                             details_dict['production_companies'].append({
-                                'name': getattr(company, 'name')
+                                'id': getattr(company, 'id', None) if hasattr(company, '__dict__') else company.get('id'),
+                                'name': getattr(company, 'name', None) if hasattr(company, '__dict__') else company.get('name'),
                             })
                 
-                # Handle production countries
+                # Handle production countries (keep ISO code for similar lookups)
                 if hasattr(details, 'production_countries'):
                     details_dict['production_countries'] = []
                     for country in getattr(details, 'production_countries', []):
-                        if hasattr(country, '__dict__'):
+                        if hasattr(country, '__dict__') or isinstance(country, dict):
                             details_dict['production_countries'].append({
-                                'name': getattr(country, 'name')
+                                'iso_3166_1': getattr(country, 'iso_3166_1', None) if hasattr(country, '__dict__') else country.get('iso_3166_1'),
+                                'name': getattr(country, 'name', None) if hasattr(country, '__dict__') else country.get('name'),
                             })
             
             # Convert credits to dict
@@ -621,22 +645,27 @@ class MetadataManager:
         release_date = data.get('release_date', '')
         year = int(release_date[:4]) if release_date and len(release_date) >= 4 else None
         
-        # Extract additional technical specs
-        # Handle production companies
+        # Extract additional technical specs (keep ids/iso so the
+        # generator can drive TMDB-backed similar lookups by company/country).
         production_companies = []
         prod_comps = data.get('production_companies', [])
         if isinstance(prod_comps, list):
             for company in prod_comps:
                 if isinstance(company, dict) and company.get('name'):
-                    production_companies.append(company['name'])
+                    production_companies.append({
+                        'id': company.get('id'),
+                        'name': company['name'],
+                    })
         
-        # Handle production countries
         production_countries = []
         prod_countries = data.get('production_countries', [])
         if isinstance(prod_countries, list):
             for country in prod_countries:
                 if isinstance(country, dict) and country.get('name'):
-                    production_countries.append(country['name'])
+                    production_countries.append({
+                        'iso_3166_1': country.get('iso_3166_1'),
+                        'name': country['name'],
+                    })
         
         # Handle spoken languages
         spoken_languages = []
@@ -770,8 +799,16 @@ class MetadataManager:
             votes=data.get('vote_count', 0),
             mpaa=self._get_mpaa_rating(data),
             genres=[genre['name'] for genre in data.get('genres', [])],
-            countries=[country['name'] for country in data.get('production_countries', [])],
-            studios=[studio['name'] for studio in data.get('production_companies', [])],
+            countries=[
+                {'iso_3166_1': c.get('iso_3166_1'), 'name': c.get('name')}
+                for c in (data.get('production_countries') or [])
+                if isinstance(c, dict) and c.get('name')
+            ],
+            studios=[
+                {'id': s.get('id'), 'name': s.get('name')}
+                for s in (data.get('production_companies') or [])
+                if isinstance(s, dict) and s.get('name')
+            ],
             directors=directors,
             writers=writers,
             cast=cast,
@@ -861,13 +898,17 @@ class MetadataManager:
         for genre in metadata.genres or []:
             ET.SubElement(root, 'genre').text = genre
         
-        # Countries
+        # Countries (entries may be dicts {iso_3166_1, name} or plain strings)
         for country in metadata.countries or []:
-            ET.SubElement(root, 'country').text = country
+            name = country.get('name') if isinstance(country, dict) else country
+            if name:
+                ET.SubElement(root, 'country').text = name
         
-        # Studios
+        # Studios (entries may be dicts {id, name} or plain strings)
         for studio in metadata.studios or []:
-            ET.SubElement(root, 'studio').text = studio
+            name = studio.get('name') if isinstance(studio, dict) else studio
+            if name:
+                ET.SubElement(root, 'studio').text = name
         
         # Directors
         for director in metadata.directors or []:
@@ -933,13 +974,17 @@ class MetadataManager:
         for genre in metadata.genres or []:
             ET.SubElement(root, 'genre').text = genre
         
-        # Countries
+        # Countries (entries may be dicts {iso_3166_1, name} or plain strings)
         for country in metadata.countries or []:
-            ET.SubElement(root, 'country').text = country
+            name = country.get('name') if isinstance(country, dict) else country
+            if name:
+                ET.SubElement(root, 'country').text = name
         
-        # Studios
+        # Studios (entries may be dicts {id, name} or plain strings)
         for studio in metadata.studios or []:
-            ET.SubElement(root, 'studio').text = studio
+            name = studio.get('name') if isinstance(studio, dict) else studio
+            if name:
+                ET.SubElement(root, 'studio').text = name
         
         # Directors
         for director in metadata.directors or []:
@@ -1222,6 +1267,89 @@ class MetadataManager:
         except Exception as e:
             print(f"TMDB person movies error for {person_id}: {e}")
             return []
+
+    def _discover(self, kind: str, params: Dict, cache_key: str) -> List[Dict]:
+        """Run a TMDB /discover/{movie|tv} query with caching.
+
+        Returns up to 20 simplified entries sorted by TMDB popularity desc.
+        `kind` must be 'movie' or 'tv'. Results are cached under `cache_key`.
+        Used to power similar-by-company / similar-by-country lookups.
+        """
+        if not self.tmdb:
+            return []
+        cached = self.load_from_cache('tmdb', cache_key)
+        if cached is not None:
+            return cached
+        try:
+            import requests
+            url = f'https://api.themoviedb.org/3/discover/{kind}'
+            q = {
+                'api_key': self.tmdb.api_key,
+                'language': 'en-US',
+                'sort_by': 'popularity.desc',
+                'include_adult': 'false',
+                'page': 1,
+            }
+            q.update(params or {})
+            resp = requests.get(url, params=q, timeout=15)
+            if resp.status_code != 200:
+                print(f"TMDB discover/{kind} error ({cache_key}): {resp.status_code}")
+                return []
+            data = resp.json() or {}
+            results = data.get('results', []) or []
+            out = []
+            for r in results[:20]:
+                if not isinstance(r, dict) or not r.get('id'):
+                    continue
+                if kind == 'movie':
+                    out.append({
+                        'id': r.get('id'),
+                        'title': r.get('title') or r.get('original_title') or '',
+                        'release_date': r.get('release_date', ''),
+                        'poster_path': r.get('poster_path'),
+                        'popularity': r.get('popularity', 0) or 0,
+                    })
+                else:
+                    out.append({
+                        'id': r.get('id'),
+                        'title': r.get('name') or r.get('original_name') or '',
+                        'release_date': r.get('first_air_date', ''),
+                        'poster_path': r.get('poster_path'),
+                        'popularity': r.get('popularity', 0) or 0,
+                    })
+            self.save_to_cache('tmdb', cache_key, out)
+            return out
+        except Exception as e:
+            print(f"TMDB discover/{kind} failed ({cache_key}): {e}")
+            return []
+
+    def get_company_movies(self, company_id: int) -> List[Dict]:
+        """Top movies produced by a TMDB company (cached)."""
+        if not company_id:
+            return []
+        return self._discover('movie', {'with_companies': str(company_id)},
+                              f"company_movies_{company_id}")
+
+    def get_company_series(self, company_id: int) -> List[Dict]:
+        """Top series produced by a TMDB company (cached)."""
+        if not company_id:
+            return []
+        return self._discover('tv', {'with_companies': str(company_id)},
+                              f"company_series_{company_id}")
+
+    def get_country_movies(self, iso_3166_1: str) -> List[Dict]:
+        """Top movies originating from a country (ISO 3166-1, cached)."""
+        if not iso_3166_1:
+            return []
+        return self._discover('movie', {'with_origin_country': iso_3166_1},
+                              f"country_movies_{iso_3166_1}")
+
+    def get_country_series(self, iso_3166_1: str) -> List[Dict]:
+        """Top series originating from a country (ISO 3166-1, cached)."""
+        if not iso_3166_1:
+            return []
+        return self._discover('tv', {'with_origin_country': iso_3166_1},
+                              f"country_series_{iso_3166_1}")
 
     def get_similar_movies(self, tmdb_id: int) -> List[Dict]:
         """Get similar movies from TMDB API with caching"""
