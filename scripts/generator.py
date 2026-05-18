@@ -170,11 +170,13 @@ class HTMLGenerator:
             rid = entry.get('id')
             if not rid:
                 continue
-            jobs = entry.get('jobs') or [entry.get('label') or rid]
+            kind = entry.get('kind')
+            jobs = entry.get('jobs') or ([entry.get('label') or rid] if kind != 'meta' else [])
             available_by_id[rid] = {
                 'id': rid,
                 'label': entry.get('label') or rid,
                 'jobs': [str(j) for j in jobs if j],
+                'kind': kind,
             }
             ordered_ids.append(rid)
 
@@ -226,7 +228,45 @@ class HTMLGenerator:
                 out.append(person)
         return out
 
-    def _build_role_lists(self, crew_by_job, tmdb_id, tmdb_to_local):
+    @staticmethod
+    def _meta_role_people(rid, metadata):
+        """Return list of `{name}` entries for a `kind: meta` pseudo-role.
+
+        Pseudo-roles surface entities from movie metadata (production
+        companies, countries) into the same `role.people` shape that
+        the templates use for crew, so cards/details render uniformly.
+        """
+        if not metadata:
+            return []
+        # Movies expose `production_companies` / `production_countries`;
+        # series store the same data under `studios` / `countries`.
+        # Try the movie-shaped attr first, fall back to the series one.
+        attr_map = {
+            'production_companies': ('production_companies', 'studios'),
+            'production_countries':  ('production_countries', 'countries'),
+        }
+        attrs = attr_map.get(rid)
+        if not attrs:
+            return []
+        coll = []
+        for attr in attrs:
+            coll = getattr(metadata, attr, None) or []
+            if coll:
+                break
+        out = []
+        seen = set()
+        for entry in coll:
+            if isinstance(entry, dict):
+                name = entry.get('name')
+            else:
+                name = str(entry) if entry else ''
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            out.append({'name': name})
+        return out
+
+    def _build_role_lists(self, crew_by_job, tmdb_id, tmdb_to_local, metadata=None, item_id=None):
         """Build (card_roles, details_roles, similar_roles) for a single item.
 
         Each role entry is `{id, label, people: [...]}`. Similar entries
@@ -241,6 +281,12 @@ class HTMLGenerator:
                 role = avail.get(rid)
                 if not role:
                     continue
+                if role.get('kind') == 'meta':
+                    people = self._meta_role_people(rid, metadata)
+                    if not people:
+                        continue
+                    out.append({'id': rid, 'label': role['label'], 'people': people})
+                    continue
                 people = self._resolve_role_people(crew_by_job, role['jobs'])
                 if not people:
                     continue
@@ -251,52 +297,139 @@ class HTMLGenerator:
         details_roles = make('details')
 
         similar_roles = []
-        if tmdb_id:
-            for rid in rs.get('similar', []):
-                role = avail.get(rid)
-                if not role:
-                    continue
-                people = self._resolve_role_people(crew_by_job, role['jobs'])
-                if not people:
-                    continue
-                primary = people[0]
-                pid = primary.get('id')
-                try:
-                    pid_int = int(pid) if pid else None
-                except (TypeError, ValueError):
-                    pid_int = None
-                movies = []
-                if pid_int:
-                    try:
-                        raw = self.metadata_manager.get_person_movies(pid_int, role['jobs']) or []
-                    except Exception as e:
-                        print(f"Error fetching person movies for {pid_int} ({role['label']}): {e}")
-                        raw = []
-                    for m in raw:
-                        mid = m.get('id') if isinstance(m, dict) else None
-                        if not mid or mid == tmdb_id:
+        for rid in rs.get('similar', []):
+            role = avail.get(rid)
+            if not role:
+                continue
+            if role.get('kind') == 'meta':
+                index_map = (
+                    getattr(self, '_company_to_items', None) if rid == 'production_companies'
+                    else getattr(self, '_country_to_items', None)
+                ) or {}
+                meta_people = self._meta_role_people(rid, metadata)
+                for entity in meta_people:
+                    name = entity.get('name', '')
+                    if not name:
+                        continue
+                    entries = index_map.get(name.lower(), []) or []
+                    movies = []
+                    seen_keys = set()
+                    for entry in entries:
+                        eid = entry.get('id')
+                        epath = (entry.get('local_info') or {}).get('path')
+                        # Exclude the current item from its own similar list.
+                        if item_id and epath == item_id:
                             continue
-                        local_info = tmdb_to_local.get(mid) if tmdb_to_local else None
+                        if tmdb_id and eid == tmdb_id:
+                            continue
+                        key = eid if eid is not None else epath
+                        if key in seen_keys:
+                            continue
+                        seen_keys.add(key)
                         movies.append({
-                            'id': mid,
-                            'title': m.get('title'),
-                            'release_date': m.get('release_date'),
-                            'local_info': local_info,
+                            'id': eid,
+                            'title': entry.get('title'),
+                            'release_date': entry.get('release_date'),
+                            'local_info': entry.get('local_info'),
                         })
                         if len(movies) >= 6:
                             break
-                if not movies:
-                    continue
-                similar_roles.append({
-                    'id': rid,
-                    'label': role['label'],
-                    'people': people,
-                    'person_name': primary.get('name', ''),
-                    'person_id': primary.get('id', ''),
-                    'movies': movies,
-                })
+                    if not movies:
+                        continue
+                    similar_roles.append({
+                        'id': rid,
+                        'label': role['label'],
+                        'people': [{'name': name}],
+                        'person_name': name,
+                        'person_id': '',
+                        'movies': movies,
+                    })
+                continue
+            if not tmdb_id:
+                continue
+            people = self._resolve_role_people(crew_by_job, role['jobs'])
+            if not people:
+                continue
+            primary = people[0]
+            pid = primary.get('id')
+            try:
+                pid_int = int(pid) if pid else None
+            except (TypeError, ValueError):
+                pid_int = None
+            movies = []
+            if pid_int:
+                try:
+                    raw = self.metadata_manager.get_person_movies(pid_int, role['jobs']) or []
+                except Exception as e:
+                    print(f"Error fetching person movies for {pid_int} ({role['label']}): {e}")
+                    raw = []
+                for m in raw:
+                    mid = m.get('id') if isinstance(m, dict) else None
+                    if not mid or mid == tmdb_id:
+                        continue
+                    local_info = tmdb_to_local.get(mid) if tmdb_to_local else None
+                    movies.append({
+                        'id': mid,
+                        'title': m.get('title'),
+                        'release_date': m.get('release_date'),
+                        'local_info': local_info,
+                    })
+                    if len(movies) >= 6:
+                        break
+            if not movies:
+                continue
+            similar_roles.append({
+                'id': rid,
+                'label': role['label'],
+                'people': people,
+                'person_name': primary.get('name', ''),
+                'person_id': primary.get('id', ''),
+                'movies': movies,
+            })
         return card_roles, details_roles, similar_roles
-    
+
+    def _build_meta_indexes(self, all_media_items):
+        """Build production-company / country -> [local item entries] indexes.
+
+        Used by `_build_role_lists` to populate the `similar` block for the
+        `production_companies` / `production_countries` pseudo-roles with
+        other library items sharing the same company/country.
+        """
+        company_to_items = {}
+        country_to_items = {}
+        for it in all_media_items:
+            md = self.metadata_manager.load_metadata(it.path)
+            if not md:
+                continue
+            it_id = os.path.basename(it.path)
+            it_tmdb_id = getattr(md, 'tmdb_id', None)
+            release_date = getattr(md, 'release_date', None) or (str(it.year) if it.year else '')
+            entry = {
+                'id': it_tmdb_id,
+                'title': getattr(md, 'title', None) or it.title,
+                'release_date': release_date,
+                'local_info': {
+                    'title': it.title,
+                    'path': it_id,
+                    'type': 'series' if it.is_series else 'movie',
+                    'year': it.year,
+                },
+            }
+            companies = (getattr(md, 'production_companies', None) or
+                         getattr(md, 'studios', None) or [])
+            countries = (getattr(md, 'production_countries', None) or
+                         getattr(md, 'countries', None) or [])
+            for c in companies:
+                name = c.get('name') if isinstance(c, dict) else (str(c) if c else '')
+                if name:
+                    company_to_items.setdefault(name.lower(), []).append(entry)
+            for c in countries:
+                name = c.get('name') if isinstance(c, dict) else (str(c) if c else '')
+                if name:
+                    country_to_items.setdefault(name.lower(), []).append(entry)
+        self._company_to_items = company_to_items
+        self._country_to_items = country_to_items
+
     def emit_status(self, status, details=None):
         """Emit status update via callback if available"""
         if self.status_callback:
@@ -747,7 +880,11 @@ class HTMLGenerator:
         self._save_tmdb_cache(tmdb_to_local)
         
         print(f"TMDB mapping ready with {len(tmdb_to_local)} items")
-        
+
+        # Build production-company / country indexes for the `similar` block
+        # of the `production_companies` / `production_countries` pseudo-roles.
+        self._build_meta_indexes(all_media_items)
+
         # User progress is handled in localStorage (frontend)
         progress_data = {}
         
@@ -1344,7 +1481,7 @@ class HTMLGenerator:
         # Build configurable role buckets (cards / details top / similar bottom).
         # See `_get_role_settings` for the role config + user override flow.
         card_roles, details_roles, similar_roles = self._build_role_lists(
-            crew_by_job, tmdb_id, tmdb_to_local
+            crew_by_job, tmdb_id, tmdb_to_local, metadata=metadata, item_id=item_id
         )
         processed['card_roles'] = card_roles
         processed['details_roles'] = details_roles
@@ -1963,6 +2100,8 @@ class HTMLGenerator:
         # config.yaml or user/user/role_settings.json take effect without
         # restarting the server.
         self._role_settings_cache = None
+        self._company_to_items = None
+        self._country_to_items = None
 
         # Delete existing files for specific folder if provided
         if specific_folder:

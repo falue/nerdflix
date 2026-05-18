@@ -64,6 +64,9 @@ watching:
 # unless the user overrides them via settings (user/role_settings.json).
 roles:
   available:
+    - id: production_companies
+      label: Production Company
+      kind: meta
     - id: director
       label: Director
       jobs: [Director]
@@ -109,9 +112,12 @@ roles:
     - id: stunts
       label: Stunts
       jobs: [Stunt Coordinator, Stunts]
+    - id: production_countries
+      label: Production Country
+      kind: meta
   defaults:
     cards:    [director, production_design]
-    details:  [director, production_design, dop, hair, costume_design]
+    details:  [director, dop, production_design, hair, costume_design]
     similar:  [director, dop, production_design]
 
 # Metadata
