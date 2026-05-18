@@ -129,7 +129,7 @@
                         {% if homepage %}
                         <div>
                             <span class="detail-label">Homepage:</span>
-                            <a href="{{homepage}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[Visit]</a>
+                            <a href="{{homepage}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{homepage}}</a>
                         </div>
                         {% endif %}
                         
@@ -157,14 +157,24 @@
                         {% if production_companies and production_companies|length > 0 %}
                         <div>
                             <span class="detail-label">Production Companies:</span>
-                            <span>{{production_companies|join(', ')}}</span>
+                            <span>
+                            {% for company in production_companies %}
+                                {% set cname = company.name if company is mapping else company %}
+                                <a href="/index.html?q={{cname|urlencode}}" style="color: #aaa; text-decoration: underline;" >{{cname}}</a>{% if not loop.last %}, {% endif %}
+                            {% endfor %}
+                            </span>
                         </div>
                         {% endif %}
                         
                         {% if production_countries and production_countries|length > 0 %}
                         <div>
                             <span class="detail-label">Production Countries:</span>
-                            <span>{{production_countries|join(', ')}}</span>
+                            <span>
+                            {% for country in production_countries %}
+                                {% set kname = country.name if country is mapping else country %}
+                                <a href="/index.html?q={{kname|urlencode}}" style="color: #aaa; text-decoration: underline;" >{{kname}}</a>{% if not loop.last %}, {% endif %}
+                            {% endfor %}
+                            </span>
                         </div>
                         {% endif %}
                         

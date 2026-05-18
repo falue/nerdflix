@@ -84,7 +84,7 @@
             <!-- TAGLINE -->
             {% if tagline %}
             <div style="margin-bottom: 1.5rem;">
-                <h3 class="muted" style="font-style: italic; font-size: 1.1rem; margin-bottom: 0;">
+                <h3 style="font-style: italic; font-size: 1.1rem; margin-bottom: 0;">
                     <span style="opacity: .5;">«</span><span class="spoiler focusable">{{tagline}}</span><span style="opacity: .5;">»</span>
                 </h3>
             </div>
@@ -94,7 +94,7 @@
             <div style="line-height: 1.6; margin-bottom: 1.5rem;">
                 {% for role in details_roles %}
                 <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label">{{role.label}}:</span>
+                    <span class="detail-label" style="opacity:1">{{role.label}}:</span>
                     <span>{% for person in role.people %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
                 </div>
                 {% endfor %}

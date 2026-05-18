@@ -1160,6 +1160,23 @@ class HTMLGenerator:
         search_parts.extend(genres_list)
         search_parts.extend(cast_names)
         search_parts.extend(crew_names)
+
+        # Production companies / countries (lists of dicts with 'name')
+        def _names(coll):
+            out = []
+            for x in coll or []:
+                if isinstance(x, dict):
+                    n = x.get('name')
+                    if n:
+                        out.append(str(n))
+                elif x:
+                    out.append(str(x))
+            return out
+
+        search_parts.extend(_names(getattr(metadata, 'production_companies', []) if metadata else []))
+        search_parts.extend(_names(getattr(metadata, 'production_countries', []) if metadata else []))
+        search_parts.extend(_names(getattr(metadata, 'countries', []) if metadata else []))
+        search_parts.extend(_names(getattr(metadata, 'studios', []) if metadata else []))
         search_text = " ".join([p for p in search_parts if p]).lower()
 
         # Build item data
