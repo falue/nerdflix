@@ -414,6 +414,10 @@ nav a:hover, nav a.active {
     opacity: .6;
 }
 
+.media-item:hover .media-info div, .media-item:focus .media-info div {
+    color:white;
+}
+
 /* General focusable elements */
 /* fixme: only when tv mode OR when navigating by keyboard? */
 /* body.smart-tv */
