@@ -51,6 +51,7 @@ logs/
 transcoded/
 thumbnails/
 .windsurf/
+.devin/
 _tools/
 .tmdb_cache.json
 P/
