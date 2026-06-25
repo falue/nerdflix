@@ -1275,8 +1275,12 @@ def open_file(relative_path: str):
         abort(404, "Video file not found")
 
     try:
-        subprocess.run(["open", str(filepath)], check=False)
-        response = jsonify({"status": "opened"})
+        if request.args.get("reveal"):
+            subprocess.run(["open", "-R", str(filepath)], check=False)
+            response = jsonify({"status": "revealed"})
+        else:
+            subprocess.run(["open", str(filepath)], check=False)
+            response = jsonify({"status": "opened"})
         return apply_cors_headers(response)
     except Exception as e:
         abort(500, f"Failed to open file: {e}")
