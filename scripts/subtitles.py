@@ -198,7 +198,7 @@ class SubtitleManager:
             'uk': 'Ukrainian'
         }
         
-        name = language_names.get(language, language.upper())
+        name = language_names.get(language, 'Unknown')
         if forced:
             name += ' (Forced)'
         

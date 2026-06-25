@@ -496,12 +496,18 @@
 
     // Fetch the VTT via JS (CORS fetch works) then hand the track a blob: URL
     // to avoid browsers blocking cross-origin <track src> loading.
+    // SRT files are converted to VTT on the fly since browsers only support WebVTT.
     fetch(vttUrl)
-      .then((r) => r.ok ? r.blob() : Promise.reject(r.status))
-      .then((blob) => {
+      .then((r) => r.ok ? r.text() : Promise.reject(r.status))
+      .then((text) => {
         if (state.hlsNativeSubtitleTrack !== trackEl) {
           return;
         }
+        let vttContent = text;
+        if (!text.trimStart().startsWith('WEBVTT')) {
+          vttContent = 'WEBVTT\n\n' + text.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+        }
+        const blob = new Blob([vttContent], { type: 'text/vtt; charset=utf-8' });
         if (state.hlsNativeSubtitleBlobUrl) {
           URL.revokeObjectURL(state.hlsNativeSubtitleBlobUrl);
         }
@@ -1167,9 +1173,10 @@
   }
 
   function getSubtitleFileLabel(track, index) {
-    const language = normalizeLanguageTag(track?.lang) || 'und';
+    const language = normalizeLanguageTag(track?.lang) || '';
     const label = track?.label || `Track ${index + 1}`;
-    return `External ${index + 1}: ${label} ${language.toUpperCase()}`.trim();
+    const showCode = language && language !== 'und' && language !== 'undefined';
+    return `External ${index + 1}: ${label}${showCode ? ' ' + language.toUpperCase() : ''}`.trim();
   }
 
   function canUseNativeExternalSubtitles(video) {

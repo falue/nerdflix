@@ -1433,13 +1433,15 @@ class HTMLGenerator:
         tracks = []
         for sub in item.subtitle_files:
             filename = os.path.basename(sub)
-            pattern = re.compile(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$')
-            m = pattern.search(filename)
+            # Try strict .<lang>.<ext> pattern first (e.g. movie.en.srt)
+            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', filename)
             if m:
-                lang = m.group('lang').lower()
-                track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
-                label = (lang or 'und').upper()
-                tracks.append({'path': track_path, 'lang': lang or 'und', 'label': label})
+                lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower())
+            else:
+                lang = 'undefined'
+            track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+            label = self.subtitle_manager.create_subtitle_label(lang, False)
+            tracks.append({'path': track_path, 'lang': lang, 'label': label})
         processed['subtitle_tracks'] = tracks
 
         # Add subtitle languages
@@ -1458,9 +1460,13 @@ class HTMLGenerator:
                         if not sub_name.startswith(ep_stem + "."):
                             continue
                         m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', sub_name)
-                        lang = m.group('lang').lower() if m else 'und'
+                        if m:
+                            lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower())
+                        else:
+                            lang = 'undefined'
                         track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
-                        ep_tracks.append({'path': track_path, 'lang': lang, 'label': (lang or 'und').upper()})
+                        label = self.subtitle_manager.create_subtitle_label(lang, False)
+                        ep_tracks.append({'path': track_path, 'lang': lang, 'label': label})
 
                     if video_file.season == 0:
                         ep_title = re.sub(r'[._]+', ' ', Path(video_file.filename).stem).strip()
