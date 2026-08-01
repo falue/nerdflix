@@ -69,6 +69,7 @@
                             <h3 style="margin-bottom: .6em;">Menu</h3>
                             <div class="settings-actions">
                                 <!-- user actions -->
+                                <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
                                 <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
                                 <button onclick="window.location.href='/stills.html'" class="settings-btn-action focusable">Stills screensaver</button>
                                 <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">Settings..</button>
@@ -162,6 +163,16 @@
         document.addEventListener('DOMContentLoaded', () => {
             // App initialization is handled in app.js
             updateLibraryName();
+
+            // Apply library view from settings (main index only)
+            try {
+                const s = getPlayerSettings();
+                if (s && s.libraryView) {
+                    const grid = document.querySelector('.media-grid');
+                    if (grid) grid.classList.add('library-view');
+                }
+            } catch (e) { /* ignore */ }
+            if (typeof updateLibraryViewButton === 'function') updateLibraryViewButton();
 
             // Hide similar movies/series block if disabled in settings
             try {

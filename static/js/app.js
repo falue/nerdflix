@@ -13,7 +13,8 @@ function getPlayerSettings() {
         libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv',
         displaySimilar: true,
-        blurSpoilers: true
+        blurSpoilers: true,
+        libraryView: false
     };
     
     const saved = localStorage.getItem('general_settings');
@@ -57,6 +58,22 @@ function updateTvModeButton() {
 function toggleTvMode() {
     document.body.classList.toggle('smart-tv');
     updateTvModeButton();
+}
+
+function updateLibraryViewButton() {
+    const btn = document.getElementById('library-view-toggle-btn');
+    if (!btn) return;
+    const settings = getPlayerSettings();
+    btn.textContent = settings.libraryView ? 'Normal View' : 'Library View';
+}
+
+function toggleLibraryView() {
+    const settings = getPlayerSettings();
+    settings.libraryView = !settings.libraryView;
+    localStorage.setItem('general_settings', JSON.stringify(settings));
+    const grid = document.querySelector('.media-grid');
+    if (grid) grid.classList.toggle('library-view', settings.libraryView);
+    updateLibraryViewButton();
 }
 
 function isConsoleDebugEnabled() {
@@ -406,6 +423,7 @@ window.toggleSettings = toggleSettings;
 window.toggleKeypressDebug = toggleKeypressDebug;
 window.toggleConsoleDebug = toggleConsoleDebug;
 window.toggleTvMode = toggleTvMode;
+window.toggleLibraryView = toggleLibraryView;
 window.rebootSystem = rebootSystem;
 window.searchOnTmdb = searchOnTmdb;
 window.toggleWatched = toggleWatched;

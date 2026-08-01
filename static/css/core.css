@@ -382,6 +382,61 @@ nav a:hover, nav a.active {
     position: relative;
 }
 
+/* library-view */
+.media-grid.library-view {  /* :not(:has(.media-item:hover)) */
+    grid-template-columns: repeat(auto-fill, 45px);
+    grid-auto-rows: 333px;
+    gap:15px 4px;
+}
+.media-grid.library-view .media-item:not(:hover):not(:focus) {
+    border: solid rgba(0,0,0,.75) 1px;
+    border-top: solid rgba(255,255,255,0.3) 2px;
+    border-left-color:  rgba(255,255,255,0.3) ;
+}
+
+.media-grid.library-view .media-item:not(:hover):not(:focus) img.media-poster {
+    object-fit: cover;
+    height: 100%;
+}
+.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info  {
+    display: block;
+    position: absolute;
+    transform: rotate(-90deg);
+    color: white;
+    font-weight:bolder;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    padding: 0;
+    margin: 0;
+}
+.media-grid.library-view .media-item:not(:hover):not(:focus) .progress-indicator,
+.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info div.media-title span.media-year,
+.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info div:not(.media-title) {
+    display:none;
+}
+/* skew last dvd! */
+.media-grid.library-view .media-item:last-of-type:not(:hover) {
+    transform: translate(1.5em) rotate(-8deg);
+}
+.media-grid.library-view .media-item:hover,
+.media-grid.library-view .media-item:focus {
+    width: 200px;
+    height: fit-content;
+    z-index: 666;
+    transform: translate(-22px, 22px) scale(1.02);
+    box-shadow: 5px 20px 30px rgba(0,0,0,1)  5px 20px 50px rgba(0,0,0,1);
+}
+.media-grid.library-view .media-item:hover img.media-poster,
+.media-grid.library-view .media-item:focus img.media-poster {
+    object-fit: initial;
+    border: solid rgba(0,0,0,.75) 1px;
+    border-top: solid rgba(255,255,255,0.3) 2px;
+    border-left-color:  rgba(255,255,255,0.3) ;
+    border-radius: 6px;
+}
+
 /* Spatial navigation focus styles */
 .media-item:focus {
     outline: 3px solid #007bff;
