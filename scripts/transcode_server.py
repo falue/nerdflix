@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
+from user import create_avatar
 
 app = Flask(__name__)
 
@@ -1852,6 +1853,7 @@ def create_user():
     if user_dir.is_dir():
         abort(409, "User already exists")
     user_dir.mkdir(parents=True, exist_ok=True)
+    create_avatar(f"{user_dir}/avatar.svg", username)
     return jsonify({"ok": True, "username": username}), 201
 
 
