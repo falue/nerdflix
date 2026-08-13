@@ -16,7 +16,7 @@
         'general_settings',
         'keymap',
         'capturedStills',
-        'nerdflix:aspect-ratio',
+        'aspect_ratio',
         'nerdflix:hls-quality',
     ]);
 

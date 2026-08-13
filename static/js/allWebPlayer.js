@@ -14,7 +14,7 @@
   const HLS_QUALITY_VALUES = new Set(HLS_QUALITY_OPTIONS.map((o) => o.value));
 
   // Aspect ratio override storage (per-movie via tmdbId)
-  const ASPECT_RATIO_STORAGE_KEY = 'nerdflix:aspect-ratio';
+  const ASPECT_RATIO_STORAGE_KEY = 'aspect_ratio';
   const ASPECT_RATIO_OPTIONS = [
     { value: 'auto', label: 'Auto (default)' },
     { value: '16/9', label: '16:9 (Widescreen)' },
