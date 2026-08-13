@@ -210,6 +210,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
+        if (window.UserSettings) await window.UserSettings.whenReady();
         if (!window.AllWebPlayer) {
             console.log("AllWebPlayer not found");
             return;

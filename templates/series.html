@@ -386,6 +386,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', async function() {
+        if (window.UserSettings) await window.UserSettings.whenReady();
         // Soft-navigate season links
         document.querySelectorAll('.season-nav-link').forEach(link => {
             link.addEventListener('click', function() {
