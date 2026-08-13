@@ -667,8 +667,7 @@ class MediaLibrary {
         // Update progress for this media
         progressData[mediaId] = progress;
         
-        // Save to localStorage as single object
-        localStorage.setItem('media_progress', JSON.stringify(progressData));
+        UserSettings.setItem('media_progress', JSON.stringify(progressData));
         // Remove from watchlist if finished
         if(aboutFinished && this.isWatchlisted(mediaId)) {
             this.toggleWatchlist(mediaId);
@@ -688,7 +687,7 @@ class MediaLibrary {
         const progressData = this.getProgressData();
         if (!(mediaId in progressData)) return;
         delete progressData[mediaId];
-        localStorage.setItem('media_progress', JSON.stringify(progressData));
+        UserSettings.setItemImmediate('media_progress', JSON.stringify(progressData));
         this.updateProgressIndicator(mediaId, 0);
         this.updateWatchedStatus(mediaId, false);
         if (mediaId === window.currentMediaId && typeof updateWatchButton === 'function') {
@@ -697,42 +696,15 @@ class MediaLibrary {
     }
 
     getProgressData() {
-        const saved = localStorage.getItem('media_progress');
+        const saved = UserSettings.getItem('media_progress');
         if (saved) {
             return JSON.parse(saved);
         }
-        
-        // Migrate old progress data to new format
-        const oldData = {};
-        Object.keys(localStorage).forEach(key => {
-            if (key.startsWith('progress_')) {
-                const mediaId = key.replace('progress_', '');
-                const progress = JSON.parse(localStorage.getItem(key));
-                
-                // Convert old format to new format
-                oldData[mediaId] = {
-                    percentage: Math.round(progress.percent || 0),
-                    timeWatched: Math.round(progress.position || 0),
-                    watched: progress.watched === true || (progress.percent || 0) >= 95,
-                    lastUpdated: progress.last_updated || new Date().toISOString()
-                };
-                
-                // Remove old entry
-                localStorage.removeItem(key);
-            }
-        });
-        
-        // Save migrated data
-        if (Object.keys(oldData).length > 0) {
-            localStorage.setItem('media_progress', JSON.stringify(oldData));
-            return oldData;
-        }
-        
         return {};
     }
     
     getWatchlistData() {
-        const saved = localStorage.getItem('media_watchlist');
+        const saved = UserSettings.getItem('media_watchlist');
         if (saved) {
             return JSON.parse(saved);
         }
@@ -740,7 +712,7 @@ class MediaLibrary {
     }
     
     saveWatchlistData(watchlistData) {
-        localStorage.setItem('media_watchlist', JSON.stringify(watchlistData));
+        UserSettings.setItemImmediate('media_watchlist', JSON.stringify(watchlistData));
     }
     
     isWatchlisted(mediaId) {
@@ -799,14 +771,12 @@ class MediaLibrary {
     }
     
     loadUserProgress() {
-        // Load all progress from the new localStorage structure
         const progressData = this.getProgressData();
         
         Object.keys(progressData).forEach(mediaId => {
             const progress = progressData[mediaId];
             this.updateProgressIndicator(mediaId, progress.percentage);
             
-            // Add watched class to progress bar if watched
             if (progress.watched) {
                 this.updateWatchedStatus(mediaId, true);
             }
@@ -850,7 +820,7 @@ class MediaLibrary {
             watched: true,
             lastUpdated: new Date().toISOString()
         };
-        localStorage.setItem('media_progress', JSON.stringify(progressData));
+        UserSettings.setItemImmediate('media_progress', JSON.stringify(progressData));
 
         this.updateProgressIndicator(mediaId, 100);
         this.updateWatchedStatus(mediaId, true);
@@ -1045,7 +1015,8 @@ class MediaLibrary {
 }
 
 // Initialize when DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (window.UserSettings) await window.UserSettings.whenReady();
     window.mediaLibrary = new MediaLibrary();
     
     // Load user progress for index pages

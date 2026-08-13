@@ -30,24 +30,24 @@ const playerActions = ['seek_backward_short', 'seek_forward_short', 'seek_backwa
 // ===== KEYMAP MANAGEMENT =====
 
 function getKeymap() {
-    const savedKeymap = localStorage.getItem('keymap');
+    const savedKeymap = UserSettings.getItem('keymap');
     if (savedKeymap) {
         try {
             const customKeymap = JSON.parse(savedKeymap);
             return { ...defaultKeymap, ...customKeymap };
         } catch (e) {
-            console.warn('Invalid keymap in localStorage, using defaults');
+            console.warn('Invalid keymap, using defaults');
         }
     }
     return defaultKeymap;
 }
 
 function saveKeymap(keymap) {
-    localStorage.setItem('keymap', JSON.stringify(keymap));
+    UserSettings.setItem('keymap', JSON.stringify(keymap));
 }
 
 function resetKeymap() {
-    localStorage.removeItem('keymap');
+    UserSettings.removeItem('keymap');
     console.log('Keymap reset to defaults');
 }
 
@@ -101,7 +101,9 @@ function getPlayerSettings() {
         tvDetection: 'smarttv'
     };
     
-    const saved = localStorage.getItem('general_settings');
+    const saved = window.UserSettings && window.UserSettings.isReady()
+        ? window.UserSettings.getItem('general_settings')
+        : null;
     if (saved) {
         try {
             return { ...defaults, ...JSON.parse(saved) };

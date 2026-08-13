@@ -190,7 +190,7 @@
     function mediaPlayerSavedStill(meta) {
         try {
             const key = 'capturedStills';
-            const existing = JSON.parse(localStorage.getItem(key) || '[]');
+            const existing = JSON.parse(UserSettings.getItem(key) || '[]');
             existing.push({
                 url: meta.url,
                 relativePath: meta.relativePath,
@@ -203,7 +203,7 @@
                 pageUrl: meta.pageUrl,
                 capturedAt: new Date().toISOString(),
             });
-            localStorage.setItem(key, JSON.stringify(existing));
+            UserSettings.setItem(key, JSON.stringify(existing));
         } catch (e) {
             console.warn('Could not persist captured still metadata:', e);
         }

@@ -68,6 +68,9 @@
                         <div class="settings-content">
                             <h3 style="margin-bottom: .6em;">Menu</h3>
                             <div class="settings-actions">
+                                <!-- user switcher -->
+                                <button onclick="showUserSwitcher()" class="settings-btn-action focusable" id="user-switcher-btn" style="text-align:left;">User: ...</button>
+                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
                                 <!-- user actions -->
                                 <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
                                 <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
@@ -123,6 +126,7 @@
         </div>
     </main>
 
+    <script src="/static/js/userSettings.js?v={{version}}"></script>
     <script src="/static/js/core.js?v={{version}}"></script>
     <script src="/static/js/websocket-client.js?v={{version}}"></script>
     <script src="/static/js/spatial_navigation-core.js?v={{version}}"></script>
@@ -160,7 +164,10 @@
         }
         
         // Initialize app when DOM is ready
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            // Init server-side user settings
+            await UserSettings.init();
+
             // App initialization is handled in app.js
             updateLibraryName();
 
@@ -190,6 +197,9 @@
                 navSearchContainer.style.pointerEvents = 'none';
                 navSearchContainer.classList.remove('focusable')
             }
+
+            // Update user switcher button
+            if (typeof updateUserSwitcherButton === 'function') updateUserSwitcherButton();
         });
     </script>
     {% block extra_js %}{% endblock %}

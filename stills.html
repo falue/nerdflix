@@ -6,6 +6,7 @@
     <title>Stills</title>
     <link rel="stylesheet" href="/static/css/core.css">
     <link rel="stylesheet" href="/static/css/stills.css">
+    <script src="/static/js/userSettings.js"></script>
 </head>
 <body class="is-idle">
     <div class="stills-top">
@@ -67,8 +68,9 @@
             }
         });
 
-        (function () {
-            const raw = JSON.parse(localStorage.getItem('capturedStills') || '[]');
+        (async function () {
+            await UserSettings.init();
+            const raw = JSON.parse(UserSettings.getItem('capturedStills') || '[]');
             const stills = Array.isArray(raw) ? raw.slice() : [];
 
             const gallery = document.getElementById('gallery');
@@ -211,7 +213,8 @@
                     const k = stills[i].relativePath || stills[i].url;
                     if (k === keyPath) stills.splice(i, 1);
                 }
-                localStorage.setItem('capturedStills', JSON.stringify(stills));
+                UserSettings.setItem('capturedStills', JSON.stringify(stills));
+                UserSettings.flushAll();
 
                 if (stills.length === 0) {
                     // Back to empty state.

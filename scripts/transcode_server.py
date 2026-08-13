@@ -157,7 +157,7 @@ def build_cors_headers() -> dict[str, str]:
     return {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Headers": "Range, Content-Type",
-        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS, POST, DELETE",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS, POST, PUT, DELETE",
     }
 
 
@@ -168,9 +168,11 @@ def apply_cors_headers(response):
 
 
 @app.after_request
-def _add_cors_to_all(response):
+def _add_cors(response):
     for k, v in build_cors_headers().items():
-        response.headers.setdefault(k, v)
+        response.headers[k] = v
+    if request.method == "OPTIONS":
+        response.status_code = 204
     return response
 
 
@@ -1793,6 +1795,129 @@ def movie_stream(relative_path: str):
         headers=headers,
         direct_passthrough=True,
     )
+
+
+# -----------------------------------------------------------------------------
+# User Settings
+# -----------------------------------------------------------------------------
+
+VALID_SETTINGS_KEYS = {
+    "media_progress",
+    "media_watchlist",
+    "general_settings",
+    "keymap",
+    "capturedStills",
+    "role_settings",
+    "nerdflix:aspect-ratio",
+    "nerdflix:hls-quality",
+}
+
+_USERNAME_RE = re.compile(r"^[a-zA-Z0-9_\- ]{1,64}$")
+
+
+def _user_dir(username: str) -> Path:
+    if not _USERNAME_RE.match(username):
+        abort(400, "Invalid username")
+    p = (USER_ROOT / username).resolve()
+    if not str(p).startswith(str(USER_ROOT)):
+        abort(400, "Invalid username")
+    return p
+
+
+def _settings_file(username: str, key: str) -> Path:
+    if key not in VALID_SETTINGS_KEYS:
+        abort(400, f"Invalid settings key: {key}")
+    safe_filename = key.replace(":", "_") + ".json"
+    return _user_dir(username) / safe_filename
+
+
+@app.route("/user", methods=["GET"])
+def list_users():
+    """List all available usernames."""
+    users = []
+    if USER_ROOT.is_dir():
+        for entry in sorted(USER_ROOT.iterdir()):
+            if entry.is_dir() and _USERNAME_RE.match(entry.name):
+                users.append(entry.name)
+    return jsonify({"users": users})
+
+
+@app.route("/user", methods=["POST"])
+def create_user():
+    """Create a new user directory."""
+    data = request.get_json(force=True, silent=True) or {}
+    username = (data.get("username") or "").strip()
+    if not username or not _USERNAME_RE.match(username):
+        abort(400, "Invalid username (letters, numbers, spaces, hyphens, underscores; max 64 chars)")
+    user_dir = _user_dir(username)
+    if user_dir.is_dir():
+        abort(409, "User already exists")
+    user_dir.mkdir(parents=True, exist_ok=True)
+    return jsonify({"ok": True, "username": username}), 201
+
+
+@app.route("/user/<username>/settings", methods=["GET"])
+def get_all_settings(username: str):
+    """Get all settings for a user."""
+    user_dir = _user_dir(username)
+    if not user_dir.is_dir():
+        abort(404, "User not found")
+    result = {}
+    for key in VALID_SETTINGS_KEYS:
+        safe_filename = key.replace(":", "_") + ".json"
+        fpath = user_dir / safe_filename
+        if fpath.is_file():
+            try:
+                result[key] = json.loads(fpath.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                pass
+    return jsonify(result)
+
+
+@app.route("/user/<username>/settings/<key>", methods=["GET"])
+def get_setting(username: str, key: str):
+    """Get a single settings key for a user."""
+    fpath = _settings_file(username, key)
+    if not fpath.is_file():
+        return jsonify(None)
+    try:
+        data = json.loads(fpath.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        data = None
+    return jsonify(data)
+
+
+@app.route("/user/<username>/settings/<key>", methods=["PUT", "POST", "OPTIONS"])
+def put_setting(username: str, key: str):
+    """Save a single settings key for a user. Null deletes the key."""
+    if request.method == "OPTIONS":
+        return ("", 204)
+    fpath = _settings_file(username, key)
+    data = request.get_json(force=True, silent=True)
+    if data is None:
+        if fpath.is_file():
+            fpath.unlink()
+    else:
+        fpath.parent.mkdir(parents=True, exist_ok=True)
+        fpath.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    return jsonify({"ok": True})
+
+
+@app.route("/user/<username>/import", methods=["POST"])
+def import_user_data(username: str):
+    """Import a full export blob (old format) into a user's settings."""
+    user_dir = _user_dir(username)
+    user_dir.mkdir(parents=True, exist_ok=True)
+    payload = request.get_json(force=True, silent=True) or {}
+    data = payload.get("data") or payload
+    imported = 0
+    for key in VALID_SETTINGS_KEYS:
+        if key in data:
+            safe_filename = key.replace(":", "_") + ".json"
+            fpath = user_dir / safe_filename
+            fpath.write_text(json.dumps(data[key], ensure_ascii=False, indent=1), encoding="utf-8")
+            imported += 1
+    return jsonify({"ok": True, "imported": imported})
 
 
 # -----------------------------------------------------------------------------

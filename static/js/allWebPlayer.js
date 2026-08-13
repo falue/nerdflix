@@ -31,7 +31,7 @@
   function getStoredAspectRatio(tmdbId) {
     if (!tmdbId) return 'auto';
     try {
-      const stored = localStorage.getItem(ASPECT_RATIO_STORAGE_KEY);
+      const stored = UserSettings.getItem(ASPECT_RATIO_STORAGE_KEY);
       if (!stored) return 'auto';
       const data = JSON.parse(stored);
       const value = data[tmdbId];
@@ -45,7 +45,7 @@
     if (!tmdbId) return;
     try {
       let data = {};
-      const stored = localStorage.getItem(ASPECT_RATIO_STORAGE_KEY);
+      const stored = UserSettings.getItem(ASPECT_RATIO_STORAGE_KEY);
       if (stored) {
         data = JSON.parse(stored);
       }
@@ -54,7 +54,7 @@
       } else {
         delete data[tmdbId];
       }
-      localStorage.setItem(ASPECT_RATIO_STORAGE_KEY, JSON.stringify(data));
+      UserSettings.setItem(ASPECT_RATIO_STORAGE_KEY, JSON.stringify(data));
     } catch (_e) {}
   }
 
@@ -84,7 +84,7 @@
   }
   function getStoredHlsQuality() {
     try {
-      const v = localStorage.getItem(HLS_QUALITY_STORAGE_KEY);
+      const v = UserSettings.getItem(HLS_QUALITY_STORAGE_KEY);
       return HLS_QUALITY_VALUES.has(v) ? v : 'auto';
     } catch (_e) {
       return 'auto';
@@ -93,7 +93,7 @@
   function setStoredHlsQuality(value) {
     try {
       if (HLS_QUALITY_VALUES.has(value)) {
-        localStorage.setItem(HLS_QUALITY_STORAGE_KEY, value);
+        UserSettings.setItem(HLS_QUALITY_STORAGE_KEY, value);
       }
     } catch (_e) {}
   }

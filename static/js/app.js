@@ -17,7 +17,9 @@ function getPlayerSettings() {
         libraryView: false
     };
     
-    const saved = localStorage.getItem('general_settings');
+    const saved = window.UserSettings && window.UserSettings.isReady()
+        ? window.UserSettings.getItem('general_settings')
+        : null;
     if (saved) {
         try {
             return { ...defaults, ...JSON.parse(saved) };
@@ -70,7 +72,7 @@ function updateLibraryViewButton() {
 function toggleLibraryView() {
     const settings = getPlayerSettings();
     settings.libraryView = !settings.libraryView;
-    localStorage.setItem('general_settings', JSON.stringify(settings));
+    UserSettings.setItem('general_settings', JSON.stringify(settings));
     const grid = document.querySelector('.media-grid');
     if (grid) grid.classList.toggle('library-view', settings.libraryView);
     updateLibraryViewButton();
@@ -333,6 +335,62 @@ function initializeWatchlistButton() {
 }
 
 
+// ===== REUSABLE MODAL =====
+
+function openModal(title, contentHtml) {
+    closeModal();
+    const backdrop = document.createElement('div');
+    backdrop.className = 'nf-modal-backdrop';
+    backdrop.innerHTML = `<div class="nf-modal"><h3>${title}</h3><div class="nf-modal-body">${contentHtml}</div></div>`;
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal();
+    });
+    requestAnimationFrame(() => backdrop.classList.add('is-open'));
+    return backdrop;
+}
+
+function closeModal() {
+    const existing = document.querySelector('.nf-modal-backdrop');
+    if (!existing) return;
+    existing.classList.remove('is-open');
+    setTimeout(() => existing.remove(), 160);
+}
+
+// ===== USER SWITCHER =====
+
+function updateUserSwitcherButton() {
+    const btn = document.getElementById('user-switcher-btn');
+    if (!btn) return;
+    const username = UserSettings.getUsername();
+    btn.textContent = username ? `User: ${username}` : 'User: (none)';
+}
+
+async function showUserSwitcher() {
+    const users = await UserSettings.listUsers();
+    const current = UserSettings.getUsername();
+
+    if (!users.length) {
+        openModal('Switch User', '<p style="color:#aaa;">No users found. Add one in Settings.</p>');
+        return;
+    }
+
+    const listHtml = users.map(u =>
+        `<li class="${u === current ? 'is-active' : ''}" data-user="${u}">${u}</li>`
+    ).join('');
+
+    openModal('Switch User', `<ul class="nf-modal-list">${listHtml}</ul>`);
+
+    document.querySelector('.nf-modal-list').addEventListener('click', async (e) => {
+        const li = e.target.closest('li[data-user]');
+        if (!li) return;
+        const username = li.dataset.user;
+        if (username === current) { closeModal(); return; }
+        closeModal();
+        await UserSettings.switchUser(username);
+    });
+}
+
 // ===== MOBILE NAVIGATION =====
 
 function setupMobileNavigation() {
@@ -399,11 +457,15 @@ function initializeApp() {
     initializeWatchlistButton();
 }
 
-// Initialize when DOM is ready
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeApp);
-} else {
+// Initialize when DOM is ready (must wait for UserSettings)
+async function _startApp() {
+    if (window.UserSettings) await window.UserSettings.whenReady();
     initializeApp();
+}
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _startApp);
+} else {
+    _startApp();
 }
 
 // Show notification function
@@ -424,6 +486,10 @@ window.toggleKeypressDebug = toggleKeypressDebug;
 window.toggleConsoleDebug = toggleConsoleDebug;
 window.toggleTvMode = toggleTvMode;
 window.toggleLibraryView = toggleLibraryView;
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.showUserSwitcher = showUserSwitcher;
+window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;
 window.searchOnTmdb = searchOnTmdb;
 window.toggleWatched = toggleWatched;

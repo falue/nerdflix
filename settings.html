@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/static/css/core.css">
     <link rel="stylesheet" href="/static/css/settings.css">
 
+    <script src="/static/js/userSettings.js"></script>
     <script src="/static/js/spatial_navigation-core.js"></script>
     <script src="/static/js/spatial-nav.js"></script>
     <script src="/static/js/keyboard.js"></script>
@@ -190,8 +191,14 @@
             <h2>User Data Management</h2>
             <div class="settings-grid">
                 <div class="setting-item">
+                    <h3>Add User</h3>
+                    <p>Create an additional user profile. Each user has their own watch progress, watchlist, and preferences.</p>
+                    <button onclick="addUser()" class="btn btn-primary focusable">Add User</button>
+                </div>
+
+                <div class="setting-item">
                     <h3>Export Data</h3>
-                    <p>Download all your localStorage data including watch progress, watchlist, and other preferences as a JSON file.</p>
+                    <p>Download all your user data including watch progress, watchlist, and other preferences as a JSON file.</p>
                     <div class="btn-group">
                         <button onclick="exportData()" class="btn btn-primary focusable">Export All Data</button>
                         <button onclick="shareData()" class="btn btn-success focusable">Share</button>
@@ -200,7 +207,7 @@
                 
                 <div class="setting-item">
                     <h3>Import Data</h3>
-                    <p>Import previously exported data. This will overwrite your current localStorage data.</p>
+                    <p>Import previously exported data. This will overwrite your current user data on the server.</p>
                     <div class="file-input-wrapper">
                         <button class="btn btn-success focusable">Choose File to Import..</button>
                         <input type="file" id="importFile" accept=".json" onchange="importData()">
@@ -209,7 +216,7 @@
                 
                 <div class="setting-item">
                     <h3>Current Storage</h3>
-                    <p>Overview of your current localStorage data:</p>
+                    <p>Overview of your current user data:</p>
                     <div class="setting-item storage-info" id="storageInfo">
                         <!-- Storage info will be populated by JavaScript -->
                     </div>
@@ -280,10 +287,10 @@
     </div>
 
     <script src="/static/js/qrcode-generator.js"></script>
-    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="/static/vendor/socket.io/socket.io.min.js"></script>
     <script src="/static/js/websocket-client.js"></script>
     <script>
-        // Get all localStorage keys related to the media library
+        // Get all user settings data from server
         function getMediaLibraryData() {
             const data = {};
             const mediaKeys = [
@@ -293,12 +300,12 @@
                 'keymap',
                 'capturedStills',
                 'role_settings',
-                'nerdflix:aspect-ratio'
+                'nerdflix:aspect-ratio',
+                'nerdflix:hls-quality'
             ];
             
-            // Only get current media keys
             mediaKeys.forEach(key => {
-                const value = localStorage.getItem(key);
+                const value = UserSettings.getItem(key);
                 if (value) {
                     try {
                         data[key] = JSON.parse(value);
@@ -387,7 +394,7 @@
             });
         }
         
-        // Import data from JSON file
+        // Import data from JSON file — sends to server
         function importData() {
             const fileInput = document.getElementById('importFile');
             const file = fileInput.files[0];
@@ -398,7 +405,7 @@
             }
             
             const reader = new FileReader();
-            reader.onload = function(e) {
+            reader.onload = async function(e) {
                 try {
                     const content = e.target.result;
                     const importObj = JSON.parse(content);
@@ -415,18 +422,16 @@
                         return;
                     }
                     
-                    // Clear existing media-related data
-                    const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings', 'nerdflix:aspect-ratio'];
-                    mediaKeys.forEach(key => localStorage.removeItem(key));
+                    const username = UserSettings.getUsername();
+                    if (!username) {
+                        showNotification('No active user. Please set up a user first.', 'error');
+                        return;
+                    }
                     
-                    // Import new data
-                    Object.keys(importObj.data).forEach(key => {
-                        const value = importObj.data[key];
-                        localStorage.setItem(key, typeof value === 'object' ? JSON.stringify(value) : value);
-                    });
+                    // Import via server endpoint
+                    const result = await UserSettings.importData(username, importObj);
                     
-                    showNotification(`Successfully imported ${itemCount} data items!`, 'success');
-                    updateStorageInfo();
+                    showNotification(`Successfully imported ${result.imported} data items!`, 'success');
                     
                     // Refresh the page after a short delay to reflect changes
                     setTimeout(() => {
@@ -437,7 +442,7 @@
                     
                 } catch (error) {
                     console.error('Import error:', error);
-                    showNotification('Failed to import file. Please check the file format.', 'error');
+                    showNotification('Failed to import file. ' + (error.message || 'Check the file format.'), 'error');
                 }
             };
             
@@ -455,18 +460,31 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings', 'nerdflix:aspect-ratio'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings', 'nerdflix:aspect-ratio', 'nerdflix:hls-quality'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
-                if (localStorage.getItem(key)) {
-                    localStorage.removeItem(key);
+                if (UserSettings.getItem(key)) {
+                    UserSettings.removeItem(key);
                     removedCount++;
                 }
             });
             
+            UserSettings.flushAll();
             showNotification(`Cleared ${removedCount} data items`, 'info');
             updateStorageInfo();
+        }
+        
+        // Add new user
+        async function addUser() {
+            const username = prompt('Enter a username for the new user:');
+            if (!username || !username.trim()) return;
+            try {
+                await UserSettings.createUser(username.trim());
+                showNotification(`User "${username.trim()}" created!`, 'success');
+            } catch (e) {
+                showNotification(e.message || 'Failed to create user', 'error');
+            }
         }
         
         // Show notification
@@ -622,7 +640,7 @@
                 blurSpoilers: true
             };
             
-            const saved = localStorage.getItem('general_settings');
+            const saved = UserSettings.getItem('general_settings');
             if (saved) {
                 try {
                     return { ...defaults, ...JSON.parse(saved) };
@@ -654,7 +672,7 @@
             updateCurrentUserAgentDisplay(settings.tvDetection);
             document.body.classList.toggle('hideSpoilers', settings.blurSpoilers);
             
-            localStorage.setItem('general_settings', JSON.stringify(settings));
+            UserSettings.setItem('general_settings', JSON.stringify(settings));
             showNotification('Player settings saved successfully!', 'success');
         }
         
@@ -663,7 +681,7 @@
                 return;
             }
             
-            localStorage.removeItem('general_settings');
+            UserSettings.removeItem('general_settings');
             loadPlayerSettings();
             showNotification('Player settings reset to defaults', 'info');
         }
@@ -865,7 +883,8 @@
         }
         
         // Initialize on page load
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
+            await UserSettings.init();
             updateStorageInfo();
             updateNetworkInfo();
             loadPlayerSettings();
@@ -916,7 +935,7 @@
         function getRolePlaces() {
             let displaySimilar = true;
             try {
-                const raw = localStorage.getItem('general_settings');
+                const raw = UserSettings.getItem('general_settings');
                 if (raw) displaySimilar = !!JSON.parse(raw).displaySimilar;
             } catch (e) { /* ignore, default to showing */ }
             return ALL_ROLE_PLACES.filter(p => p.id !== 'similar' || displaySimilar);
@@ -932,14 +951,14 @@
 
         function getStoredRoleSelection() {
             try {
-                const raw = localStorage.getItem('role_settings');
+                const raw = UserSettings.getItem('role_settings');
                 if (raw) return JSON.parse(raw);
             } catch (e) { /* ignore */ }
             return null;
         }
 
         function saveStoredRoleSelection(sel) {
-            localStorage.setItem('role_settings', JSON.stringify(sel));
+            UserSettings.setItem('role_settings', JSON.stringify(sel));
         }
 
         async function loadRoleSettings() {
