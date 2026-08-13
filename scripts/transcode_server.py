@@ -1807,7 +1807,6 @@ VALID_SETTINGS_KEYS = {
     "general_settings",
     "keymap",
     "capturedStills",
-    "role_settings",
     "nerdflix:aspect-ratio",
     "nerdflix:hls-quality",
 }

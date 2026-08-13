@@ -16,7 +16,6 @@
         'general_settings',
         'keymap',
         'capturedStills',
-        'role_settings',
         'nerdflix:aspect-ratio',
         'nerdflix:hls-quality',
     ]);
@@ -68,6 +67,10 @@
         try { parsed = typeof value === 'string' ? JSON.parse(value) : value; } catch (e) { parsed = value; }
         _cache[key] = parsed;
         _doSave(key, parsed);
+        // Mirror general_settings to localStorage for the early sync spoiler-blur check
+        if (key === 'general_settings') {
+            try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(parsed)); } catch (e) {}
+        }
     }
 
     // Remove a settings key

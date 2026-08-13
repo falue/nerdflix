@@ -255,7 +255,7 @@ print("✅ Reboot process completed")
                 valid_ids = {r['id'] for r in avail_simple}
 
                 user_root = (self.config.get('server') or {}).get('user_root') or './user'
-                settings_path = Path(user_root) / 'user' / 'role_settings.json'
+                settings_path = Path(user_root) / 'role_settings.json'
                 user_settings = {}
                 if settings_path.exists():
                     try:
@@ -439,7 +439,7 @@ print("✅ Reboot process completed")
                 cleaned[place] = [rid for rid in ids if rid in valid_ids]
 
             user_root = (self.config.get('server') or {}).get('user_root') or './user'
-            settings_dir = Path(user_root) / 'user'
+            settings_dir = Path(user_root)
             settings_dir.mkdir(parents=True, exist_ok=True)
             settings_path = settings_dir / 'role_settings.json'
             with open(settings_path, 'w', encoding='utf-8') as f:

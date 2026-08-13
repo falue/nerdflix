@@ -151,6 +151,7 @@
                 are saved immediately; click <strong>Apply &amp; Regenerate</strong>
                 below to rebuild the library so they take effect.
             </p>
+            <p style="color: #aaa; font-size: 0.85rem;">This is a global setting shared across all users (requires regeneration to take effect).</p>
             <div class="settings-grid" id="role-settings-grid">
                 <!-- Three checklists are rendered here at runtime -->
                 <p style="color: #aaa;">Loading roles…</p>
@@ -299,7 +300,6 @@
                 'general_settings',
                 'keymap',
                 'capturedStills',
-                'role_settings',
                 'nerdflix:aspect-ratio',
                 'nerdflix:hls-quality'
             ];
@@ -460,7 +460,7 @@
                 return;
             }
             
-            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'role_settings', 'nerdflix:aspect-ratio', 'nerdflix:hls-quality'];
+            const mediaKeys = ['media_progress', 'media_watchlist', 'general_settings', 'keymap', 'capturedStills', 'nerdflix:aspect-ratio', 'nerdflix:hls-quality'];
             let removedCount = 0;
             
             mediaKeys.forEach(key => {
@@ -922,8 +922,8 @@
         
         // ===== CREW ROLE SETTINGS =====
 
-        // Cached role catalogue from /api/roles + the user's currently
-        // edited selection (mirrored to localStorage for instant feedback).
+        // Cached role catalogue from /api/roles + the currently
+        // edited selection (global, shared across all users).
         const ALL_ROLE_PLACES = [
             { id: 'cards',   label: 'On film cards, show..' },
             { id: 'details', label: 'Top of the details panel, show..' },
@@ -950,15 +950,15 @@
         let roleSelection = null;   // {cards: [...], details: [...], similar: [...]}
 
         function getStoredRoleSelection() {
-            try {
-                const raw = UserSettings.getItem('role_settings');
-                if (raw) return JSON.parse(raw);
-            } catch (e) { /* ignore */ }
-            return null;
+            // Role settings are global (not per-user); read from /api/roles endpoint
+            return roleCatalogue ? { cards: roleSelection.cards, details: roleSelection.details, similar: roleSelection.similar } : null;
         }
 
         function saveStoredRoleSelection(sel) {
-            UserSettings.setItem('role_settings', JSON.stringify(sel));
+            // Saved via WebSocket update_role_settings command (global, not per-user)
+            if (statusClient && statusClient.isConnected) {
+                statusClient.sendCommand('update_role_settings', { settings: sel });
+            }
         }
 
         async function loadRoleSettings() {
@@ -972,12 +972,10 @@
                     return;
                 }
                 roleCatalogue = data;
-                // Prefer localStorage (instant edits); fall back to backend `current`.
-                const stored = getStoredRoleSelection();
                 roleSelection = {
-                    cards:   (stored && Array.isArray(stored.cards))   ? stored.cards   : data.current.cards.slice(),
-                    details: (stored && Array.isArray(stored.details)) ? stored.details : data.current.details.slice(),
-                    similar: (stored && Array.isArray(stored.similar)) ? stored.similar : data.current.similar.slice(),
+                    cards:   data.current.cards.slice(),
+                    details: data.current.details.slice(),
+                    similar: data.current.similar.slice(),
                 };
                 renderRoleSettings();
             } catch (e) {
@@ -1034,14 +1032,6 @@
             }
             roleSelection[place] = list;
             saveStoredRoleSelection(roleSelection);
-
-            // Push to backend immediately so a manual `regenerate` would
-            // already pick up the latest selection, but DON'T trigger
-            // regenerate on every checkbox tick — that's the dedicated
-            // Apply & Regenerate button below.
-            if (statusClient && statusClient.isConnected) {
-                statusClient.sendCommand('update_role_settings', { settings: roleSelection });
-            }
         }
 
         function resetRoleSettings() {
@@ -1054,9 +1044,6 @@
             };
             saveStoredRoleSelection(roleSelection);
             renderRoleSettings();
-            if (statusClient && statusClient.isConnected) {
-                statusClient.sendCommand('update_role_settings', { settings: roleSelection });
-            }
             showNotification('Role selections reset to defaults', 'info');
         }
 

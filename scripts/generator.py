@@ -180,10 +180,9 @@ class HTMLGenerator:
             }
             ordered_ids.append(rid)
 
-        # User overrides — lives under the per-user dir (`<user_root>/user/`)
-        # so it sits alongside other per-user artefacts (stills, etc.).
+        # Global role overrides — shared across all users.
         user_root = (self.config.get('server') or {}).get('user_root') or './user'
-        settings_path = Path(user_root) / 'user' / 'role_settings.json'
+        settings_path = Path(user_root) / 'role_settings.json'
         user_settings = {}
         try:
             if settings_path.exists():
