@@ -108,7 +108,10 @@
         </div>
         {% endif %}
         
-        <h3 style="color: white; margin-bottom: 0.75rem;">Episodes</h3>
+        <h3 style="color: white; margin-bottom: 0.75rem;">
+            {% if episodes_local %} <span style="font-weight: 300; color: #aaa;">{% if episodes_total and episodes_total > episodes_local %}<span title="Total available local / Total produced">{{episodes_local}}/{{episodes_total}}</span>{% else %}{{episodes_local}}{% endif %}</span>{% endif %}
+            Episodes available
+        </h3>
         
         {% if is_series_index %}
         <!-- Series index page - show all seasons -->

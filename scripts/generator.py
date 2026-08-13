@@ -1482,6 +1482,18 @@ class HTMLGenerator:
                         'file_path': video_file.path  # Add actual file path for video details extraction
                     }
                     processed['episodes'].append(episode_data)
+            # Count local episodes (exclude extras / season 0)
+            processed['episodes_local'] = sum(
+                1 for ep in processed['episodes'] if ep.get('season', 0) != 0
+            )
+            # Official total from TMDB metadata
+            tmdb_data = getattr(metadata, '_raw', None) or (metadata.__dict__ if metadata else {})
+            if hasattr(metadata, 'number_of_episodes'):
+                processed['episodes_total'] = metadata.number_of_episodes
+            elif isinstance(tmdb_data, dict):
+                processed['episodes_total'] = tmdb_data.get('number_of_episodes')
+            else:
+                processed['episodes_total'] = None
         
         # Add similar recommendations
         tmdb_id = getattr(metadata, 'tmdb_id', None) if metadata else None
@@ -1903,6 +1915,8 @@ class HTMLGenerator:
             preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
             fanart_url=item.get('fanart_url'),
             episodes=item.get('episodes', []),
+            episodes_local=item.get('episodes_local', 0),
+            episodes_total=item.get('episodes_total'),
             episodes_by_season=episodes_by_season,
             is_series_index=True,
             similar_movies=item.get('similar_movies', []),

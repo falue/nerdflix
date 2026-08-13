@@ -773,12 +773,37 @@ class MediaLibrary {
     loadUserProgress() {
         const progressData = this.getProgressData();
         
+        // Track watched episode counts per series for aggregate progress
+        const seriesWatched = {};
+        
         Object.keys(progressData).forEach(mediaId => {
             const progress = progressData[mediaId];
-            this.updateProgressIndicator(mediaId, progress.percentage);
             
+            // Check if this is an episode (format: <seriesId>-S01E01)
+            const episodeMatch = mediaId.match(/^(\d+)-S\d+E\d+$/);
+            if (episodeMatch && progress.watched) {
+                const seriesId = episodeMatch[1];
+                seriesWatched[seriesId] = (seriesWatched[seriesId] || 0) + 1;
+            }
+            
+            // Update individual episode/movie progress
+            this.updateProgressIndicator(mediaId, progress.percentage);
             if (progress.watched) {
                 this.updateWatchedStatus(mediaId, true);
+            }
+        });
+        
+        // Calculate series card progress: watched episodes / local episodes
+        Object.keys(seriesWatched).forEach(seriesId => {
+            const card = document.querySelector(`[data-media-id="${seriesId}"]`);
+            if (!card || card.dataset.mediaType !== 'series') return;
+            const localEpisodes = parseInt(card.dataset.episodesLocal, 10) || 0;
+            if (localEpisodes <= 0) return;
+            const watched = seriesWatched[seriesId];
+            const percent = Math.min(100, Math.round((watched / localEpisodes) * 100));
+            this.updateProgressIndicator(seriesId, percent);
+            if (watched >= localEpisodes) {
+                this.updateWatchedStatus(seriesId, true);
             }
         });
     }

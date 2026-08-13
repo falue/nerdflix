@@ -93,6 +93,8 @@ class SeriesMetadata:
     imdb_id: Optional[str] = None
     tmdb_id: Optional[int] = None
     crew: List[Dict] = None
+    number_of_episodes: Optional[int] = None
+    number_of_seasons: Optional[int] = None
 
 
 class MetadataManager:
@@ -207,6 +209,8 @@ class MetadataManager:
             'credits': credits,
             'aggregate_crew': aggregate_crew,
             'runtime': getattr(details, 'episode_run_time', [0])[0] if getattr(details, 'episode_run_time', None) else 0,
+            'number_of_episodes': getattr(details, 'number_of_episodes', None),
+            'number_of_seasons': getattr(details, 'number_of_seasons', None),
             'poster_path': getattr(details, 'poster_path', None),
             'backdrop_path': getattr(details, 'backdrop_path', None),
         }
@@ -820,6 +824,8 @@ class MetadataManager:
             fanart_url=f"https://image.tmdb.org/t/p/w1280{data.get('backdrop_path', '')}" if data.get('backdrop_path') else None,
             tmdb_id=data.get('id'),  # Add the missing tmdb_id!
             crew=crew_normalized,
+            number_of_episodes=data.get('number_of_episodes'),
+            number_of_seasons=data.get('number_of_seasons'),
         )
     
     def get_episode_details_tmdb(self, series_tmdb_id: int, season: int, episode: int) -> Optional[Dict]:
