@@ -77,16 +77,7 @@ fi
 # Use the homebrew python3 that has Flask installed
 PYTHON3=$(which python3.13 2>/dev/null || which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3)
 
-# Detect the canonical LAN IP once and share it with the backend.
-# This is the SAME value printed at the end of this script, so the frontend
-# "Network Access" URL in settings matches exactly.
-if command -v ipconfig &> /dev/null; then
-    IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "")
-elif command -v hostname &> /dev/null; then
-    IP=$(hostname -I 2>/dev/null | awk '{print $1}')
-else
-    IP=""
-fi
+IP="192.168.1.211"
 export NERDFLIX_NETWORK_IP="$IP"
 export NERDFLIX_NETWORK_PORT="8080"
 
