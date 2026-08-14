@@ -3,8 +3,8 @@ server:
   host: "0.0.0.0"
   port: 8080
   media_root: "./media"
-  output_root: "./output"
-  cache_root: "./cache"
+  site_root: "."          # generated HTML + /api live here; must match Caddy's root
+  cache_root: "./cache"   # tmdb cache, thumbnails, transcoded output
   user_root: "./user"
 
 # TMDB API Configuration

@@ -44,7 +44,6 @@ Thumbs.db
 # Project specific
 api/
 media/
-output/
 cache/
 user/
 logs/

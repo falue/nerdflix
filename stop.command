@@ -11,7 +11,7 @@ fi
 
 echo "🛑 Stopping Media Library..."
 
-TRANS_PID_LIST=$(pgrep -f "python.*scripts/transcode_server.py" || true)
+TRANS_PID_LIST=$(pgrep -f "python.*scripts/media_api.py" || true)
 
 # Stop Python processes
 echo "⏹️  Stopping Python servers..."
@@ -31,7 +31,7 @@ if [ "$SKIP_FLASK" = false ]; then
 else
     echo "ℹ️  Skipping Flask main.py process (API-initiated shutdown)"
 fi
-pkill -f "python.*scripts/transcode_server.py" 2>/dev/null && echo "✅ Transcode server stopped" || echo "ℹ️  Transcode server not running"
+pkill -f "python.*scripts/media_api.py" 2>/dev/null && echo "✅ Media API server stopped" || echo "ℹ️  Media API server not running"
 pkill -f "python.*http.server" 2>/dev/null && echo "✅ HTTP server stopped" || echo "ℹ️  HTTP server not running"
 lsof -ti:5001 | xargs kill -9 2>/dev/null && echo "✅ Port 5001 killed" || echo "ℹ️  Port 5001 not in use"
 
@@ -52,26 +52,25 @@ pkill -f "python.*crawler.py" 2>/dev/null && echo "✅ Media crawler stopped" ||
 # Additional cleanup
 echo "🧹 Cleaning up..."
 rm -f /tmp/media_server.log
-rm -f /tmp/transcode_server.log
+rm -f /tmp/media_api.log
 
-# Clear cache directories to prevent stale data issues
+# Clear generated API data to prevent stale data issues.
 # NOTE: cache/tmdb is preserved across restarts so the UI works offline.
 #       start.command aborts if cache/ grows beyond a sane size.
 echo "🗑️  Clearing cache..."
-rm -rf output/api/* 2>/dev/null && echo "✅ API cache cleared" || echo "ℹ️  API cache already empty"
-rm -rf api/* 2>/dev/null && echo "✅ Old API cache cleared" || echo "ℹ️  Old API cache already empty"
+rm -rf api/* 2>/dev/null && echo "✅ API cache cleared" || echo "ℹ️  API cache already empty"
 find . -name "*.pyc" -delete 2>/dev/null && echo "✅ Python bytecode cleared" || echo "ℹ️  No Python bytecode to clear"
 find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null && echo "✅ Python cache directories cleared" || echo "ℹ️  No Python cache directories to clear"
 
 sleep 2
 
 # Check if any processes are still running
-REMAINING=$(pgrep -f "python.*main.py\|python.*scripts/transcode_server.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_segments/\|ffmpeg.*/tmp/transcode_stills/" | wc -l)
+REMAINING=$(pgrep -f "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_segments/\|ffmpeg.*/tmp/transcode_stills/" | wc -l)
 if [ "$REMAINING" -eq 0 ]; then
     echo "✅ All processes stopped successfully"
 else
     echo "⚠️  Some processes may still be running:"
-    pgrep -fal "python.*main.py\|python.*scripts/transcode_server.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_segments/\|ffmpeg.*/tmp/transcode_stills/" | head -5
+    pgrep -fal "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_segments/\|ffmpeg.*/tmp/transcode_stills/" | head -5
 fi
 
 echo ""

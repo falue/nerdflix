@@ -363,7 +363,7 @@ function updateUserSwitcherButton() {
     const btn = document.getElementById('user-switcher-btn');
     if (!btn) return;
     const username = UserSettings.getUsername();
-    btn.innerHTML = username ? `<img src="user/${username}/avatar.svg" alt="avatar" class="user-avatar"> ${username}` : 'User: (none)';
+    btn.innerHTML = username ? `<img src="/user/${username}/avatar.svg" alt="avatar" class="user-avatar"> ${username}` : 'User: (none)';
     btn.title='Current user';
 }
 
@@ -378,7 +378,7 @@ async function showUserSwitcher() {
 
     const listHtml = users.map(u =>
         `<li class="${u === current ? 'is-active' : ''}" data-user="${u}">
-            <img src="user/${u}/avatar.svg" alt="avatar" class="user-avatar">
+            <img src="/user/${u}/avatar.svg" alt="avatar" class="user-avatar">
             ${u}
         </li>`
     ).join('');

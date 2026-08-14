@@ -100,7 +100,7 @@ class SeriesMetadata:
 class MetadataManager:
     def __init__(self, config_path: str = "config.yaml"):
         self.config_path = config_path
-        self.cache_dir = Path("cache")
+        self.cache_dir = self._load_cache_dir()
         self.tmdb = None
         
         # Load TMDB API key
@@ -115,6 +115,20 @@ class MetadataManager:
         # Ensure cache directory exists
         self.cache_dir.mkdir(parents=True, exist_ok=True)
     
+    def _load_cache_dir(self) -> Path:
+        """Resolve the cache directory from config (`server.cache_root`).
+
+        Falls back to ./cache, which is where the TMDB cache has always
+        lived, so an incomplete config never invalidates it.
+        """
+        try:
+            import yaml
+            with open(self.config_path, 'r') as f:
+                config = yaml.safe_load(f) or {}
+            return Path((config.get('server') or {}).get('cache_root') or './cache')
+        except Exception:
+            return Path('./cache')
+
     def _load_api_key(self) -> Optional[str]:
         """Load TMDB API key from config or environment"""
         # Try environment variable first

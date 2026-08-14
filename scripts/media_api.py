@@ -1,9 +1,27 @@
 #!/usr/bin/env python3
-import io
+"""
+Media API server (port 9090)
+
+Serves everything the player needs directly to the browser — this is not
+proxied through Caddy. Route groups:
+
+  /health                        liveness
+  /open, /duration, /probe       media inspection
+  /still, /save-still,           frame stills (saved under user/<name>/stills)
+  /delete-still
+  /hls, /hls-seg/<job>/<seg>     on-demand HLS transcoding
+  /subtitles/<path>              embedded subtitle extraction as WebVTT
+  /<path>                        direct play or live MP4 transcode
+  /user, /user/<name>/...        user CRUD + per-user settings
+
+User-management logic lives in `scripts/user.py`; the routes here are thin
+wrappers that translate its exceptions into HTTP responses.
+
+See also: `main.py` (control API + WebSocket, port 5001) and the Caddyfile
+(static file serving, port 8080).
+"""
 import json
 import math
-import re
-import shutil
 import subprocess
 import os
 import errno
@@ -12,14 +30,26 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Iterator, NoReturn, Optional
 from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
-from user import create_avatar
+import user
 
 app = Flask(__name__)
+
+
+def _abort_on_user_error(exc: user.UserError) -> NoReturn:
+    """Translate a user-management exception into an HTTP error."""
+    status = {
+        user.InvalidUsername: 400,
+        user.InvalidSettingsKey: 400,
+        user.InvalidStillPath: 403,
+        user.UserNotFound: 404,
+        user.UserExists: 409,
+    }.get(type(exc), 400)
+    abort(status, str(exc))
 
 
 @app.errorhandler(HTTPException)
@@ -38,8 +68,7 @@ def _json_http_exception(exc: HTTPException):
 BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_ROOT = (BASE_DIR / "media").resolve()
 OUTPUT_ROOT = (BASE_DIR / "output").resolve()
-USER_ROOT = (BASE_DIR / "user").resolve()
-USER_ROOT.mkdir(exist_ok=True)
+USER_ROOT = user.USER_ROOT
 
 FFMPEG_BIN = "ffmpeg"
 FFPROBE_BIN = "ffprobe"
@@ -1413,26 +1442,6 @@ def still_endpoint(relative_path: str):
     return apply_cors_headers(response)
 
 
-_SAFE_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-
-
-def _sanitize_username(raw: Optional[str]) -> str:
-    candidate = (raw or "user").strip()
-    if not _SAFE_USERNAME_RE.match(candidate):
-        raise ValueError("Invalid username")
-    return candidate
-
-
-def _format_still_filename(filepath: Path, seek_time: float) -> str:
-    total_ms = int(round(max(0.0, seek_time) * 1000))
-    total_seconds, ms = divmod(total_ms, 1000)
-    hours, rem = divmod(total_seconds, 3600)
-    minutes, seconds = divmod(rem, 60)
-    timecode = f"{hours:02d}h{minutes:02d}m{seconds:02d}s{ms:03d}"
-    stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", filepath.stem).strip("_") or "still"
-    return f"{stem}__{timecode}.jpg"
-
-
 @app.route("/save-still/<path:relative_path>", methods=["POST", "OPTIONS"])
 def save_still_endpoint(relative_path: str):
     if request.method == "OPTIONS":
@@ -1452,22 +1461,18 @@ def save_still_endpoint(relative_path: str):
         abort(400, "Invalid still parameters")
 
     try:
-        username = _sanitize_username(request.args.get("username"))
-    except ValueError:
-        abort(400, "Invalid username")
+        username = user.sanitize_username(request.args.get("username") or "user")
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
 
     still_path = create_still_image(filepath, seek_time, None, None)
     if still_path is None or not still_path.exists():
         abort(415, "Failed to render still image")
 
-    user_stills_dir = (USER_ROOT / username / "stills").resolve()
-    if not str(user_stills_dir).startswith(str(USER_ROOT)):
-        abort(403, "Invalid user path")
-    user_stills_dir.mkdir(parents=True, exist_ok=True)
-
-    target_path = user_stills_dir / _format_still_filename(filepath, seek_time)
     try:
-        shutil.copyfile(still_path, target_path)
+        target_path = user.save_still(still_path, username, filepath, seek_time)
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
     except OSError:
         abort(500, "Failed to save still image")
 
@@ -1489,35 +1494,16 @@ def delete_still_endpoint(relative_path: str):
         return ("", 204, build_cors_headers())
 
     # relative_path is expected to be of the form "user/<username>/stills/<file>"
-    # (the same shape that save-still returned in payload["path"]). We resolve
-    # under BASE_DIR and verify the resulting path is inside a user's stills
-    # directory before deleting.
-    candidate = (BASE_DIR / relative_path).resolve()
+    # (the same shape that save-still returned in payload["path"]).
     try:
-        candidate.relative_to(USER_ROOT)
-    except ValueError:
-        abort(403, "Invalid still path")
-
-    # Must live inside .../<username>/stills/
-    parts = candidate.relative_to(USER_ROOT).parts
-    if len(parts) < 3 or parts[1] != "stills":
-        abort(403, "Invalid still path")
-
-    try:
-        _sanitize_username(parts[0])
-    except ValueError:
-        abort(403, "Invalid username")
-
-    if not candidate.is_file():
-        # Idempotent: already gone is OK.
-        return apply_cors_headers(jsonify({"status": "ok", "missing": True}))
-
-    try:
-        candidate.unlink()
+        deleted = user.delete_still(relative_path)
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
     except OSError:
         abort(500, "Failed to delete still image")
 
-    return apply_cors_headers(jsonify({"status": "ok"}))
+    # Idempotent: already gone is OK.
+    return apply_cors_headers(jsonify({"status": "ok", "missing": not deleted}))
 
 
 @app.route("/hls/<path:relative_path>", methods=["GET", "OPTIONS"])
@@ -1799,93 +1785,42 @@ def movie_stream(relative_path: str):
 
 
 # -----------------------------------------------------------------------------
-# User Settings
+# Users and per-user settings (logic lives in scripts/user.py)
 # -----------------------------------------------------------------------------
-
-VALID_SETTINGS_KEYS = {
-    "media_progress",
-    "media_watchlist",
-    "general_settings",
-    "keymap",
-    "capturedStills",
-    "aspect_ratio",
-    "nerdflix:hls-quality",
-}
-
-_USERNAME_RE = re.compile(r"^[a-zA-Z0-9_\- ]{1,64}$")
-
-
-def _user_dir(username: str) -> Path:
-    if not _USERNAME_RE.match(username):
-        abort(400, "Invalid username")
-    p = (USER_ROOT / username).resolve()
-    if not str(p).startswith(str(USER_ROOT)):
-        abort(400, "Invalid username")
-    return p
-
-
-def _settings_file(username: str, key: str) -> Path:
-    if key not in VALID_SETTINGS_KEYS:
-        abort(400, f"Invalid settings key: {key}")
-    safe_filename = key.replace(":", "_") + ".json"
-    return _user_dir(username) / safe_filename
-
 
 @app.route("/user", methods=["GET"])
 def list_users():
     """List all available usernames."""
-    users = []
-    if USER_ROOT.is_dir():
-        for entry in sorted(USER_ROOT.iterdir()):
-            if entry.is_dir() and _USERNAME_RE.match(entry.name):
-                users.append(entry.name)
-    return jsonify({"users": users})
+    return jsonify({"users": user.list_users()})
 
 
 @app.route("/user", methods=["POST"])
 def create_user():
     """Create a new user directory."""
     data = request.get_json(force=True, silent=True) or {}
-    username = (data.get("username") or "").strip()
-    if not username or not _USERNAME_RE.match(username):
-        abort(400, "Invalid username (letters, numbers, spaces, hyphens, underscores; max 64 chars)")
-    user_dir = _user_dir(username)
-    if user_dir.is_dir():
-        abort(409, "User already exists")
-    user_dir.mkdir(parents=True, exist_ok=True)
-    create_avatar(f"{user_dir}/avatar.svg", username)
+    try:
+        username = user.create_user(data.get("username") or "")
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
     return jsonify({"ok": True, "username": username}), 201
 
 
 @app.route("/user/<username>/settings", methods=["GET"])
 def get_all_settings(username: str):
     """Get all settings for a user."""
-    user_dir = _user_dir(username)
-    if not user_dir.is_dir():
-        abort(404, "User not found")
-    result = {}
-    for key in VALID_SETTINGS_KEYS:
-        safe_filename = key.replace(":", "_") + ".json"
-        fpath = user_dir / safe_filename
-        if fpath.is_file():
-            try:
-                result[key] = json.loads(fpath.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                pass
-    return jsonify(result)
+    try:
+        return jsonify(user.read_all_settings(username))
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
 
 
 @app.route("/user/<username>/settings/<key>", methods=["GET"])
 def get_setting(username: str, key: str):
     """Get a single settings key for a user."""
-    fpath = _settings_file(username, key)
-    if not fpath.is_file():
-        return jsonify(None)
     try:
-        data = json.loads(fpath.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        data = None
-    return jsonify(data)
+        return jsonify(user.read_setting(username, key))
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
 
 
 @app.route("/user/<username>/settings/<key>", methods=["PUT", "POST", "OPTIONS"])
@@ -1893,31 +1828,21 @@ def put_setting(username: str, key: str):
     """Save a single settings key for a user. Null deletes the key."""
     if request.method == "OPTIONS":
         return ("", 204)
-    fpath = _settings_file(username, key)
-    data = request.get_json(force=True, silent=True)
-    if data is None:
-        if fpath.is_file():
-            fpath.unlink()
-    else:
-        fpath.parent.mkdir(parents=True, exist_ok=True)
-        fpath.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        user.write_setting(username, key, request.get_json(force=True, silent=True))
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
     return jsonify({"ok": True})
 
 
 @app.route("/user/<username>/import", methods=["POST"])
 def import_user_data(username: str):
     """Import a full export blob (old format) into a user's settings."""
-    user_dir = _user_dir(username)
-    user_dir.mkdir(parents=True, exist_ok=True)
     payload = request.get_json(force=True, silent=True) or {}
-    data = payload.get("data") or payload
-    imported = 0
-    for key in VALID_SETTINGS_KEYS:
-        if key in data:
-            safe_filename = key.replace(":", "_") + ".json"
-            fpath = user_dir / safe_filename
-            fpath.write_text(json.dumps(data[key], ensure_ascii=False, indent=1), encoding="utf-8")
-            imported += 1
+    try:
+        imported = user.import_settings(username, payload.get("data") or payload)
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
     return jsonify({"ok": True, "imported": imported})
 
 

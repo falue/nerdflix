@@ -24,7 +24,7 @@ class SubtitleManager:
         
         self.subtitle_formats = self.config['subtitle_formats']
         self.media_root = Path(self.config['server']['media_root'])
-        self.output_root = Path(self.config['server']['output_root'])
+        self.site_root = Path(self.config['server'].get('site_root', '.'))
 
         cfg_os = self.config.get('opensubtitles', {}) if isinstance(self.config, dict) else {}
 
@@ -577,7 +577,7 @@ class SubtitleManager:
             
             if self.convert_to_vtt(input_path, str(vtt_path)):
                 # Create relative URL path
-                rel_path = vtt_path.relative_to(self.output_root)
+                rel_path = vtt_path.relative_to(self.site_root)
                 url_path = "/" + str(rel_path).replace(os.sep, "/")
                 
                 processed_subtitles.append({
@@ -642,7 +642,7 @@ class SubtitleManager:
                 extract_result = subprocess.run(extract_cmd, capture_output=True, text=True)
                 
                 if extract_result.returncode == 0:
-                    rel_path = output_path.relative_to(self.output_root)
+                    rel_path = output_path.relative_to(self.site_root)
                     url_path = "/" + str(rel_path).replace(os.sep, "/")
                     
                     extracted_subtitles.append({

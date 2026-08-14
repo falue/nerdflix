@@ -28,18 +28,34 @@ See `INSTALL.md` for details.
 ./generate.sh   # One-shot HTML regeneration
 ```
 
-### Ports
-| Port | Service |
-|------|---------|
-| 8080 | Caddy (HTML + media files) |
-| 5001 | Flask media server / WebSocket |
-| 9090 | Transcode server (ffmpeg / HLS) |
+## Architecture
+Three processes run side by side — "server" means something different in each case:
+
+| Port | Process | Role |
+|------|---------|------|
+| 8080 | Caddy (`Caddyfile`) | The actual web server: serves generated HTML, `static/`, and `media/`, and reverse-proxies `/api/*` to port 5001 |
+| 5001 | `main.py` | Control server: orchestration API (`/api/reboot`, `/api/shutdown`, `/api/roles`, `/api/similar`) + status WebSocket + file watcher |
+| 9090 | `scripts/media_api.py` | Media API: probe, duration, stills, HLS, subtitles, live transcode, and user/settings CRUD. The browser calls it **directly**, not through Caddy |
+
+Supporting modules under `scripts/`: `crawler.py` (scan media), `metadata.py` (TMDB),
+`generator.py` (render HTML), `subtitles.py`, `user.py` (all user/profile logic),
+`watcher.py`, `transcoder.py`, `thumbnails.py`.
+
+### Paths
+Configured in `config.yaml` under `server:`
+
+| Key | Default | Contents |
+|-----|---------|----------|
+| `media_root` | `./media` | Your video library (also where posters, `.nfo` and `.vtt` files land) |
+| `site_root`  | `.`       | Generated `index.html`, `movies.html`, `series.html`, `api/`. **Must match Caddy's root** |
+| `cache_root` | `./cache` | TMDB cache (`cache/tmdb`), thumbnails, transcoded output |
+| `user_root`  | `./user`  | Per-user profiles, settings, saved stills, and global `role_settings.json` |
 
 ### Logs
 ```bash
-tail -f /tmp/media_server.log
-tail -f /tmp/transcode_server.log
-tail -f logs/caddy.log
+tail -f /tmp/media_server.log   # control server (5001)
+tail -f /tmp/media_api.log      # media API server (9090)
+tail -f logs/caddy.log          # Caddy (8080)
 ```
 
 ## Adding Media
@@ -67,7 +83,7 @@ media/
     ├── ..
 ```
 
-**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the transcode server (`scripts/transcode_server.py`, port 9090) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT.
+**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the media API server (`scripts/media_api.py`, port 9090) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT.
 
 **Best folder names:** Folder name `Movie Name (Year)` - TMDB uses this for matching. Name of the video file does not matter. Remove any additional information like resolution, codec, etc. for best matching.
 
@@ -103,5 +119,5 @@ Included in the `start.command` script:
 - **Generator:** Generates main index file and files for each movie/series
 - **Crawler:** Auto-scans media folders every 30 seconds, finds poster, fanart and generates metadata
 - **Subtitles:** Auto-extracts from `.mkv` files and/or downloads from OpenSubtitles. Looks for original language first, then `EN` and third a user defined lang - `DE` as default (change in `config.yaml` - key `metadata.preferred_subtitle_languages`).
-- **Transcode server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Runs on port 9090.
+- **Media API server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Also handles stills and user profiles/settings. Runs on port 9090.
 - **index.html:** Auto-generated, view-only (don't edit - edit `templates/index.html` instead)

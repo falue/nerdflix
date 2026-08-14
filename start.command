@@ -27,7 +27,7 @@ fi
 # Kill any existing processes
 echo "🛑 Stopping any existing processes..."
 pkill -f "python.*main.py" 2>/dev/null || true
-pkill -f "python.*scripts/transcode_server.py" 2>/dev/null || true
+pkill -f "python.*scripts/media_api.py" 2>/dev/null || true
 pkill -f "caddy" 2>/dev/null || true
 pkill -f "python.*http.server" 2>/dev/null || true
 sleep 2
@@ -81,15 +81,15 @@ IP="192.168.1.211"
 export NERDFLIX_NETWORK_IP="$IP"
 export NERDFLIX_NETWORK_PORT="8080"
 
-# Start Python media server with watcher and WebSocket
-echo "🎬 Starting Python media server with file watcher..."
+# Start the control server (orchestration API + WebSocket) with the watcher
+echo "🎬 Starting Python control server with file watcher..."
 $PYTHON3 main.py server --no-caddy > /tmp/media_server.log 2>&1 &
 MEDIA_SERVER_PID=$!
 
-# Start transcode server
-echo "🎞️  Starting transcode server..."
-$PYTHON3 scripts/transcode_server.py > /tmp/transcode_server.log 2>&1 &
-TRANSCODE_SERVER_PID=$!
+# Start media API server (probe/still/HLS/stream/users)
+echo "🎞️  Starting media API server..."
+$PYTHON3 scripts/media_api.py > /tmp/media_api.log 2>&1 &
+MEDIA_API_PID=$!
 
 # Wait a moment for media server to start
 sleep 3
@@ -105,12 +105,12 @@ else
     exit 1
 fi
 
-if kill -0 $TRANSCODE_SERVER_PID 2>/dev/null; then
-    echo "✅ Transcode server started (PID: $TRANSCODE_SERVER_PID)"
-    echo "🎞️  Transcode server is running at: http://localhost:9090"
+if kill -0 $MEDIA_API_PID 2>/dev/null; then
+    echo "✅ Media API server started (PID: $MEDIA_API_PID)"
+    echo "🎞️  Media API server is running at: http://localhost:9090"
 else
-    echo "❌ Transcode server failed to start"
-    echo "Check logs: tail -f /tmp/transcode_server.log"
+    echo "❌ Media API server failed to start"
+    echo "Check logs: tail -f /tmp/media_api.log"
     exit 1
 fi
 
@@ -141,8 +141,8 @@ if curl -s "http://localhost:8080" > /dev/null; then
     echo "� File watcher is monitoring for changes"
     echo "�📱 Access from other devices using your IP address"
     echo "🛑 Run './stop.command' to stop all services"
-    echo "📋 Media server logs: tail -f /tmp/media_server.log"
-    echo "📋 Transcode server logs: tail -f /tmp/transcode_server.log"
+    echo "📋 Control server logs:   tail -f /tmp/media_server.log"
+    echo "📋 Media API server logs: tail -f /tmp/media_api.log"
     
     # Show IP addresses (detected above, shared with the backend via env var)
     echo ""

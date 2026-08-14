@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
-Media Library Main Application
-Orchestrates all components and provides main interface
+Media Library Main Application — control server (port 5001)
+
+Orchestrates the crawler/generator/watcher components and exposes the
+control API (/api/reboot, /api/shutdown, /api/roles, /api/similar) plus the
+status WebSocket. Caddy (port 8080) reverse-proxies /api/* here.
+
+The media API (probe/still/HLS/stream/users) is a separate process:
+`scripts/media_api.py` on port 9090, which the browser calls directly.
 """
 
 import os
@@ -36,6 +42,7 @@ from scripts.subtitles import SubtitleManager
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts.thumbnails import ThumbnailGenerator
+from scripts import user
 
 class MediaLibraryApp:
     """Main application class"""
@@ -61,11 +68,13 @@ class MediaLibraryApp:
         self.crawler.set_status_callback(self.emit_status)  # Set status callback
         
         self.metadata_manager = MetadataManager(config_path)
-        # NOTE: positional args are (config_path, output_root). Passing "." as
+        # NOTE: positional args are (config_path, site_root). Passing "." as
         # the first arg left self.config empty and self.config_path pointing at
         # a directory, which broke anything that reads from the YAML (e.g. the
         # `roles` section used by the details/cards role buckets).
-        self.generator = HTMLGenerator(config_path, ".")
+        # site_root must match Caddy's document root so generated URLs resolve.
+        site_root = (self.config.get('server') or {}).get('site_root') or '.'
+        self.generator = HTMLGenerator(config_path, site_root)
         self.generator.set_status_callback(self.emit_status)  # Set status callback
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
@@ -254,14 +263,7 @@ print("✅ Reboot process completed")
                 ]
                 valid_ids = {r['id'] for r in avail_simple}
 
-                user_root = (self.config.get('server') or {}).get('user_root') or './user'
-                settings_path = Path(user_root) / 'role_settings.json'
-                user_settings = {}
-                if settings_path.exists():
-                    try:
-                        user_settings = json.loads(settings_path.read_text(encoding='utf-8')) or {}
-                    except Exception:
-                        user_settings = {}
+                user_settings = user.read_role_settings()
 
                 def merged(place):
                     ids = user_settings.get(place)
@@ -438,12 +440,7 @@ print("✅ Reboot process completed")
                     continue
                 cleaned[place] = [rid for rid in ids if rid in valid_ids]
 
-            user_root = (self.config.get('server') or {}).get('user_root') or './user'
-            settings_dir = Path(user_root)
-            settings_dir.mkdir(parents=True, exist_ok=True)
-            settings_path = settings_dir / 'role_settings.json'
-            with open(settings_path, 'w', encoding='utf-8') as f:
-                json.dump(cleaned, f, indent=2)
+            user.write_role_settings(cleaned)
 
             # Invalidate the generator's cached role settings so the next
             # regenerate picks them up without restarting the server.

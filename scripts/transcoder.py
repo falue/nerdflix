@@ -75,7 +75,7 @@ class TranscodeManager:
         
         # Directories
         self.media_root = Path(self.config['server']['media_root'])
-        self.transcode_root = Path(self.config['server']['output_root']) / "transcoded"
+        self.transcode_root = Path(self.config['server'].get('cache_root', './cache')) / "transcoded"
         self.transcode_root.mkdir(parents=True, exist_ok=True)
     
     def start(self):

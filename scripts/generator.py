@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager, CastMember
 from scripts.subtitles import SubtitleManager
+from scripts import user
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
     """Return display dimensions, factoring in the sample aspect ratio.
@@ -69,9 +70,9 @@ class CastMemberEncoder(json.JSONEncoder):
 class HTMLGenerator:
     """Generates static HTML pages for the media library"""
     
-    def __init__(self, config_path: str = "config.yaml", output_root: str = "."):
+    def __init__(self, config_path: str = "config.yaml", site_root: str = "."):
         self.config_path = config_path
-        self.output_root = Path(output_root)
+        self.site_root = Path(site_root)
         self.static_dir = Path("static")
         self.template_dir = Path("templates")
         self.templates_dir = Path('templates')
@@ -91,7 +92,7 @@ class HTMLGenerator:
         except Exception:
             self.config = {}
 
-        print(f"HTML Generator initialized with output root: {self.output_root}")
+        print(f"HTML Generator initialized with site root: {self.site_root}")
         
         # Setup Jinja2 environment
         self.jinja_env = Environment(
@@ -181,15 +182,7 @@ class HTMLGenerator:
             ordered_ids.append(rid)
 
         # Global role overrides — shared across all users.
-        user_root = (self.config.get('server') or {}).get('user_root') or './user'
-        settings_path = Path(user_root) / 'role_settings.json'
-        user_settings = {}
-        try:
-            if settings_path.exists():
-                user_settings = json.loads(settings_path.read_text(encoding='utf-8')) or {}
-        except Exception as e:
-            print(f"Warning: failed to read {settings_path}: {e}")
-            user_settings = {}
+        user_settings = user.read_role_settings()
 
         def select(place):
             ids = user_settings.get(place)
@@ -788,7 +781,7 @@ class HTMLGenerator:
     
     def _get_tmdb_cache_path(self) -> Path:
         """Get the path for the TMDB cache file"""
-        return self.output_root / '.tmdb_cache.json'
+        return self.site_root / '.tmdb_cache.json'
     
     def _get_cache_version(self) -> str:
         """Get current cache version to invalidate when functionality changes"""
@@ -838,7 +831,7 @@ class HTMLGenerator:
 
     def copy_static_files(self):
         """Copy static files to output directory"""
-        static_output = self.output_root / 'static'
+        static_output = self.site_root / 'static'
         
         # Create static directory if it doesn't exist
         if not static_output.exists():
@@ -1199,7 +1192,7 @@ class HTMLGenerator:
         # Check for downloaded poster in media folder first
         media_poster = Path(item.path) / "poster.jpg"
         if media_poster.exists():
-            rel_path = os.path.relpath(str(media_poster), self.output_root)
+            rel_path = os.path.relpath(str(media_poster), self.site_root)
             poster_url = "/" + rel_path.replace(os.sep, "/")
         elif hasattr(metadata, 'poster_url') and metadata.poster_url:
             if metadata.poster_url.startswith('/static/images/'):
@@ -1215,7 +1208,7 @@ class HTMLGenerator:
         fanart_url = None
         media_fanart = Path(item.path) / "fanart.jpg"
         if media_fanart.exists():
-            rel_path = os.path.relpath(str(media_fanart), self.output_root)
+            rel_path = os.path.relpath(str(media_fanart), self.site_root)
             fanart_url = "/" + rel_path.replace(os.sep, "/")
 
         # Add cache-busting parameters to local images using .added_at timestamp
@@ -1408,7 +1401,7 @@ class HTMLGenerator:
             'video_files': [
                 {
                     'filename': vf.filename,
-                    'path': "/" + quote(os.path.relpath(vf.path, self.output_root / "media").replace(os.sep, "/"), safe="/"),
+                    'path': "/" + quote(os.path.relpath(vf.path, self.site_root / "media").replace(os.sep, "/"), safe="/"),
                     'size': vf.size,
                     'format': vf.format,
                     'season': vf.season,
@@ -1421,7 +1414,7 @@ class HTMLGenerator:
                 for vf in item.video_files
             ],
             'subtitle_files': [
-                "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+                "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
                 for sub in item.subtitle_files
             ],
             'subtitle_tracks': [],
@@ -1438,7 +1431,7 @@ class HTMLGenerator:
                 lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower())
             else:
                 lang = 'undefined'
-            track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+            track_path = "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
             label = self.subtitle_manager.create_subtitle_label(lang, False)
             tracks.append({'path': track_path, 'lang': lang, 'label': label})
         processed['subtitle_tracks'] = tracks
@@ -1463,7 +1456,7 @@ class HTMLGenerator:
                             lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower())
                         else:
                             lang = 'undefined'
-                        track_path = "/" + os.path.relpath(sub, self.output_root).replace(os.sep, "/")
+                        track_path = "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
                         label = self.subtitle_manager.create_subtitle_label(lang, False)
                         ep_tracks.append({'path': track_path, 'lang': lang, 'label': label})
 
@@ -1475,7 +1468,7 @@ class HTMLGenerator:
                         'season': video_file.season,
                         'episode': video_file.episode,
                         'title': ep_title,
-                        'path': "/" + quote(os.path.relpath(video_file.path, self.output_root / "media").replace(os.sep, "/"), safe="/"),
+                        'path': "/" + quote(os.path.relpath(video_file.path, self.site_root / "media").replace(os.sep, "/"), safe="/"),
                         'filename': video_file.filename,
                         'format': video_file.format,
                         'subtitle_tracks': ep_tracks,
@@ -1585,13 +1578,13 @@ class HTMLGenerator:
         
         # Write HTML file (overwrite if exists)
         try:
-            with open(self.output_root / 'index.html', 'w', encoding='utf-8') as f:
+            with open(self.site_root / 'index.html', 'w', encoding='utf-8') as f:
                 f.write(html)
             print("Generated: index.html")
         except OSError as e:
             print(f"Error writing index.html: {e}")
             # Try to remove and recreate
-            index_path = self.output_root / 'index.html'
+            index_path = self.site_root / 'index.html'
             if index_path.exists():
                 index_path.unlink()
             with open(index_path, 'w', encoding='utf-8') as f:
@@ -1617,13 +1610,13 @@ class HTMLGenerator:
         
         # Write HTML file (overwrite if exists)
         try:
-            with open(self.output_root / 'movies.html', 'w', encoding='utf-8') as f:
+            with open(self.site_root / 'movies.html', 'w', encoding='utf-8') as f:
                 f.write(html)
             print("Generated: movies.html")
         except OSError as e:
             print(f"Error writing movies.html: {e}")
             # Try to remove and recreate
-            movies_path = self.output_root / 'movies.html'
+            movies_path = self.site_root / 'movies.html'
             if movies_path.exists():
                 movies_path.unlink()
             with open(movies_path, 'w', encoding='utf-8') as f:
@@ -1649,13 +1642,13 @@ class HTMLGenerator:
         
         # Write HTML file (overwrite if exists)
         try:
-            with open(self.output_root / 'series.html', 'w', encoding='utf-8') as f:
+            with open(self.site_root / 'series.html', 'w', encoding='utf-8') as f:
                 f.write(html)
             print("Generated: series.html")
         except OSError as e:
             print(f"Error writing series.html: {e}")
             # Try to remove and recreate
-            series_path = self.output_root / 'series.html'
+            series_path = self.site_root / 'series.html'
             if series_path.exists():
                 series_path.unlink()
             with open(series_path, 'w', encoding='utf-8') as f:
@@ -1799,7 +1792,7 @@ class HTMLGenerator:
     
     def _generate_series_pages(self, item: Dict, series_template):
         """Generate series pages with proper season folders and episode metadata"""
-        series_dir = self.output_root / 'media' / 'series' / item['id']
+        series_dir = self.site_root / 'media' / 'series' / item['id']
         series_dir.mkdir(parents=True, exist_ok=True)
         
         # Use the passed item (which should have cast/crew data) instead of creating new data
@@ -2105,7 +2098,7 @@ class HTMLGenerator:
     
     def generate_api_data(self, media_data: Dict[str, Any]):
         """Generate API data for JavaScript"""
-        api_dir = self.output_root / 'api'
+        api_dir = self.site_root / 'api'
         api_dir.mkdir(exist_ok=True)
         
         # Generate individual media files
@@ -2126,7 +2119,7 @@ class HTMLGenerator:
                     json.dump(item, f, indent=2, cls=CastMemberEncoder)
                 print(f"Generated: {api_file} (recreated)")
         
-        print("Generated API data: output/api")
+        print(f"Generated API data: {api_dir}")
     
     def _clean_specific_folder(self, specific_folder: str):
         """Clean existing HTML and NFO files for specific folder"""
@@ -2140,7 +2133,7 @@ class HTMLGenerator:
             # Create the same ID structure as in load_media_data
             item_id = f"{item.title} ({item.year})" if item.year else item.title
             # Delete HTML files
-            media_dir = self.output_root / 'media' / ('movies' if not item.is_series else 'series') / item_id
+            media_dir = self.site_root / 'media' / ('movies' if not item.is_series else 'series') / item_id
             if media_dir.exists():
                 html_file = media_dir / 'index.html'
                 if html_file.exists():
@@ -2164,7 +2157,7 @@ class HTMLGenerator:
         print("Starting HTML generation...")
 
         # Always re-read roles + user role overrides from disk so edits to
-        # config.yaml or user/user/role_settings.json take effect without
+        # config.yaml or user/role_settings.json take effect without
         # restarting the server.
         self._role_settings_cache = None
         self._company_to_items = None

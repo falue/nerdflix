@@ -463,7 +463,7 @@ class MediaManager:
             if self.status_callback:
                 self.status_callback('generating', f'Removing {item_id}...')
             
-            output_item_dir = self.generator.output_root / item_id
+            output_item_dir = self.generator.site_root / item_id
             
             if output_item_dir.exists():
                 import shutil

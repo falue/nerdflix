@@ -20,8 +20,7 @@ class ThumbnailGenerator:
             self.config = yaml.safe_load(f)
         
         self.media_root = Path(self.config['server']['media_root'])
-        self.output_root = Path(self.config['server']['output_root'])
-        self.cache_root = Path(self.config['server']['cache_root'])
+        self.cache_root = Path(self.config['server'].get('cache_root', './cache'))
         
         # Thumbnail settings
         self.thumbnail_size = (300, 450)  # Standard movie poster ratio
@@ -29,7 +28,7 @@ class ThumbnailGenerator:
         
         # Ensure directories exist
         self.cache_root.mkdir(parents=True, exist_ok=True)
-        self.thumbnails_dir = self.output_root / "thumbnails"
+        self.thumbnails_dir = self.cache_root / "thumbnails"
         self.thumbnails_dir.mkdir(parents=True, exist_ok=True)
     
     def generate_video_thumbnail(self, video_path: str, output_path: str, timestamp: float = None) -> bool:
