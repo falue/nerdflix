@@ -15,7 +15,6 @@ import shutil
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Union
 from datetime import datetime
-from dataclasses import asdict
 from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
@@ -27,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 # Import media components
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
-from scripts.metadata import MetadataManager, CastMember
+from scripts.metadata import MetadataManager
 from scripts.subtitles import SubtitleManager
 from scripts import user
 
@@ -59,13 +58,6 @@ def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
         disp_h = int(round(coded_h * den / num / 2)) * 2
     return disp_w, disp_h
 
-
-class CastMemberEncoder(json.JSONEncoder):
-    """Custom JSON encoder for CastMember objects"""
-    def default(self, obj):
-        if isinstance(obj, CastMember):
-            return asdict(obj)
-        return super().default(obj)
 
 class HTMLGenerator:
     """Generates static HTML pages for the media library"""
@@ -779,56 +771,6 @@ class HTMLGenerator:
         else:
             return f"{minutes}m"
     
-    def _get_tmdb_cache_path(self) -> Path:
-        """Get the path for the TMDB cache file"""
-        return self.site_root / '.tmdb_cache.json'
-    
-    def _get_cache_version(self) -> str:
-        """Get current cache version to invalidate when functionality changes"""
-        return "v2.0"  # Increment when similar items functionality changes
-    
-    def _load_tmdb_cache(self) -> Dict[str, Any]:
-        """Load TMDB mapping from cache if available and not too old"""
-        cache_path = self._get_tmdb_cache_path()
-        if cache_path.exists():
-            try:
-                with open(cache_path, 'r', encoding='utf-8') as f:
-                    cache_data = json.load(f)
-                
-                # Check cache version first
-                cache_version = cache_data.get('version', '')
-                current_version = self._get_cache_version()
-                if cache_version != current_version:
-                    print(f"Cache version mismatch (cache: {cache_version}, current: {current_version}), rebuilding...")
-                    return {}
-                
-                # Check if cache is less than 1 hour old (3600 seconds)
-                cache_time = cache_data.get('timestamp', 0)
-                current_time = time.time()
-                if current_time - cache_time < 3600:  # 1 hour cache
-                    tmdb_mapping = cache_data.get('tmdb_to_local', {})
-                    print(f"Using cached TMDB mapping ({len(tmdb_mapping)} items, version {current_version})")
-                    return tmdb_mapping
-            except Exception as e:
-                print(f"Error loading TMDB cache: {e}")
-        
-        return {}
-    
-    def _save_tmdb_cache(self, tmdb_to_local: Dict[str, Any]):
-        """Save TMDB mapping to cache"""
-        cache_path = self._get_tmdb_cache_path()
-        try:
-            cache_data = {
-                'version': self._get_cache_version(),
-                'timestamp': time.time(),
-                'tmdb_to_local': tmdb_to_local
-            }
-            with open(cache_path, 'w', encoding='utf-8') as f:
-                json.dump(cache_data, f, indent=2)
-            print(f"Saved TMDB cache with {len(tmdb_to_local)} items (version {self._get_cache_version()})")
-        except Exception as e:
-            print(f"Error saving TMDB cache: {e}")
-
     def copy_static_files(self):
         """Copy static files to output directory"""
         static_output = self.site_root / 'static'
@@ -878,14 +820,11 @@ class HTMLGenerator:
         all_decades = set()
         processed_items = []
         
-        # Create TMDB ID to local media mapping for similar items lookup
-        # IMPORTANT: Build mapping from ALL media items, not just filtered ones
-        tmdb_to_local = {}
-        
-        # Try to load from cache first
-        tmdb_to_local = self._load_tmdb_cache()
-        
-        # Always rebuild cache to ensure completeness for similar items
+        # Create TMDB ID to local media mapping for similar items lookup.
+        # IMPORTANT: built from ALL media items, not just filtered ones, and
+        # always rebuilt so the similar-items links stay complete. The
+        # underlying TMDB responses are still cached in cache/tmdb, so this
+        # costs no extra API calls.
         print("Building complete TMDB mapping for similar items...")
         tmdb_to_local = {}
         # First pass: build the complete TMDB mapping from all library items
@@ -915,9 +854,6 @@ class HTMLGenerator:
                     'type': 'series' if item.is_series else 'movie',
                     'year': item.year
                 }
-        
-        # Save to cache for future use
-        self._save_tmdb_cache(tmdb_to_local)
         
         print(f"TMDB mapping ready with {len(tmdb_to_local)} items")
 
@@ -2096,31 +2032,6 @@ class HTMLGenerator:
             import traceback
             traceback.print_exc()
     
-    def generate_api_data(self, media_data: Dict[str, Any]):
-        """Generate API data for JavaScript"""
-        api_dir = self.site_root / 'api'
-        api_dir.mkdir(exist_ok=True)
-        
-        # Generate individual media files
-        for item in media_data['media_items']:
-            api_file = api_dir / f"media/{item['id']}.json"
-            api_file.parent.mkdir(parents=True, exist_ok=True)
-            
-            # Write API file (overwrite if exists)
-            try:
-                with open(api_file, 'w', encoding='utf-8') as f:
-                    json.dump(item, f, indent=2, cls=CastMemberEncoder)
-            except OSError as e:
-                print(f"Error writing API file {api_file}: {e}")
-                # Try to remove and recreate
-                if api_file.exists():
-                    api_file.unlink()
-                with open(api_file, 'w', encoding='utf-8') as f:
-                    json.dump(item, f, indent=2, cls=CastMemberEncoder)
-                print(f"Generated: {api_file} (recreated)")
-        
-        print(f"Generated API data: {api_dir}")
-    
     def _clean_specific_folder(self, specific_folder: str):
         """Clean existing HTML and NFO files for specific folder"""
         print(f"Cleaning existing files for: {specific_folder}")
@@ -2180,7 +2091,6 @@ class HTMLGenerator:
         self.generate_series_page(media_data)
         # generate_media_pages filters internally when specific_folder is set
         self.generate_media_pages(media_data, specific_folder)
-        self.generate_api_data(media_data)
 
         print("HTML generation complete!")
     
@@ -2199,7 +2109,6 @@ class HTMLGenerator:
         self.generate_index_page(media_data)
         self.generate_movies_page(media_data)
         self.generate_series_page(media_data)
-        self.generate_api_data(media_data)
         
         print("Index pages updated!")
 

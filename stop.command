@@ -54,11 +54,9 @@ echo "🧹 Cleaning up..."
 rm -f /tmp/media_server.log
 rm -f /tmp/media_api.log
 
-# Clear generated API data to prevent stale data issues.
 # NOTE: cache/tmdb is preserved across restarts so the UI works offline.
 #       start.command aborts if cache/ grows beyond a sane size.
 echo "🗑️  Clearing cache..."
-rm -rf api/* 2>/dev/null && echo "✅ API cache cleared" || echo "ℹ️  API cache already empty"
 find . -name "*.pyc" -delete 2>/dev/null && echo "✅ Python bytecode cleared" || echo "ℹ️  No Python bytecode to clear"
 find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null && echo "✅ Python cache directories cleared" || echo "ℹ️  No Python cache directories to clear"
 

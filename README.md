@@ -39,7 +39,7 @@ Three processes run side by side — "server" means something different in each 
 
 Supporting modules under `scripts/`: `crawler.py` (scan media), `metadata.py` (TMDB),
 `generator.py` (render HTML), `subtitles.py`, `user.py` (all user/profile logic),
-`watcher.py`, `transcoder.py`, `thumbnails.py`.
+`watcher.py`, `transcoder.py`.
 
 ### Paths
 Configured in `config.yaml` under `server:`
@@ -47,8 +47,8 @@ Configured in `config.yaml` under `server:`
 | Key | Default | Contents |
 |-----|---------|----------|
 | `media_root` | `./media` | Your video library (also where posters, `.nfo` and `.vtt` files land) |
-| `site_root`  | `.`       | Generated `index.html`, `movies.html`, `series.html`, `api/`. **Must match Caddy's root** |
-| `cache_root` | `./cache` | TMDB cache (`cache/tmdb`), thumbnails, transcoded output |
+| `site_root`  | `.`       | Generated `index.html`, `movies.html`, `series.html`. **Must match Caddy's root** |
+| `cache_root` | `./cache` | TMDB metadata cache (`cache/tmdb`), transcoded output |
 | `user_root`  | `./user`  | Per-user profiles, settings, saved stills, and global `role_settings.json` |
 
 ### Logs

@@ -41,7 +41,6 @@ from scripts.generator import HTMLGenerator
 from scripts.subtitles import SubtitleManager
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
-from scripts.thumbnails import ThumbnailGenerator
 from scripts import user
 
 class MediaLibraryApp:
@@ -78,7 +77,6 @@ class MediaLibraryApp:
         self.generator.set_status_callback(self.emit_status)  # Set status callback
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
-        self.thumbnail_generator = ThumbnailGenerator(config_path)
         
         # Initialize watcher and media manager
         self.media_manager = MediaManager(self.crawler, self.generator, self.transcoder)
@@ -595,11 +593,6 @@ print("✅ Reboot process completed")
         if not media_items:
             print("No media items found. Make sure your media directory contains video files.")
             return []
-        
-        # Generate thumbnails (disabled for performance)
-        # print("Generating thumbnails...")
-        # self.thumbnail_generator.batch_generate_thumbnails(media_items)
-        # print("Thumbnail generation completed")
         
         print("Initial scan completed!")
         return media_items

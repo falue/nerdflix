@@ -42,17 +42,14 @@ ehthumbs.db
 Thumbs.db
 
 # Project specific
-api/
 media/
 cache/
 user/
 logs/
 transcoded/
-thumbnails/
 .windsurf/
 .devin/
 _tools/
-.tmdb_cache.json
 P/
 
 # Temporary files

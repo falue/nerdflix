@@ -175,7 +175,7 @@ def list_users() -> List[str]:
 
 
 def create_user(username: str) -> str:
-    """Create a user directory and its avatar. Returns the clean username."""
+    """Create a user directory and its git adddddd. Returns the clean username."""
     clean = sanitize_username(username)
     directory = user_dir(clean)
     if directory.is_dir():

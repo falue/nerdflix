@@ -4,7 +4,7 @@ server:
   port: 8080
   media_root: "./media"
   site_root: "."          # generated HTML + /api live here; must match Caddy's root
-  cache_root: "./cache"   # tmdb cache, thumbnails, transcoded output
+  cache_root: "./cache"   # tmdb metadata cache, transcoded output
   user_root: "./user"
 
 # TMDB API Configuration
@@ -123,7 +123,6 @@ roles:
 # Metadata
 metadata:
   cache_duration: 86400  # 24 hours in seconds
-  fallback_thumbnails: true
   download_posters: true
   download_fanart: true
   download_cast_images: true
