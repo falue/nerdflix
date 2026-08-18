@@ -101,11 +101,11 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
         
-        // Handle Enter key activation
-        document.addEventListener('sn:enter-down', (e) => {
-            console.log('Enter key pressed on:', e.target, e.target.tagName);
-            const element = e.target;
-            
+        // Activate whatever currently holds focus. Shared by Enter
+        // (sn:enter-down) and Space so both keys behave identically.
+        function activateElement(element) {
+            if (!element) return;
+
             if (element.tagName === 'A' && element.href) {
                 console.log('Activating link:', element.href);
                 // Activate links
@@ -158,8 +158,44 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 console.log('Something else: ', element, element.tagName, element.className);
             }
+        }
+
+        // Handle Enter key activation
+        document.addEventListener('sn:enter-down', (e) => {
+            console.log('Enter key pressed on:', e.target, e.target.tagName);
+            activateElement(e.target);
         });
-        
+
+        // Elements the browser already does something sensible with on space:
+        // buttons click, summaries toggle, form fields type/open. We must not
+        // hijack those.
+        const NATIVE_SPACE_TAGS = ['INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'BUTTON', 'SUMMARY', 'LABEL'];
+
+        // Handle Space key activation. The remaining focusable elements are
+        // <a>s and <div>s (media items), which the browser doesn't activate on
+        // space — it scrolls the page instead — so we activate them ourselves,
+        // through the same path as Enter. Space stays with the video player
+        // when the player is focused, when nothing is focused, or while the
+        // video is playing: keyboard.js turns those into play/pause.
+        document.addEventListener('keydown', (e) => {
+            if (e.code !== 'Space' && e.key !== ' ') return;
+            if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+
+            const element = document.activeElement;
+            if (!element || element === document.body) return;
+            if (NATIVE_SPACE_TAGS.includes(element.tagName) || element.isContentEditable) return;
+
+            const video = document.querySelector('video.allWebPlayer');
+            if (video) {
+                const container = video.closest('.allWebPlayer-container') || video.parentElement;
+                if (element === video || (container && (element === container || container.contains(element)))) return;
+                if (!video.paused) return;
+            }
+
+            e.preventDefault();
+            activateElement(element);
+        });
+
         // No auto-focus on load - user wants clean page load
         console.log('Spatial navigation initialized');
     } else {

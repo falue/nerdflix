@@ -374,6 +374,11 @@ function setupGlobalKeyboardShortcuts() {
                 case 'toggle_playpause':
                 case 'toggle_playpause_alt':
                     if (hasVideoPlayer) {
+                        // While paused, a focused non-player element owns
+                        // space/enter: spatial-nav activates it (open an
+                        // episode link, click a media item, ...) instead of
+                        // us starting playback behind the user's back.
+                        if (!isVideoPlayerPlaying && !isVideoPlayerFocused && !nothingHasFocus) break;
                         // Prevent the key from also activating whatever
                         // happens to be focused (e.g. space clicking a
                         // focused button) so play/pause is the only
