@@ -275,7 +275,7 @@
             onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,
             onChooseAudio: mediaPlayerChooseAudio,
             enableSaveStill: true,
-            saveStillFolder: 'user',
+            saveStillFolder: (window.UserSettings && window.UserSettings.getUsername()) || '',
             onSaveStill: mediaPlayerSavedStill,
         });
         // Video gets found but without this it does not set tabindex:
