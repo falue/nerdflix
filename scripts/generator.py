@@ -931,6 +931,9 @@ class HTMLGenerator:
             for sub in store_dir.glob('*.vtt'):
                 self.store.publish(item.path, sub.name)
             
+            if metadata:
+                self.metadata_manager.write_title_nfo(metadata, media_dir)
+
             # Process media item
             items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
 
@@ -1313,6 +1316,9 @@ class HTMLGenerator:
                     episode_data = self.metadata_manager.get_episode_details_tmdb(series_tmdb_id, season, episode.get('episode', 1))
                     if episode_data:
                         meta = self.metadata_manager._parse_tmdb_episode(episode_data)
+                        if self.store.kodi:
+                            nfo = Path(episode['file_path']).with_suffix('.nfo')
+                            self.metadata_manager.write_nfo(nfo, self.metadata_manager.generate_episode_nfo(meta))
                         episode.update({
                             'title': meta.title,
                             'plot': meta.plot,

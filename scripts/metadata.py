@@ -98,6 +98,22 @@ class SeriesMetadata:
     number_of_seasons: Optional[int] = None
 
 
+# Marks NFO files Nerdflix wrote (it never overwrites other tools' NFOs)
+NFO_MARKER = 'Written by Nerdflix'
+
+
+def _tmdb_image(url: Optional[str], size: str = 'original') -> Optional[str]:
+    """Full image URL from a TMDB path or URL; None for local placeholders."""
+    if not url or url.startswith('/static/'):
+        return None
+    return url if url.startswith('http') else f"https://image.tmdb.org/t/p/{size}{url}"
+
+
+def _names(items) -> List[str]:
+    """Names from a list of strings or {'name': ...} dicts."""
+    return [i.get('name') if isinstance(i, dict) else str(i) for i in items or [] if i and (not isinstance(i, dict) or i.get('name'))]
+
+
 class MetadataManager:
     def __init__(self, config_path: str = "config.yaml"):
         self.config_path = config_path
@@ -301,7 +317,7 @@ class MetadataManager:
             plot = root.findtext('plot') or ''
             runtime_text = root.findtext('runtime')
             runtime = int(runtime_text) if runtime_text and runtime_text.isdigit() else 0
-            rating_text = root.findtext('rating')
+            rating_text = root.findtext('ratings/rating/value') or root.findtext('rating')
             try:
                 rating = float(rating_text) if rating_text else 0.0
             except Exception:
@@ -330,9 +346,9 @@ class MetadataManager:
                 if name and job:
                     crew.append({'name': name, 'job': job, 'department': dept})
 
-            poster_url = root.findtext('thumb')
-            fanart_url = root.findtext('fanart')
-            imdb_id = root.findtext('imdbid')
+            poster_url = next((t.text for t in root.findall('thumb') if t.get('aspect') in (None, 'poster')), None)
+            fanart_url = root.findtext('fanart/thumb') or root.findtext('fanart')
+            imdb_id = next((u.text for u in root.findall('uniqueid') if u.get('type') == 'imdb'), None) or root.findtext('imdbid')
 
             return MovieMetadata(
                 title=title,
@@ -886,148 +902,124 @@ class MetadataManager:
                     return releases[0].get('certification', 'Not Rated')
         return 'Not Rated'
     
-    def generate_movie_nfo(self, metadata: MovieMetadata) -> str:
-        """Generate Kodi-compatible movie NFO XML"""
-        root = ET.Element('movie')
-        
+    # ----- Kodi / Jellyfin NFO ---------------------------------------------------
+
+    def _nfo_root(self, tag: str, metadata) -> ET.Element:
+        """NFO element with the fields movies and shows share (Kodi v20 layout)."""
+        root = ET.Element(tag)
+        root.append(ET.Comment(f' {NFO_MARKER} '))
         ET.SubElement(root, 'title').text = metadata.title
-        ET.SubElement(root, 'originaltitle').text = metadata.original_title
-        ET.SubElement(root, 'year').text = str(metadata.year)
-        ET.SubElement(root, 'plot').text = metadata.plot
-        ET.SubElement(root, 'runtime').text = str(metadata.runtime)
-        ET.SubElement(root, 'rating').text = str(metadata.rating)
-        ET.SubElement(root, 'votes').text = str(metadata.votes)
-        ET.SubElement(root, 'mpaa').text = metadata.mpaa
-        
-        # Genres
-        for genre in metadata.genres or []:
-            ET.SubElement(root, 'genre').text = genre
-        
-        # Countries (entries may be dicts {iso_3166_1, name} or plain strings)
-        for country in metadata.countries or []:
-            name = country.get('name') if isinstance(country, dict) else country
-            if name:
-                ET.SubElement(root, 'country').text = name
-        
-        # Studios (entries may be dicts {id, name} or plain strings)
-        for studio in metadata.studios or []:
-            name = studio.get('name') if isinstance(studio, dict) else studio
-            if name:
-                ET.SubElement(root, 'studio').text = name
-        
-        # Directors
-        for director in metadata.directors or []:
-            ET.SubElement(root, 'director').text = director
-        
-        # Writers
-        for writer in metadata.writers or []:
-            ET.SubElement(root, 'writer').text = writer
-        
-        # Cast
-        for cast_member in metadata.cast or []:
-            if isinstance(cast_member, dict):
-                actor = ET.SubElement(root, 'actor')
-                ET.SubElement(actor, 'name').text = cast_member.get('name', '')
-                ET.SubElement(actor, 'role').text = cast_member.get('character', '')
-                ET.SubElement(actor, 'order').text = str(cast_member.get('order', 0))
-                if cast_member.get('profile_path'):
-                    ET.SubElement(actor, 'thumb').text = cast_member['profile_path']
-            else:
-                actor = ET.SubElement(root, 'actor')
-                ET.SubElement(actor, 'name').text = str(cast_member)
-                ET.SubElement(actor, 'role').text = ''
-                ET.SubElement(actor, 'order').text = '0'
-        
-        # Crew
-        for crew_member in metadata.crew or []:
-            if isinstance(crew_member, dict):
-                crew = ET.SubElement(root, 'crew')
-                ET.SubElement(crew, 'name').text = crew_member.get('name', '')
-                ET.SubElement(crew, 'role').text = crew_member.get('job', '')
-                ET.SubElement(crew, 'department').text = crew_member.get('department', '')
-                ET.SubElement(crew, 'order').text = str(crew_member.get('order', 0))
-        
-        # IDs
-        if metadata.imdb_id:
-            ET.SubElement(root, 'imdbid').text = metadata.imdb_id
+        if metadata.original_title:
+            ET.SubElement(root, 'originaltitle').text = metadata.original_title
+        if metadata.rating:
+            rating = ET.SubElement(ET.SubElement(root, 'ratings'), 'rating', name='themoviedb', max='10', default='true')
+            ET.SubElement(rating, 'value').text = str(metadata.rating)
+            ET.SubElement(rating, 'votes').text = str(metadata.votes or 0)
+        if metadata.plot:
+            ET.SubElement(root, 'plot').text = metadata.plot
+        if metadata.mpaa and metadata.mpaa != 'Not Rated':
+            ET.SubElement(root, 'mpaa').text = metadata.mpaa
         if metadata.tmdb_id:
-            ET.SubElement(root, 'tmdbid').text = str(metadata.tmdb_id)
-        
-        # Artwork URLs
-        if metadata.poster_url:
-            ET.SubElement(root, 'thumb').text = metadata.poster_url
-        if metadata.fanart_url:
-            ET.SubElement(root, 'fanart').text = metadata.fanart_url
-        
-        return self._prettify_xml(root)
-    
-    def generate_series_nfo(self, metadata: SeriesMetadata) -> str:
-        """Generate Kodi-compatible TV series NFO XML"""
-        root = ET.Element('tvshow')
-        
-        ET.SubElement(root, 'title').text = metadata.title
-        ET.SubElement(root, 'originaltitle').text = metadata.original_title
-        ET.SubElement(root, 'plot').text = metadata.plot
-        ET.SubElement(root, 'rating').text = str(metadata.rating)
-        ET.SubElement(root, 'votes').text = str(metadata.votes)
-        ET.SubElement(root, 'mpaa').text = metadata.mpaa
-        ET.SubElement(root, 'premiered').text = metadata.premiered
-        if metadata.ended:
-            ET.SubElement(root, 'ended').text = metadata.ended
-        
-        # Genres
+            ET.SubElement(root, 'uniqueid', type='tmdb', default='true').text = str(metadata.tmdb_id)
+        if metadata.imdb_id:
+            ET.SubElement(root, 'uniqueid', type='imdb').text = metadata.imdb_id
         for genre in metadata.genres or []:
             ET.SubElement(root, 'genre').text = genre
-        
-        # Countries (entries may be dicts {iso_3166_1, name} or plain strings)
-        for country in metadata.countries or []:
-            name = country.get('name') if isinstance(country, dict) else country
-            if name:
-                ET.SubElement(root, 'country').text = name
-        
-        # Studios (entries may be dicts {id, name} or plain strings)
-        for studio in metadata.studios or []:
-            name = studio.get('name') if isinstance(studio, dict) else studio
-            if name:
-                ET.SubElement(root, 'studio').text = name
-        
-        # Directors
+        for country in _names(metadata.countries):
+            ET.SubElement(root, 'country').text = country
+        for studio in _names(metadata.studios):
+            ET.SubElement(root, 'studio').text = studio
         for director in metadata.directors or []:
             ET.SubElement(root, 'director').text = director
-        
-        # Writers
         for writer in metadata.writers or []:
-            ET.SubElement(root, 'writer').text = writer
-        
-        # Cast
-        for cast_member in metadata.cast or []:
+            ET.SubElement(root, 'credits').text = writer
+        poster = _tmdb_image(metadata.poster_url)
+        if poster:
+            ET.SubElement(root, 'thumb', aspect='poster').text = poster
+        fanart = _tmdb_image(metadata.fanart_url)
+        if fanart:
+            ET.SubElement(ET.SubElement(root, 'fanart'), 'thumb').text = fanart
+        for member in metadata.cast or []:
+            # CastMember objects (TMDB) or dicts (older data)
+            get = (lambda k: getattr(member, k, None)) if not isinstance(member, dict) else member.get
             actor = ET.SubElement(root, 'actor')
-            ET.SubElement(actor, 'name').text = cast_member.name
-            ET.SubElement(actor, 'role').text = cast_member.role
-            ET.SubElement(actor, 'order').text = str(cast_member.order)
-            if cast_member.thumb:
-                ET.SubElement(actor, 'thumb').text = cast_member.thumb
-        
-        # IDs
-        if metadata.imdb_id:
-            ET.SubElement(root, 'imdbid').text = metadata.imdb_id
-        if metadata.tmdb_id:
-            ET.SubElement(root, 'tmdbid').text = str(metadata.tmdb_id)
-        
-        # Artwork URLs
-        if metadata.poster_url:
-            ET.SubElement(root, 'thumb').text = metadata.poster_url
-        if metadata.fanart_url:
-            ET.SubElement(root, 'fanart').text = metadata.fanart_url
-        
+            ET.SubElement(actor, 'name').text = get('name') or ''
+            ET.SubElement(actor, 'role').text = get('role') or get('character') or ''
+            ET.SubElement(actor, 'order').text = str(get('order') or 0)
+            thumb = get('thumb') or _tmdb_image(get('profile_path'))
+            if thumb:
+                ET.SubElement(actor, 'thumb').text = thumb
+        return root
+
+    def generate_movie_nfo(self, metadata: MovieMetadata) -> str:
+        root = self._nfo_root('movie', metadata)
+        if metadata.tagline:
+            ET.SubElement(root, 'tagline').text = metadata.tagline
+        if metadata.runtime:
+            ET.SubElement(root, 'runtime').text = str(metadata.runtime)
+        if metadata.release_date:
+            ET.SubElement(root, 'premiered').text = metadata.release_date
+        if metadata.year:
+            ET.SubElement(root, 'year').text = str(metadata.year)
         return self._prettify_xml(root)
-    
+
+    def generate_series_nfo(self, metadata: SeriesMetadata) -> str:
+        root = self._nfo_root('tvshow', metadata)
+        if metadata.premiered:
+            ET.SubElement(root, 'premiered').text = metadata.premiered
+        if metadata.status and metadata.status != 'Unknown':
+            ET.SubElement(root, 'status').text = metadata.status
+        return self._prettify_xml(root)
+
+    def generate_episode_nfo(self, episode: EpisodeMetadata) -> str:
+        """`<video>.nfo` that Kodi's "local information only" mode needs per episode."""
+        root = ET.Element('episodedetails')
+        root.append(ET.Comment(f' {NFO_MARKER} '))
+        ET.SubElement(root, 'title').text = episode.title
+        ET.SubElement(root, 'season').text = str(episode.season)
+        ET.SubElement(root, 'episode').text = str(episode.episode)
+        if episode.plot:
+            ET.SubElement(root, 'plot').text = episode.plot
+        if episode.air_date:
+            ET.SubElement(root, 'aired').text = episode.air_date
+        if episode.rating:
+            rating = ET.SubElement(ET.SubElement(root, 'ratings'), 'rating', name='themoviedb', max='10', default='true')
+            ET.SubElement(rating, 'value').text = str(episode.rating)
+            ET.SubElement(rating, 'votes').text = str(episode.votes or 0)
+        if episode.tmdb_id:
+            ET.SubElement(root, 'uniqueid', type='tmdb', default='true').text = str(episode.tmdb_id)
+        if episode.still_url:
+            ET.SubElement(root, 'thumb').text = episode.still_url
+        return self._prettify_xml(root)
+
+    def write_title_nfo(self, metadata, media_dir: Path) -> None:
+        """movie.nfo / tvshow.nfo into the title folder (kodi_compatible only)."""
+        # A kind mismatch means the data was parsed back from an existing NFO
+        # (TMDB unavailable): nothing new to write.
+        if not get_store().kodi or (Path(media_dir).parent.name == 'series') != isinstance(metadata, SeriesMetadata):
+            return
+        if isinstance(metadata, SeriesMetadata):
+            self.write_nfo(Path(media_dir) / 'tvshow.nfo', self.generate_series_nfo(metadata))
+        else:
+            self.write_nfo(Path(media_dir) / 'movie.nfo', self.generate_movie_nfo(metadata))
+
+    def write_nfo(self, path: Path, content: str) -> None:
+        """Write an NFO unless another tool (Kodi, Jellyfin, ...) made the existing
+        one. Nerdflix's own carry NFO_MARKER; its old ones start with a bare
+        `<?xml version="1.0" ?>` (other tools declare an encoding)."""
+        try:
+            existing = path.read_text(encoding='utf-8', errors='replace') if path.exists() else None
+            ours = existing is None or NFO_MARKER in existing or existing.startswith('<?xml version="1.0" ?>')
+            if existing == content or not ours:
+                return
+            path.write_text(content, encoding='utf-8')
+        except OSError as e:  # read-only share etc.
+            print(f"Could not write {path}: {e}")
+
     def _prettify_xml(self, element: ET.Element) -> str:
         """Pretty print XML"""
         from xml.dom import minidom
-        rough_string = ET.tostring(element, 'utf-8')
-        reparsed = minidom.parseString(rough_string)
-        return reparsed.toprettyxml(indent="  ")
+        return minidom.parseString(ET.tostring(element, 'utf-8')).toprettyxml(indent="  ", encoding='utf-8').decode('utf-8')
     
     def create_movie_metadata(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[MovieMetadata]:
         """Create movie metadata from TMDB"""
@@ -1175,15 +1167,7 @@ class MetadataManager:
             is_fallback = metadata.poster_url == '/static/images/no_poster.jpg'
             store.update_state(media_dir, fallback=True if is_fallback else None)
 
-            if store.kodi:
-                if isinstance(metadata, SeriesMetadata):
-                    nfo_name, nfo_content = 'tvshow.nfo', self.generate_series_nfo(metadata)
-                else:
-                    nfo_name, nfo_content = 'movie.nfo', self.generate_movie_nfo(metadata)
-                try:
-                    (media_dir / nfo_name).write_text(nfo_content, encoding='utf-8')
-                except OSError as e:  # read-only share etc.
-                    print(f"Could not write {media_dir / nfo_name}: {e}")
+            self.write_title_nfo(metadata, media_dir)
 
             for name, url in (('poster.jpg', metadata.poster_url), ('fanart.jpg', metadata.fanart_url)):
                 if url and not url.startswith('/static/images/'):
