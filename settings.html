@@ -20,272 +20,229 @@
         <span class="" id="status-text"></span>
     </div>
     <div class="settings-container">
-        <div class="back-nav">
-            <a href="/index.html">← Back to Library</a>
-        </div>
-        
-        <div class="settings-section">
-            <h2>General</h2>
-            <p>Global media library:</p>
-            <div class="settings-grid">
-                <div class="setting-item">
-                    <label for="libraryName">Library Name:</label>
+        <header class="settings-topbar">
+            <a href="/index.html" class="logo_img focusable" aria-label="Back to library"></a>
+            <div class="back-nav"><a href="/index.html" class="focusable">← Back to library</a></div>
+        </header>
+
+        <nav class="settings-nav" aria-label="Settings sections">
+            <a href="#general">General</a>
+            <a href="#screensaver-player">Screensaver &amp; player</a>
+            <a href="#crew-roles">Crew roles</a>
+            <a href="#keyboard">Keyboard</a>
+            <a href="#users">Users &amp; data</a>
+            <a href="#network">Other devices</a>
+            <a href="#library">Library &amp; system</a>
+        </nav>
+
+        <main class="settings-main">
+            <div class="settings-title">
+                <h1>Settings</h1>
+                <p>Changes save as you make them.</p>
+            </div>
+
+            <section class="settings-section" id="general">
+                <h2>General</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="libraryName">Library name</label>
+                        <small class="setting-help">Shown next to the logo.</small>
+                    </div>
                     <input type="text" id="libraryName" value="MEDIA LIBRARY" class="setting-input text-input focusable" onchange="savePlayerSettings()">
-                    <small class="setting-help">
-                        Just for show on top left.
-                    </small>
                 </div>
-                <div class="setting-item">
-                    <label for="tvDetection">TV Detection String:</label>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="tvDetection">TV detection string</label>
+                        <small class="setting-help">Text to look for in the browser's user agent to switch on TV mode. <span id="currentUserAgentIsTv"></span></small>
+                        <div class="current-user-agent">Current user agent: <code id="currentUserAgent" class="user-agent-text"></code></div>
+                    </div>
                     <input type="text" id="tvDetection" value="smarttv" class="setting-input text-input focusable" onchange="savePlayerSettings()">
-                    <small class="setting-help">
-                        String to detect in user agent for applying TV styles.
-                        <span id="currentUserAgentIsTv"></span>
-                    </small>
-                    <div class="current-user-agent">
-                        Current User Agent:
-                        <code id="currentUserAgent" class="user-agent-text" style="display: block;"></code>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="displaySimilar">Show similar titles</label>
+                        <small class="setting-help">"From director …" and "Kinda similar" lists on movie and series pages. Which crew jobs appear there is set under Crew roles.</small>
                     </div>
+                    <input type="checkbox" id="displaySimilar" class="switch focusable" onchange="onDisplaySimilarChange()">
                 </div>
-                <div class="setting-item">
-                    <label>Screensaver:</label>
-                    <div class="labeled-fields">
-                        <div class="labeled-field">
-                            <label for="enableScreensaver" class="labeled-field-label">
-                                Enable screensaver
-                            </label>
-                            <input type="checkbox" id="enableScreensaver" class="focusable" onchange="savePlayerSettings()">
-                        </div>
-                        <div class="labeled-field">
-                            <label for="screensaverDelay" class="labeled-field-label">
-                                Delay (<span id="activate_screensaver_hint"></span>)
-                            </label>
-                            <input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
-                            <span class="setting-unit">s</span>
-                            <small class="setting-help">
-                                After this many seconds of inactivity, the stills gallery auto-launches as a screensaver.
-                            </small>
-                        </div>
-                        <div class="labeled-field">
-                            <label for="stillsAutoAdvanceDelay" class="labeled-field-label">
-                                Auto-advance
-                            </label>
-                            <input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()">
-                            <span class="setting-unit">ms</span>
-                            <small class="setting-help">
-                                Speed of slideshow
-                            </small>
-                        </div>
-                        <div class="labeled-field">
-                            <label for="kenBurns" class="labeled-field-label">
-                                Ken Burns
-                            </label>
-                            <input type="checkbox" id="kenBurns" class="focusable" onchange="savePlayerSettings()">
-                            <small class="setting-help">
-                                Enable Ken Burns effect (zoom) for stills.
-                            </small>
-                        </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="blurSpoilers">Blur spoilers</label>
+                        <small class="setting-help">Taglines, synopses and episode plots stay blurred <span class="spoiler" title="like this">like this</span> until hovered or focused.</small>
                     </div>
+                    <input type="checkbox" id="blurSpoilers" class="switch focusable" onchange="savePlayerSettings()">
                 </div>
-                <div class="setting-item">
-                    <label for="displaySimilar">Display similar movies:</label>
-                    <input type="checkbox" id="displaySimilar" class="focusable" onchange="onDisplaySimilarChange()">
-                    <small class="setting-help">
-                        When enabled, shows the "Kinda Similar Movies" and "Other movies by.."
-                        recommendations section on movie and series pages.
-                    </small>
-                    <small class="setting-help">
-                        See below for adjustment of which jobs to show.
-                    </small>
-                </div>
-                <div class="setting-item">
-                    <label for="blurSpoilers">Blur spoilers:</label>
-                    <input type="checkbox" id="blurSpoilers" class="focusable" onchange="savePlayerSettings()">
-                    <small class="setting-help">
-                        When enabled, spoilers are blurred <span class="spoiler" title="like this">like this</span>.
-                        Hidden are movie taglines and descriptions, episode descriptions, and other content that might reveal plot details.
-                    </small>
-                </div>
-            </div>
-            <p>Video player:</p>
-            <div class="settings-grid">
-                <div class="setting-item">
-                    <label>Seeking:</label>
-                    <div class="labeled-fields">
-                        <div class="labeled-field">
-                            <label for="shortSeek" class="labeled-field-label">
-                                Short (<span id="seek_backward_short_hint"></span>/<span id="seek_forward_short_hint"></span>)
-                            </label>
-                            <input type="number" id="shortSeek" min="1" max="60" value="5" class="setting-input focusable" onchange="savePlayerSettings()">
-                            <span class="setting-unit">s</span>
-                        </div>
-                        <div class="labeled-field">
-                            <label for="longSeek" class="labeled-field-label">
-                                Long (<span id="seek_backward_long_hint"></span>/<span id="seek_forward_long_hint"></span>)
-                            </label>
-                            <input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input focusable" onchange="savePlayerSettings()">
-                            <span class="setting-unit">s</span>
-                        </div>
-                    </div>
-                    <small class="setting-help">
-                        How many seconds left/right arrow keys skip the video. Hold Alt for long seek.
-                    </small>
-                </div>
-                <div class="setting-item">
-                    <label for="controlsHideDelay">Controls Hide Delay:</label>
-                    <input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()">
-                    <span class="setting-unit">ms</span>
-                    <small class="setting-help">
-                        How long the video player controls remain visible (in fullscreen) after the last user interaction before fading out.
-                    </small>
-                </div>
-            </div>
-            <div class="btn-group">
-                <!-- <button onclick="savePlayerSettings()" class="btn btn-primary">Save Settings</button> -->
-                <button onclick="resetPlayerSettings()" class="btn btn-secondary focusable">Reset to Defaults</button>
-            </div>
-        </div>
+            </section>
 
-        <div class="settings-section">
-            <h2>Displayed Crew Roles</h2>
-            <p>
-                Pick which crew jobs are shown where. Each place has its own selection. Changes
-                are saved immediately; click <strong>Regenerate</strong>
-                below to rebuild the library so they take effect.
-            </p>
-            <p style="color: #aaa; font-size: 0.85rem;">This is a global setting shared across all users (requires regeneration to take effect).</p>
-            <div class="settings-grid" id="role-settings-grid">
-                <!-- Three checklists are rendered here at runtime -->
-                <p style="color: #aaa;">Loading roles…</p>
-            </div>
-            <div class="btn-group">
-                <button onclick="resetRoleSettings()" class="btn btn-secondary focusable">Reset to Defaults</button>
-                <button onclick="applyRoleSettings()" class="btn btn-success focusable">Regenerate</button>
-            </div>
-        </div>
-        
-        <div class="settings-section">
-            <h2>Keyboard Shortcuts</h2>
-            <p>Static, global keyboard shortcuts:</p>
-            <div class="settings-grid">
+            <section class="settings-section" id="screensaver-player">
+                <h2>Screensaver &amp; player</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="enableScreensaver">Screensaver</label>
+                        <small class="setting-help">The stills gallery starts after a while without input.</small>
+                    </div>
+                    <input type="checkbox" id="enableScreensaver" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="screensaverDelay">Screensaver delay</label>
+                        <small class="setting-help">Seconds without input before it starts. Start it right away with <span id="activate_screensaver_hint"></span>.</small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="stillsAutoAdvanceDelay">Still duration</label>
+                        <small class="setting-help">How long each still stays on screen.</small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="kenBurns">Ken Burns</label>
+                        <small class="setting-help">Slow zoom on stills.</small>
+                    </div>
+                    <input type="checkbox" id="kenBurns" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="shortSeek">Short seek</label>
+                        <small class="setting-help">Keys <span id="seek_backward_short_hint"></span> / <span id="seek_forward_short_hint"></span></small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="shortSeek" min="1" max="60" value="5" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="longSeek">Long seek</label>
+                        <small class="setting-help">Keys <span id="seek_backward_long_hint"></span> / <span id="seek_forward_long_hint"></span></small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="longSeek" min="1" max="300" value="30" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="controlsHideDelay">Hide player controls after</label>
+                        <small class="setting-help">In fullscreen, after the last mouse or key input.</small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
+                </div>
+                <div class="btn-group">
+                    <button onclick="resetPlayerSettings()" class="btn focusable">Reset to defaults</button>
+                </div>
+            </section>
+
+            <section class="settings-section" id="crew-roles">
+                <h2>Crew roles</h2>
+                <p>Which crew jobs are shown on the cards, on the detail pages and in the "similar" lists. Shared by all users. Saved right away; regenerate to apply.</p>
+                <div id="role-settings-grid">
+                    <!-- Three checklists are rendered here at runtime -->
+                    <p class="muted">Loading roles…</p>
+                </div>
+                <div class="btn-group">
+                    <button onclick="applyRoleSettings()" class="btn btn-primary focusable">Regenerate</button>
+                    <button onclick="resetRoleSettings()" class="btn focusable">Reset to defaults</button>
+                </div>
+            </section>
+
+            <section class="settings-section" id="keyboard">
+                <h2>Keyboard</h2>
                 <div class="keyboard-group">
                     <div class="keyboard-setting">
-                        <label>Spatial navigation on page:</label>
-                        <input type="text" class="setting-input" style="text-align: center;" value="Arrows Left/Right/Up/down" disabled>
+                        <label>Move between items</label>
+                        <input type="text" class="setting-input keyboard-input" value="Arrow keys" disabled>
                     </div>
-                </div>
-                <div class="keyboard-group">
                     <div class="keyboard-setting">
-                        <label>Select item:</label>
-                        <input type="text" class="setting-input" style="text-align: center;" value="Enter / [Space]" disabled>
+                        <label>Select item</label>
+                        <input type="text" class="setting-input keyboard-input" value="Enter / [Space]" disabled>
                     </div>
                 </div>
-            </div>
-            <p>Customize keyboard shortcuts for navigation and video control:</p>
-            <div class="settings-grid" id="keyboard-shortcuts-grid">
-                <!-- Keyboard shortcuts will be generated automatically -->
-            </div>
-            <div class="btn-group">
-                <button onclick="resetKeyboardSettings()" class="btn btn-secondary focusable">Reset Keyboard Shortcuts</button>
-            </div>
-        </div>
-        
-        <div class="settings-section">
-            <h2>User Data Management</h2>
-            <div class="settings-grid">
-                <div class="setting-item">
-                    <h3>Add User</h3>
-                    <p>Create an additional user profile. Each user has their own watch progress, watchlist, and preferences.</p>
-                    <button onclick="addUser()" class="btn btn-primary focusable">Add User</button>
+                <p>Click a shortcut, then press the new key.</p>
+                <div id="keyboard-shortcuts-grid">
+                    <!-- Keyboard shortcuts will be generated automatically -->
                 </div>
+                <div class="btn-group">
+                    <button onclick="resetKeyboardSettings()" class="btn focusable">Reset shortcuts</button>
+                </div>
+            </section>
 
-                <div class="setting-item">
-                    <h3>Export Data</h3>
-                    <p>Download all your user data including watch progress, watchlist, and other preferences as a JSON file.</p>
+            <section class="settings-section" id="users">
+                <h2>Users &amp; data</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <span class="setting-label">Add user</span>
+                        <small class="setting-help">Each user has their own watch progress, watchlist and preferences.</small>
+                    </div>
+                    <button onclick="addUser()" class="btn focusable">Add user</button>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <span class="setting-label">Export</span>
+                        <small class="setting-help">Watch progress, watchlist and preferences as a JSON file.</small>
+                    </div>
                     <div class="btn-group">
-                        <button onclick="exportData()" class="btn btn-primary focusable">Export All Data</button>
-                        <button onclick="shareData()" class="btn btn-success focusable">Share</button>
+                        <button onclick="exportData()" class="btn focusable">Export</button>
+                        <button onclick="shareData()" class="btn focusable">Share</button>
                     </div>
                 </div>
-                
-                <div class="setting-item">
-                    <h3>Import Data</h3>
-                    <p>Import previously exported data. This will overwrite your current user data on the server.</p>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <span class="setting-label">Import</span>
+                        <small class="setting-help">Replaces your current user data on the server.</small>
+                    </div>
                     <div class="file-input-wrapper">
-                        <button class="btn btn-success focusable">Choose File to Import..</button>
+                        <button class="btn focusable">Choose file…</button>
                         <input type="file" id="importFile" accept=".json" onchange="importData()">
                     </div>
                 </div>
-                
-                <div class="setting-item">
-                    <h3>Current Storage</h3>
-                    <p>Overview of your current user data:</p>
-                    <div class="setting-item storage-info" id="storageInfo">
+                <div class="setting-row setting-row-stack">
+                    <div class="setting-text">
+                        <span class="setting-label">Stored for this user</span>
+                    </div>
+                    <div class="storage-info" id="storageInfo">
                         <!-- Storage info will be populated by JavaScript -->
                     </div>
                 </div>
-                
-                <div class="setting-item danger-zone">
-                    <h3>⚠️ Danger Zone</h3>
-                    <p>Clear your user data (watch progress, watchlist, etc.). Media files stored and their metadata will not be affected.</p>
-                    <p>These actions cannot be undone. Please be careful.</p>
-                    <button onclick="clearAllData()" class="btn btn-danger focusable">Clear your user data</button>
+                <div class="danger-zone">
+                    <div class="setting-text">
+                        <span class="setting-label">Clear your user data</span>
+                        <small class="setting-help">Watch progress, watchlist and preferences. Media files and their metadata stay. Cannot be undone.</small>
+                    </div>
+                    <button onclick="clearAllData()" class="btn btn-danger focusable">Clear data…</button>
                 </div>
-            </div>
-        </div>
+            </section>
 
-        <div class="settings-section">
-            <h2>Network Access</h2>
-            <p>Access your media library from other devices on your local network:</p>
-            <div class="setting-item storage-info" id="networkInfo">
-                <p style="color: #aaa;">Loading network information...</p>
-            </div>
-        </div>
+            <section class="settings-section" id="network">
+                <h2>Other devices</h2>
+                <p>Open this address on any device in your local network, or scan the code.</p>
+                <div class="storage-info" id="networkInfo">
+                    <p class="muted">Loading network information...</p>
+                </div>
+            </section>
 
-        <div class="settings-section">
-            <h2>Library Control</h2>
-            <p>Send commands to backend via WebSocket:</p>
-            <div class="settings-grid">
-                <div class="setting-item">
-                    <h3>Media Paths</h3>
-                    <p>Configure the folder paths for your media library:</p>
-                        <div class="media-path-item">
-                            <label for="seriesPath">Series Folder Path:</label>
-                            <input type="text" id="seriesPath" value="./media/series" class="setting-input text-input focusable" placeholder="./media/series" onchange="saveMediaPaths()" style="width: 100%;">
-                            <small class="setting-help">
-                                Enter the full absolute path to your TV series folder (e.g., /Users/name/media/series or C:\Media\Series)
-                            </small>
-                        </div>
-                        <div class="media-path-item">
-                            <label for="moviesPath">Movies Folder Path:</label>
-                            <input type="text" id="moviesPath" value="./media/movies" class="setting-input text-input focusable" placeholder="./media/movies" onchange="saveMediaPaths()" style="width: 100%;">
-                            <small class="setting-help">
-                                Enter the full absolute path to your movies folder (e.g., /Users/name/media/movies or C:\Media\Movies)
-                            </small>
-                        </div>
-                    <div class="btn-group">
-                        <button onclick="resetMediaPaths()" class="btn btn-secondary focusable">Reset to Defaults</button>
+            <section class="settings-section" id="library">
+                <h2>Library &amp; system</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="seriesPath">Series folder</label>
+                        <small class="setting-help">Full path, e.g. /Users/name/media/series</small>
                     </div>
+                    <input type="text" id="seriesPath" value="./media/series" class="setting-input text-input path-input focusable" placeholder="./media/series" onchange="saveMediaPaths()">
                 </div>
-                
-                <div class="setting-item">
-                    <h3>Library Operations</h3>
-                    <p>Scan and regenerate your media library</p>
-                    <div class="btn-group">
-                        <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-success focusable">Regenerate All Pages</button>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="moviesPath">Movies folder</label>
+                        <small class="setting-help">Full path, e.g. /Users/name/media/movies</small>
                     </div>
+                    <input type="text" id="moviesPath" value="./media/movies" class="setting-input text-input path-input focusable" placeholder="./media/movies" onchange="saveMediaPaths()">
                 </div>
-                
-                <div class="setting-item">
-                    <h3>System Operations</h3>
-                    <p>System and service management</p>
-                    <div class="btn-group">
-                        <button onclick="rebootSystem()" class="btn btn-warning focusable">Reboot System</button>
-                        <button onclick="shutdownSystem()" class="btn btn-danger focusable">Shutdown System</button>
-                    </div>
+                <div class="btn-group">
+                    <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-primary focusable">Regenerate all pages</button>
+                    <button onclick="resetMediaPaths()" class="btn focusable">Reset paths</button>
+                    <span class="btn-group-spacer"></span>
+                    <button onclick="rebootSystem()" class="btn focusable">Reboot</button>
+                    <button onclick="shutdownSystem()" class="btn focusable">Shut down</button>
                 </div>
-            </div>
-        </div>
+            </section>
+        </main>
     </div>
 
     <script src="/static/js/qrcode-generator.js"></script>
@@ -521,7 +478,7 @@
                 networkInfo.innerHTML = `
                     <div class="storage-item">
                         <span class="storage-item-name">
-                            <a href="${url}" class="focusable" target="_blank" style="color: #007bff; text-decoration: none;">
+                            <a href="${url}" class="focusable" target="_blank">
                                 ${url}
                             </a>
                         </span>

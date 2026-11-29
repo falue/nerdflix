@@ -35,84 +35,82 @@
         <span class="" id="status-text"></span>
     </div>
     <header>
-        <div class="logo_img"></div>
-        <div class="container">
-            <div class="header-content" style="padding: 0 20px">
-                <h1 class="logo">Media Library</h1>
-                <nav>
-                    <ul class="desktop-nav">
-                        <li><a href="/index.html" id="library-link" class="focusable">Everything</a></li>
-                        <li><a href="/index.html?type=movie" id="movie-link" class="focusable">Movies</a></li>
-                        <li><a href="/index.html?type=series" id="series-link" class="focusable">Series</a></li>
-                        <li><a href="/index.html?recent=1" id="recent-link" class="focusable">Recent</a></li>
-                        <li><a href="/index.html?watchlist=1" id="watchlist-link" class="focusable">Watchlist</a></li>
-                        <li id="nav-search-container">
-                            <form id="search-form" style="display: inline; margin-left: 1rem;" onsubmit="performSearch(event)">
-                                <input type="text" id="search-input" placeholder="Search..." class="focusable" style="padding: 0.3rem 0.5rem; background: rgba(255,255,255,0.1); border: 1px solid #555; color: white; border-radius: 4px; width: 150px;" onblur="this.style.borderColor='#555'" onfocus="this.style.borderColor='#888'; this.style.width='200px';" onkeydown="if(event.key === 'Enter') { event.preventDefault(); performSearch(event); }">
-                            </form>
-                        </li>
-                    </ul>
-                    <select class="mobile-nav" onchange="window.location.href=this.value">
-                        <option value="">Navigate...</option>
-                        <option value="/index.html">Everything</option>
-                        <option value="/index.html?type=movie">Movies</option>
-                        <option value="/index.html?type=series">Series</option>
-                        <option value="/index.html?recent=1">Recent</option>
-                        <option value="/index.html?watchlist=1">Watchlist</option>
-                    </select>
-                </nav>
-                <div class="settings-container">
-                    <button class="settings-btn focusable large" id="settings-btn" onclick="toggleSettings()">
-                        ⚙
-                    </button>
-                    <div class="settings-popover" id="settings-popover">
-                        <div class="settings-content">
-                            <h3 style="margin-bottom: .6em;">Menu</h3>
-                            <div class="settings-actions">
-                                <!-- user switcher -->
-                                <button onclick="showUserSwitcher()" class="settings-btn-action focusable" id="user-switcher-btn" style="text-align:left;">User: ...</button>
-                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
-                                <!-- user actions -->
-                                <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
-                                <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
-                                <button onclick="Screensaver.open()" class="settings-btn-action focusable">Stills screensaver</button>
-                                <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">Settings..</button>
-                                
-                                <!-- debug actions -->
-                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
-                                <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">Show Keypress Debug</button>
-                                <button onclick="toggleConsoleDebug()" class="settings-btn-action focusable" id="console-debug-toggle-btn">Enable On-Screen Console</button>
+        <div class="header-content">
+            <a href="/index.html" class="logo_img" aria-label="Library home"></a>
+            <span class="logo">Media Library</span>
+            <nav>
+                <ul class="desktop-nav">
+                    <li><a href="/index.html" id="library-link" class="focusable">Everything</a></li>
+                    <li><a href="/index.html?type=movie" id="movie-link" class="focusable">Movies</a></li>
+                    <li><a href="/index.html?type=series" id="series-link" class="focusable">Series</a></li>
+                    <li><a href="/index.html?recent=1" id="recent-link" class="focusable">Recent</a></li>
+                    <li><a href="/index.html?watchlist=1" id="watchlist-link" class="focusable">Watchlist</a></li>
+                    <li id="nav-search-container">
+                        <form id="search-form" onsubmit="performSearch(event)">
+                            <input type="text" id="search-input" placeholder="Search crew, titles…" class="focusable" aria-label="Search" onkeydown="if(event.key === 'Enter') { event.preventDefault(); performSearch(event); }">
+                        </form>
+                    </li>
+                </ul>
+                <select class="mobile-nav" aria-label="Navigate" onchange="window.location.href=this.value">
+                    <option value="">Navigate...</option>
+                    <option value="/index.html">Everything</option>
+                    <option value="/index.html?type=movie">Movies</option>
+                    <option value="/index.html?type=series">Series</option>
+                    <option value="/index.html?recent=1">Recent</option>
+                    <option value="/index.html?watchlist=1">Watchlist</option>
+                </select>
+            </nav>
+            <div class="settings-container">
+                <button class="settings-btn focusable" id="settings-btn" onclick="toggleSettings()" aria-label="Menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+                </button>
+                <div class="settings-popover" id="settings-popover">
+                    <div class="settings-content">
+                        <h3>Menu</h3>
+                        <div class="settings-actions">
+                            <!-- user switcher -->
+                            <button onclick="showUserSwitcher()" class="settings-btn-action focusable" id="user-switcher-btn">User: ...</button>
+                            <hr>
+                            <!-- user actions -->
+                            <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
+                            <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
+                            <button onclick="Screensaver.open()" class="settings-btn-action focusable">Stills screensaver</button>
+                            <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">Settings…</button>
 
-                                <!-- media site actions -->
-                                <div id="media-actions" style="display: none;">
-                                    <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
-                                    <p style="margin: 5px 0; color: #666;">Actions for this media</p>
-                                    <button onclick="showTmdbIdDialog()" class="settings-btn-action focusable">Set specific TMDB ID</button>
-                                    <button onclick="searchOnTmdb(); event.stopPropagation()" class="settings-btn-action focusable">Search this title on TMDB</button>
-                                </div>
+                            <!-- debug actions -->
+                            <hr>
+                            <button onclick="toggleKeypressDebug()" class="settings-btn-action focusable" id="debug-toggle-btn">Show Keypress Debug</button>
+                            <button onclick="toggleConsoleDebug()" class="settings-btn-action focusable" id="console-debug-toggle-btn">Enable On-Screen Console</button>
 
-                                <hr style="margin: 10px 0; border: none; border-top: 1px solid #333;">
-                                <!-- library and server actions -->
-                                <button onclick="regenerateAll()" class="settings-btn-action focusable">Update library</button>
-                                <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
-                                <button onclick="shutdownSystem()" class="settings-btn-action focusable">Shutdown System</button>
+                            <!-- media site actions -->
+                            <div id="media-actions" style="display: none;">
+                                <hr>
+                                <p class="menu-note">Actions for this media</p>
+                                <button onclick="showTmdbIdDialog()" class="settings-btn-action focusable">Set specific TMDB ID</button>
+                                <button onclick="searchOnTmdb(); event.stopPropagation()" class="settings-btn-action focusable">Search this title on TMDB</button>
                             </div>
-                            <button onclick="toggleSettings()" class="settings-close focusable">×</button>
+
+                            <hr>
+                            <!-- library and server actions -->
+                            <button onclick="regenerateAll()" class="settings-btn-action focusable">Update library</button>
+                            <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
+                            <button onclick="shutdownSystem()" class="settings-btn-action focusable">Shutdown System</button>
                         </div>
+                        <button onclick="toggleSettings()" class="settings-close focusable" aria-label="Close menu">×</button>
                     </div>
                 </div>
-                
-                <!-- Keypress Debug Popover -->
-                <div class="keypress-debug-popover" id="keypress-debug-popover">
-                    <div class="debug-content">
-                        <h4 style="margin: 0 0 10px 0; color: white; font-size: 14px;">🎯 Keypress Debug</h4>
-                        <div style="margin-bottom: 10px; padding: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; font-size: 11px; color: #ccc;">
-                            <strong>User Agent:</strong><br>
-                            <span id="user-agent-display" style="word-break: break-all; font-family: monospace;"></span>
-                        </div>
-                        <div id="keypress-log" class="keypress-log">
-                            <div style="color: #666; font-style: italic;">Press any key to see debug info...</div>
-                        </div>
+            </div>
+
+            <!-- Keypress Debug Popover -->
+            <div class="keypress-debug-popover" id="keypress-debug-popover">
+                <div class="debug-content">
+                    <h4 style="margin: 0 0 10px 0; font-size: 14px;">🎯 Keypress Debug</h4>
+                    <div style="margin-bottom: 10px; padding: 8px; background: rgba(255,255,255,0.06); border-radius: 4px; font-size: 11px; color: #ccc;">
+                        <strong>User Agent:</strong><br>
+                        <span id="user-agent-display" style="word-break: break-all; font-family: monospace;"></span>
+                    </div>
+                    <div id="keypress-log" class="keypress-log">
+                        <div style="color: #666; font-style: italic;">Press any key to see debug info...</div>
                     </div>
                 </div>
             </div>

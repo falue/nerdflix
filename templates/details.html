@@ -1,106 +1,84 @@
-<!-- SYNOPSIS -->
-            {% if is_episode_page and current_episode_description %}
-            <details name="data">
-                <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Episode Synopsis</summary>
-                <p class="spoiler" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{current_episode_description}}</p>
-            </details>
-            {% elif description %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Synopsis</summary>
-                    <p class="spoiler" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
-                </details>
-            {% endif %}
-
+<div class="data-sections">
             <!-- CREW -->
             {% if crew_by_job and crew_by_job|length > 0 %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Crew</summary>
-                    <input type="text" placeholder="Search crew by name or profession..." onkeyup="filterCrew(this.value)" class="focusable" style="width: 100%; padding: 0.5rem; margin-bottom: 1rem; background: #333; border: 1px solid #555; color: white; border-radius: 4px;" onblur="this.style.borderColor='#555'">
-                    <div id="crew-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-                        {% for job_title, crew_members in crew_by_job.items() %}
-                        {% for crew_member in crew_members %}
-                        <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" style="text-decoration: none;" data-name="{{crew_member.name|lower}}" data-job="{{job_title|lower}}">
-                            <div style="display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: 8px; background: rgba(255,255,255,0.05);">
-                                {% if crew_member.thumb %}
-                                <img src="{{crew_member.thumb}}" alt="{{crew_member.name}}" style="width: 50px; height: 50px; border-radius: 4px; object-fit: cover;">
-                                {% else %}
-                                <img src="../../../static/images/no_image_square.png" alt="{{crew_member.name}}" style="width: 50px; height: 50px; border-radius: 4px; object-fit: cover;">
-                                {% endif %}
-                                <div style="flex: 1;">
-                                    <div style="font-size: 0.85rem; color: #aaa; font-weight: 500;">{{crew_member.name}}</div>
-                                    <div style="font-size: 0.75rem; color: #888;">{{job_title}}</div>
-                                    {% if crew_member.department %}
-                                    <div style="font-size: 0.7rem; color: #666;">{{crew_member.department}}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </a>
-                        {% endfor %}
-                        {% endfor %}
+                <details name="data" class="data-section">
+                    <summary class="focusable">Crew</summary>
+                    <div class="section-body">
+                        <input type="text" placeholder="Filter crew by name or job…" aria-label="Filter crew" onkeyup="filterCrew(this.value)" class="list-filter focusable">
+                        <div id="crew-list" class="crew-list">
+                            {% for job_title, crew_members in crew_by_job.items() %}
+                            {% for crew_member in crew_members %}
+                            <a href="/index.html?q={{crew_member.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" data-name="{{crew_member.name|lower}}" data-job="{{job_title|lower}}">
+                                <span class="person-name">{{crew_member.name}}</span>
+                                <span class="person-role">{{job_title}}{% if crew_member.department %} · {{crew_member.department}}{% endif %}</span>
+                            </a>
+                            {% endfor %}
+                            {% endfor %}
+                        </div>
                     </div>
                 </details>
             {% endif %}
 
+            <!-- SYNOPSIS -->
+            {% if is_episode_page and current_episode_description %}
+            <details name="data" class="data-section">
+                <summary class="focusable">Episode Synopsis</summary>
+                <div class="section-body"><p class="synopsis spoiler">{{current_episode_description}}</p></div>
+            </details>
+            {% elif description %}
+            <details name="data" class="data-section">
+                <summary class="focusable">Synopsis</summary>
+                <div class="section-body"><p class="synopsis spoiler">{{description}}</p></div>
+            </details>
+            {% endif %}
+
             <!-- CAST -->
             {% if cast and cast|length > 0 %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Cast</summary>
-                    <input type="text" placeholder="Search cast by name or character..." onkeyup="filterCast(this.value)" class="focusable" style="width: 100%; padding: 0.5rem; margin-bottom: 1rem; background: #333; border: 1px solid #555; color: white; border-radius: 4px;" onblur="this.style.borderColor='#555'">
-                    <div id="cast-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-                        {% for actor in cast %}
-                        <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" style="text-decoration: none;" data-name="{{actor.name|lower}}" data-role="{{actor.role|lower}}">
-                            <div style="text-align: center;">
-                                {% if actor.thumb %}
-                                <img src="{{actor.thumb}}" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
-                                {% else %}
-                                <img src="../../../static/images/no_image.png" alt="{{actor.name}}" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
-                                {% endif %}
-                                <div style="font-size: 0.85rem; color: #aaa;">{{actor.name}}</div>
-                                {% if actor.role %}
-                                <div style="font-size: 0.75rem; color: #888;">"{{actor.role}}"</div>
-                                {% endif %}
-                            </div>
-                        </a>
-                        {% endfor %}
+                <details name="data" class="data-section">
+                    <summary class="focusable">Cast</summary>
+                    <div class="section-body">
+                        <input type="text" placeholder="Filter cast by name or character…" aria-label="Filter cast" onkeyup="filterCast(this.value)" class="list-filter focusable">
+                        <div id="cast-list" class="cast-list">
+                            {% for actor in cast %}
+                            <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" data-name="{{actor.name|lower}}" data-role="{{(actor.role or '')|lower}}">
+                                <span class="person-name">{{actor.name}}</span>
+                                {% if actor.role %}<span class="person-role">{{actor.role}}</span>{% endif %}
+                            </a>
+                            {% endfor %}
+                        </div>
                     </div>
                 </details>
             {% endif %}
 
             <!-- MEDIA METADATA -->
             {% if rating or runtime or genres or tmdb_id or budget or revenue or homepage or status or release_date or spoken_languages or production_companies or production_countries or imdb_id %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">
-                        Info
-                    </summary>
-                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                <details name="data" class="data-section">
+                    <summary class="focusable">Info</summary>
+                    <div class="section-body info-rows">
                         {% if tmdb_id %}
                         <div>
-                            <span class="detail-label">TMDB ID:</span>
+                            <span class="detail-label">TMDB ID</span>
                             <a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[{{tmdb_id}}↗]</a>
                         </div>
                         {% endif %}
 
                         {% if rating %}
                         <div>
-                            <span class="detail-label">Rating:</span>
-                            <span class="rating" style="background-color: grey;">
-                                <!-- rating times 10 please -->
-                                <span style="width: {{rating * 10 }}%"></span>
-                            </span>
-                            {{rating}}/10
+                            <span class="detail-label">Rating</span>
+                            <span><span class="rating"><span style="width: {{rating * 10 }}%"></span></span>{{rating}}/10</span>
                         </div>
                         {% endif %}
                         
                         {% if runtime %}
                         <div>
-                            <span class="detail-label">Runtime:</span>
+                            <span class="detail-label">Runtime</span>
                             <span>{{runtime}} {% if is_series %}min{% else %}minutes{% endif %}</span>
                         </div>
                         {% endif %}
                         
                         {% if genres and genres|length > 0 %}
                         <div>
-                            <span class="detail-label">Genres:</span>
+                            <span class="detail-label">Genres</span>
                             <span>{{genres|join(', ')}}</span>
                         </div>
                         {% endif %}
@@ -109,58 +87,58 @@
                         <!-- Production Details (movie-specific) -->
                         {% if budget %}
                         <div>
-                            <span class="detail-label">Budget:</span>
+                            <span class="detail-label">Budget</span>
                             <span>${{ "{:,}".format(budget) }} USD</span>
                         </div>
                         {% else %}
                         <div>
-                            <span class="detail-label">Budget:</span>
+                            <span class="detail-label">Budget</span>
                             <span>N/A</span>
                         </div>
                         {% endif %}
                         
                         {% if revenue %}
                         <div>
-                            <span class="detail-label">Revenue:</span>
+                            <span class="detail-label">Revenue</span>
                             <span>${{ "{:,}".format(revenue) }} USD</span>
                         </div>
                         {% endif %}
                         
                         {% if homepage %}
                         <div>
-                            <span class="detail-label">Homepage:</span>
-                            <a href="{{homepage}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{homepage}}</a>
+                            <span class="detail-label">Homepage</span>
+                            <a href="{{homepage}}" target="_blank" rel="noopener" onclick="event.stopPropagation()">{{homepage}}</a>
                         </div>
                         {% endif %}
                         
                         {% if status %}
                         <div>
-                            <span class="detail-label">Status:</span>
+                            <span class="detail-label">Status</span>
                             <span>{{status}}</span>
                         </div>
                         {% endif %}
                         
                         {% if release_date %}
                         <div>
-                            <span class="detail-label">Release Date:</span>
+                            <span class="detail-label">Release Date</span>
                             <span>{{release_date}}</span>
                         </div>
                         {% endif %}
                         
                         {% if spoken_languages and spoken_languages|length > 0 %}
                         <div>
-                            <span class="detail-label">Spoken Languages:</span>
+                            <span class="detail-label">Spoken Languages</span>
                             <span>{{spoken_languages|join(', ')}}</span>
                         </div>
                         {% endif %}
                         
                         {% if production_companies and production_companies|length > 0 %}
                         <div>
-                            <span class="detail-label">Production Companies:</span>
+                            <span class="detail-label">Production Companies</span>
                             <span>
                             {% for company in production_companies %}
                                 {% set cname = company.name if company is mapping else company %}
-                                <a href="/index.html?q={{cname|urlencode}}" style="color: #aaa; text-decoration: underline;" >{{cname}}</a>{% if not loop.last %}, {% endif %}
+                                <a href="/index.html?q={{cname|urlencode}}" >{{cname}}</a>{% if not loop.last %}, {% endif %}
                             {% endfor %}
                             </span>
                         </div>
@@ -168,11 +146,11 @@
                         
                         {% if production_countries and production_countries|length > 0 %}
                         <div>
-                            <span class="detail-label">Production Countries:</span>
+                            <span class="detail-label">Production Countries</span>
                             <span>
                             {% for country in production_countries %}
                                 {% set kname = country.name if country is mapping else country %}
-                                <a href="/index.html?q={{kname|urlencode}}" style="color: #aaa; text-decoration: underline;" >{{kname}}</a>{% if not loop.last %}, {% endif %}
+                                <a href="/index.html?q={{kname|urlencode}}" >{{kname}}</a>{% if not loop.last %}, {% endif %}
                             {% endfor %}
                             </span>
                         </div>
@@ -180,8 +158,8 @@
                         
                         {% if imdb_id %}
                         <div>
-                            <span class="detail-label">IMDB ID:</span>
-                            <a href="https://www.imdb.com/title/{{imdb_id}}" target="_blank" rel="noopener" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">[{{imdb_id}}]</a>
+                            <span class="detail-label">IMDB ID</span>
+                            <a href="https://www.imdb.com/title/{{imdb_id}}" target="_blank" rel="noopener" onclick="event.stopPropagation()">[{{imdb_id}}]</a>
                         </div>
                         {% endif %}
                         {% endif %}
@@ -191,87 +169,88 @@
 
             <!-- MEDIA FILE INFO - Video File Technical Specifications -->
             {% if video_files and video_files|length > 0 %}
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Media File Info</summary>
+                <details name="data" class="data-section">
+                    <summary class="focusable">Media File Info</summary>
+                    <div class="section-body">
                     {% for file in video_files %}
-                    <div style="line-height: 1.6; margin-bottom: 1.5rem; {% if not loop.last %}border-bottom: 1px solid #333; padding-bottom: 1.5rem;{% endif %}">
+                    <div class="info-rows file-block">
                         <div>
-                            <span class="detail-label">Source File:</span>
+                            <span class="detail-label">Source File</span>
                             <span>{{file.filename}}
                             {% if file.size %}
                             ({{(file.size / 1000000000)|round(2)}} GB)
                             {% endif %}
-                            <a href="#" onclick="openInDefaultApp('{{file.path}}'); event.stopPropagation(); return false;" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;">[Open with default app]</a>
-                            <a href="#" onclick="openFileLocation('{{file.path}}'); event.stopPropagation(); return false;" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;">[Open location]</a>
-                            <a href="{{file.path}}" download="{{file.filename}}" style="color: #aaa; text-decoration: underline; margin-left: 0.5rem;" onclick="event.stopPropagation()">[Download]</a></span>
+                            <a href="#" onclick="openInDefaultApp('{{file.path}}'); event.stopPropagation(); return false;">[Open with default app]</a>
+                            <a href="#" onclick="openFileLocation('{{file.path}}'); event.stopPropagation(); return false;">[Open location]</a>
+                            <a href="{{file.path}}" download="{{file.filename}}" onclick="event.stopPropagation()">[Download]</a></span>
                         </div>
 
                         {% if file.resolution %}
                         <div>
-                            <span class="detail-label">Resolution:</span>
+                            <span class="detail-label">Resolution</span>
                             <span>{{file.resolution}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.frame_rate %}
                         <div>
-                            <span class="detail-label">Frame Rate:</span>
+                            <span class="detail-label">Frame Rate</span>
                             <span>{{file.frame_rate}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.video_codec %}
                         <div>
-                            <span class="detail-label">Video Codec:</span>
+                            <span class="detail-label">Video Codec</span>
                             <span>{{file.video_codec}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.video_bitrate %}
                         <div>
-                            <span class="detail-label">Video Bitrate:</span>
+                            <span class="detail-label">Video Bitrate</span>
                             <span>{{file.video_bitrate}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.audio_codec %}
                         <div>
-                            <span class="detail-label">Audio Codec:</span>
+                            <span class="detail-label">Audio Codec</span>
                             <span>{{file.audio_codec}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.sample_rate %}
                         <div>
-                            <span class="detail-label">Audio Sample Rate:</span>
+                            <span class="detail-label">Audio Sample Rate</span>
                             <span>{{file.sample_rate}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.channels %}
                         <div>
-                            <span class="detail-label">Audio Channels:</span>
+                            <span class="detail-label">Audio Channels</span>
                             <span>{{file.channels}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.audio_bitrate %}
                         <div>
-                            <span class="detail-label">Audio Bitrate:</span>
+                            <span class="detail-label">Audio Bitrate</span>
                             <span>{{file.audio_bitrate}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.audio_streams and not (file.audio_tracks and file.audio_tracks|length > 0) %}
                         <div>
-                            <span class="detail-label">Audio Track(s):</span>
+                            <span class="detail-label">Audio Track(s)</span>
                             <span>{{file.audio_streams}} available</span>
                         </div>
                         {% endif %}
 
                         {% if file.audio_tracks and file.audio_tracks|length > 0 %}
                         <div>
-                            <span class="detail-label">Audio Track(s):</span>
+                            <span class="detail-label">Audio Track(s)</span>
                             <span>
                                 {% for track in file.audio_tracks %}
                                 {% if track.language %}{{track.language|upper }}{% else %}UND{% endif %}
@@ -289,49 +268,49 @@
 
                         {% if file.container %}
                         <div>
-                            <span class="detail-label">Container:</span>
+                            <span class="detail-label">Container</span>
                             <span>{{file.container}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.format %}
                         <div>
-                            <span class="detail-label">Format:</span>
+                            <span class="detail-label">Format</span>
                             <span>{{file.format.upper()}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.aspect_ratio %}
                         <div>
-                            <span class="detail-label">Aspect Ratio:</span>
+                            <span class="detail-label">Aspect Ratio</span>
                             <span>{{file.aspect_ratio}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.pixel_format %}
                         <div>
-                            <span class="detail-label">Pixel Format:</span>
+                            <span class="detail-label">Pixel Format</span>
                             <span>{{file.pixel_format}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.duration %}
                         <div>
-                            <span class="detail-label">Duration:</span>
+                            <span class="detail-label">Duration</span>
                             <span>{{file.duration}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.total_bitrate %}
                         <div>
-                            <span class="detail-label">Total Bitrate:</span>
+                            <span class="detail-label">Total Bitrate</span>
                             <span>{{file.total_bitrate}}</span>
                         </div>
                         {% endif %}
 
                         {% if file.subtitle_languages and file.subtitle_languages|length > 0 %}
                         <div>
-                            <span class="detail-label">Subtitle Track(s):</span>
+                            <span class="detail-label">Subtitle Track(s)</span>
                             <span>
                                 {% for subtitle in file.subtitle_languages %}
                                 {% if subtitle.code %}{{subtitle.code}}{% elif subtitle.name %}{{subtitle.name}}{% else %}UND{% endif %}
@@ -342,58 +321,61 @@
                         </div>
                         {% elif file.subtitle_files %}
                         <div>
-                            <span class="detail-label">Subtitle Track(s):</span>
+                            <span class="detail-label">Subtitle Track(s)</span>
                             <span>{{file.subtitle_files|length}} available</span>
                         </div>
                         {% endif %}
                     </div>
                     {% endfor %}
+                    </div>
                 </details>
             {% elif is_series and episodes_by_season %}
             <!-- SERIES INFO -->
-                <details name="data">
-                    <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Series Info</summary>
-                    <div style="line-height: 1.6; margin-bottom: 1.5rem;">
+                <details name="data" class="data-section">
+                    <summary class="focusable">Series Info</summary>
+                    <div class="section-body info-rows">
                         <div>
-                            <span class="detail-label">Seasons:</span>
+                            <span class="detail-label">Seasons</span>
                             <span>{{episodes_by_season|length}}</span>
                         </div>
                         
                         <div>
-                            <span class="detail-label">Episodes:</span>
+                            <span class="detail-label">Episodes</span>
                             <span>{% for season, episodes in episodes_by_season.items() %}{{episodes|length}}{% if not loop.last %}, {% endif %}{% endfor %}</span>
                         </div>
                         
                         {% if premiered %}
                         <div>
-                            <span class="detail-label">First Aired:</span>
+                            <span class="detail-label">First Aired</span>
                             <span>{{premiered}}</span>
                         </div>
                         {% endif %}
                         
                         {% if ended %}
                         <div>
-                            <span class="detail-label">Last Aired:</span>
+                            <span class="detail-label">Last Aired</span>
                             <span>{{ended}}</span>
                         </div>
                         {% endif %}
                         
                         {% if status %}
                         <div>
-                            <span class="detail-label">Status:</span>
+                            <span class="detail-label">Status</span>
                             <span>{{status}}</span>
                         </div>
                         {% endif %}
                         
                         {% if subtitle_files and subtitle_files|length > 0 %}
                         <div>
-                            <span class="detail-label">Subtitle Files:</span>
+                            <span class="detail-label">Subtitle Files</span>
                             <span>{{subtitle_files|length}} available</span>
                         </div>
                         {% endif %}
                     </div>
                 </details>
             {% endif %}
+
+</div>
 
 <script>
 function filterCrew(search) {

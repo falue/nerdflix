@@ -3,49 +3,39 @@
 {% block content %}
 <div class="search-section">
     <div class="search-bar">
-        <div style="display: flex; gap: 0.5rem; width: 100%; align-items: center;">
-            <div style="position: relative; width: 100%;">
-                <input type="text" class="search-input focusable" placeholder="Search movies, series, crew, actors, years..." value="{{query or ''}}" style="flex: 1;">
-                <span class="found-count"></span>
-            </div>
-            <button class="btn focusable" type="button" id="clear-search-btn" onclick="mediaLibrary.clearSearch()"
-                style="padding: 14.5px 18.35937px; border-radius: 666px;"
-            >
-                &times;
-            </button>
+        <div class="search-field">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="text" class="search-input focusable" aria-label="Search" placeholder="Director, cinematographer, editor, composer, actor, title, year…" value="{{query or ''}}">
+            <span class="found-count"></span>
+            <button class="btn focusable" type="button" id="clear-search-btn" aria-label="Clear search" onclick="mediaLibrary.clearSearch()">&times;</button>
         </div>
-        <button class="btn btn-primary search-btn focusable" onclick="mediaLibrary.handleSearch()">
-            Search
-        </button>
-        <button class="btn btn-primary search-btn large focusable"
-            onclick="mediaLibrary.rollTheDice(6)" style="padding: 0 18px;"
-        >
-            ⚄
+        <button class="btn btn-primary btn-icon focusable" type="button" aria-label="Roll the dice" title="Roll the dice" onclick="mediaLibrary.rollTheDice(6)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
         </button>
     </div>
     
     <div class="filters">
-        <select name="type" class="filter-select focusable">
+        <select name="type" class="filter-select focusable" aria-label="Type">
             <option value="">All Types</option>
             <option value="movie" {% if filters.type == 'movie' %}selected{% endif %}>Movies</option>
             <option value="series" {% if filters.type == 'series' %}selected{% endif %}>Series</option>
         </select>
         
-        <select name="genre" class="filter-select focusable">
+        <select name="genre" class="filter-select focusable" aria-label="Genre">
             <option value="">All Genres</option>
             {% for genre in genres %}
             <option value="{{genre}}" {% if filters.genre == genre %}selected{% endif %}>{{genre}}</option>
             {% endfor %}
         </select>
         
-        <select name="year" class="filter-select focusable">
+        <select name="year" class="filter-select focusable" aria-label="Decade">
             <option value="">All Decades</option>
             {% for year in years %}
             <option value="{{year}}" {% if filters.year == year|string %}selected{% endif %}>{{year}}</option>
             {% endfor %}
         </select>
         
-        <select name="watched" class="filter-select focusable">
+        <select name="watched" class="filter-select focusable" aria-label="Watch status">
             <option class="focusable" value="">Watch status</option>
             <option class="focusable" value="unwatched" {% if filters.watched == 'unwatched' %}selected{% endif %}>Unwatched</option>
             <option class="focusable" value="watched" {% if filters.watched == 'watched' %}selected{% endif %}>Watched</option>
@@ -92,31 +82,21 @@
     {% if media_items %}
     <div class="media-grid" data-search-index="/search-index.json?v={{version}}">
         {% for item in media_items %}
-        <div class="media-item focusable {% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}"{% endif %}>
-            {% if item.type == 'series' %}
-            <div class="series-badge">Series</div>
-            {% endif %}
-            {% if item.watched %}
-            <div class="watched-badge">Watched</div>
-            {% endif %}
-            <img src="{{item.poster_url or '/static/images/no-poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
+        <div class="media-item focusable{% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}"{% endif %}>
+            <img src="{{item.poster_url or '/static/images/no_poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
             <div class="progress-indicator">
                 <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
             </div>
             <div class="media-info">
-                <div class="media-title" title="{{item.title}}">
-                    <span>{{item.title}}</span>
-                    <span class="media-year">{{item.year}}{% if item.type == 'movie' and item.runtime %} <span class="muted">|</span> {{item.runtime|format_runtime}}{% endif %}</span>
+                <div class="media-title" title="{{item.title}}">{{item.title}}</div>
+                <div class="media-meta">
+                    <span>{{item.year}}{% if item.type == 'series' %} · <span class="series-badge">Series</span>{% elif item.runtime %} · {{item.runtime|format_runtime}}{% endif %}</span>
+                    <span class="media-status"></span>
                 </div>
                 {% for role in item.card_roles or [] %}
-                <div class="media-director"><span class="italics">{{role.label}}:</span><br>
-                    {% for person in role.people %}
-                        {% if loop.index <= 2 %}
-                            <a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a><!-- 
-                            -->{% if (loop.index == 1 and role.people|length > 1) or (loop.index == 2 and role.people|length > 2) %}, {% endif %}
-                        {% endif %}
-                    {% endfor %}
-                    {% if role.people|length > 2 %} (..){% endif %}
+                <div class="media-director"><span class="role-label">{{role.label}}</span>
+                    {%- for person in role.people[:2] %} <a href="/index.html?q={{person.name|urlencode}}" class="person-link">{{person.name}}</a>{% if not loop.last %},{% endif %}{% endfor %}
+                    {%- if role.people|length > 2 %} …{% endif %}
                 </div>
                 {% endfor %}
             </div>

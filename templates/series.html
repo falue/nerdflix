@@ -4,82 +4,38 @@
 {% endblock %}
 
 {% block content %}
-{% macro render_movie_list(movies) -%}
-<ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr;">
-    {% for movie in movies %}
-        {% set year = movie.release_date.split('-')[0] if movie.release_date else 'Unknown' %}
-        {% set tmdb_kind = 'tv' if movie.tmdb_kind == 'series' else 'movie' %}
-        {% set tmdb_url = 'https://www.themoviedb.org/' ~ tmdb_kind ~ '/' ~ movie.id %}
-        {% set pirate_url = 'https://thepiratebay.org/search/' ~ (movie.title | urlencode) ~ '%20' ~ year %}
-        <li>
-            {% if movie.local_info %}
-                {% if movie.local_info.type == 'movie' %}
-                    <a href="/media/movies/{{movie.local_info.path}}/index.html"
-                        class="focusable"
-                        title="This is in your media library"
-                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                    >
-                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                    </a>
-                {% else %}
-                    <a href="/media/series/{{movie.local_info.path}}/index.html"
-                        class="focusable"
-                        title="This is in your media library"
-                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                    >
-                        <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                    </a>
-                {% endif %}
-            {% else %}
-                <a href="{{ tmdb_url }}"
-                    title="View on TMDB"
-                   style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                   target="_blank" rel="noopener"
-                >
-                    <strong>{{ movie.title or 'Unknown Title' }}</strong>
-                    <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                </a>
-                <a href="{{ pirate_url }}"
-                    title="Search on The Pirate Bay"
-                    style="text-decoration: none; font-size: 1.3rem; margin-right: 0.5em; line-height: 0;"
-                    target="_blank" rel="noopener"
-                >🏴‍☠️</a>
-            {% endif %}
-        </li>
-    {% endfor %}
-</ul>
-{%- endmacro %}
-
+{% from 'macros.html' import credits, similar_block %}
 {% macro episode_card(episode, season, current=False) -%}
-<a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(episode.get('episode', 1)) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(episode.get('episode', 1)) }}" style="display: block; padding: 0.5rem; background: {{ '#555' if current else '#333' }}; border-radius: 4px; text-decoration: none; color: white; position: relative;">
-    {% if episode.get('thumb_url') %}<img src="{{ episode.thumb_url }}" alt="" loading="lazy" style="display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; margin-bottom: 0.4rem;">{% endif %}
-    {% if season == 0 %}
-    <div style="font-weight: bold;">{{episode.get('title', 'Extra ' ~ episode.get('episode', 1))}}</div>
-    {% else %}
-    <div style="font-weight: bold;">Episode {{episode.get('episode', 1)}}</div>
-    {% if episode.get('title') %}<div style="font-size: 0.85rem; color: #aaa;">{{episode.get('title')}}</div>{% endif %}
-    {% if episode.get('plot') %}<div class="spoiler" style="font-size: 0.75rem; color: #888; margin-top: 0.25rem; margin-bottom: 0.25rem; line-height: 1.3;">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}...{% endif %}</div>{% endif %}
-    {% endif %}
-    <div class="progress-indicator" style="position: absolute; bottom: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,0.1);">
-        <div class="progress-bar-item" style="width: 0%; height: 100%; background: #2196F3; transition: width 0.3s ease, background-color 0.3s ease;"></div>
-    </div>
+{% set num = episode.get('episode', 1) %}
+<a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
+    {% if episode.get('thumb_url') %}<img src="{{ episode.thumb_url }}" alt="" loading="lazy" class="episode-thumb">{% else %}<div class="episode-thumb"></div>{% endif %}
+    <div class="progress-indicator"><div class="progress-bar-item" style="width: 0%"></div></div>
+    <div class="media-meta"><span>{% if season == 0 %}Extra{% else %}Episode {{num}}{% endif %}</span><span class="media-status"></span></div>
+    <div class="episode-title">{% if season == 0 %}{{episode.get('title', 'Extra ' ~ num)}}{% else %}{{episode.get('title') or 'Episode ' ~ num}}{% endif %}</div>
+    {% if season != 0 and episode.get('plot') %}<div class="episode-plot spoiler">{{episode.get('plot')[:100]}}{% if episode.get('plot')|length > 100 %}…{% endif %}</div>{% endif %}
 </a>
 {%- endmacro %}
-<div class="container" style="padding-bottom: 6em;">
-    <h1 style="color: white; padding-top: 5rem;">
+<div class="detail-page">
+    <div class="page-head">
         {% if is_episode_page %}
-            <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a> <span class="muted">-</span> {{current_episode_title}}
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable">{{title}}</a><span>›</span>
+            <span>{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</span><span>›</span>
+            <span>{% if current_season == 0 %}Extra {{current_episode}}{% else %}Episode {{current_episode}}{% endif %}</span>
+        </nav>
+        <div class="page-title-row">
+            <h1 class="page-title">{{current_episode_title or title}}<span id="episode-title"></span></h1>
+            <div class="page-meta">{% if current_season == 0 %}Extras{% else %}S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}{% endif %}{% if year %} · {{year}}{% endif %}</div>
+        </div>
         {% else %}
-            <a href="/media/series/{{media_id}}/index.html" style="color: white; text-decoration: none;">{{title}}</a>
+        <div class="page-title-row">
+            <h1 class="page-title"><a href="/media/series/{{media_id}}/index.html">{{title}}</a><span id="episode-title"></span></h1>
+            <div class="page-meta">{{year}}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
+        </div>
         {% endif %}
-        <span style="color: white; font-weight: 400;" id="episode-title"></span>
-        <span class="muted" style="font-weight: 100;">{{year}}</span>
-    </h1>
-    
+    </div>
+
     {% if is_episode_page %}
-    <h4 style="color: #aaa; margin-bottom: 0.5rem;">{% if current_season == 0 %}Extras{% else %}S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}{% endif %}</h4>
     <script id="media-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
     <script>
         const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
@@ -87,9 +43,9 @@
         window.tmdbId = mediaPlayerMeta.tmdbId;
     </script>
 
-    <div class="video-container" style="margin-top: 2rem; ">
-        <div id="player-error" style="display:none; padding: 0.75rem 1rem; background: #2c2c2c; color: #fff; border-radius: 8px; margin-bottom: 0.75rem;"></div>
-        <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no-poster.jpg' }}">
+    <div class="video-container">
+        <div id="player-error"></div>
+        <video class="allWebPlayer" data-parent-classes="focusable" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no_poster.jpg' }}">
             {% if video_files and video_files|length > 0 %}
             {% for video in video_files %}
             <source src="{{video.path}}" data-src-title="{{ video.filename|display_title(title, year) }}">
@@ -103,196 +59,81 @@
             {% endif %}
         </video>
     </div>
-    {% endif %}
 
-    {% if type == 'series' and not is_episode_page %}
-    <div style="margin-top: 2rem;">
-        {% if is_series_index and fanart_url %}
-        <!-- Series index page - show fanart -->
-        <div style="margin-bottom: 2rem;">
-            <img src="{{fanart_url}}" alt="{{title}}" style="width: 100%; border-radius: 8px; aspect-ratio:2.33/1; object-fit:cover;">
-        </div>
-        {% endif %}
-        
-        {% if is_series_index and description %}
-        <!-- Series index page - show series description -->
-        <div style="margin-bottom: 2rem;">
-            <details name="data">
-                <summary style="user-select: none; color: white; margin-bottom: 0.5rem; font-size:1.17em; font-weight: 100; cursor: pointer;" class="focusable">Series Synopsis</summary>
-                <p class="spoiler" style="color: #aaa; line-height: 1.6; margin-bottom: 1.5rem;">{{description}}</p>
-            </details>
-        </div>
-        {% endif %}
-        
-        <h3 style="color: white; margin-bottom: 0.75rem;">
-            {% if episodes_local %} <span style="font-weight: 300; color: #aaa;">{% if episodes_total and episodes_total > episodes_local %}<span title="Total available local / Total produced">{{episodes_local}}/{{episodes_total}}</span>{% else %}{{episodes_local}}{% endif %}</span>{% endif %}
-            Episodes available
-        </h3>
-        
-        {% if is_series_index %}
-        <!-- Series index page - show all seasons -->
-        {% if episodes_by_season %}
-            {% for season, episodes in episodes_by_season.items() %}
-            <div style="margin-bottom: 1.5rem;">
-                <h4 style="color: #aaa; margin-bottom: 0.5rem;">{% if season == 0 %}Extras{% else %}Season {{season}}{% endif %}</h4>
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
-                    {% for episode in episodes %}
-                    {{ episode_card(episode, season) }}
-                    {% endfor %}
-                </div>
-            </div>
-            {% endfor %}
-        {% endif %}
-        
-        {% endif %}
-    </div>
-    {% endif %}
-    
-    {% if is_episode_page %}
     <!-- Next/Previous navigation -->
-    <div class="nextPrevNavigation" style="margin: 1.5rem 0; display: flex; gap: 1rem; justify-content: space-between;">
-        {% set prev_episode = current_episode - 1 %}
-        {% set next_episode = current_episode + 1 %}
-        {% set prev_exists = true %}
-        {% set next_exists = true %}
-        
-        {% if prev_episode > 0 and prev_exists %}
-        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(prev_episode) }}.html" class="focusable" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
-            ← Previous Episode
+    {% set prev_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode - 1)|first %}
+    {% set next_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode + 1)|first %}
+    <div class="nextPrevNavigation">
+        {% if prev_ep %}
+        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode - 1) }}.html" class="ep-nav prev focusable">
+            <span class="arrow">←</span>
+            <span><span class="person-role">Previous · E{{ "%02d"|format(current_episode - 1) }}</span><br>{{ prev_ep.get('title') or 'Episode ' ~ (current_episode - 1) }}</span>
         </a>
-        {% else %}
-        <div style="opacity:.5; display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
-            ← Previous Episode
-        </div>
         {% endif %}
-        
-        {% if next_exists %}
-        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(next_episode) }}.html" class="focusable" style="display: inline-block; padding: 0.5rem 1rem; background: #666; color: white; text-decoration: none; border-radius: 4px;">
-            Next Episode →
+        {% if next_ep %}
+        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode + 1) }}.html" class="ep-nav next focusable">
+            <span><span class="person-role">Next · E{{ "%02d"|format(current_episode + 1) }}</span><br>{{ next_ep.get('title') or 'Episode ' ~ (current_episode + 1) }}</span>
+            <span class="arrow">→</span>
         </a>
-        {% else %}
-        <div style="opacity:.5; display: inline-block; padding: 0.5rem 1rem; background: #333; color: #666; text-decoration: none; border-radius: 4px; cursor: not-allowed;">
-            Next Episode →
-        </div>
         {% endif %}
     </div>
+    {% elif is_series_index and fanart_url %}
+    <img src="{{fanart_url}}" alt="" class="fanart">
+    {% endif %}
 
-    <!-- Movie Details -->
-    <div class="movie-details" style="display: grid; grid-template-columns: 1fr 2fr; gap: 2rem; margin-top: 2rem;">
-        <div>
+    <div class="movie-details">
+        <div class="detail-poster">
             {% if poster_url %}
-            <img src="{{poster_url}}" alt="{{title}}" style="width: 100%; border-radius: 8px;">
+            <img src="{{poster_url}}" alt="{{title}}">
             {% endif %}
         </div>
-        
-        <div style="background: #2c2c2c; padding: 1.5rem; border-radius: 10px;">
-            <!-- CREW -->
-            {% if details_roles %}
-            <div style="line-height: 1.6; margin-bottom: 1.5rem;">
-                {% for role in details_roles %}
-                <div style="margin-bottom: 0.5rem;">
-                    <span class="detail-label" style="opacity:1">{{role.label}}:</span>
-                    <span>{% for person in role.people %}<a href="/index.html?q={{person.name|urlencode}}" style="color: #aaa; text-decoration: underline;" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[↗]</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                </div>
-                {% endfor %}
+        <div class="detail-body">
+            {% if is_episode_page %}
+            <div class="detail-actions">
+                <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
+                <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
             {% endif %}
 
-            <!-- SYNOPSIS -->
+            {{ credits(details_roles) }}
+
             {% include 'details.html' %}
-            
-            {% if is_episode_page %}
-            <div style="display: flex; gap: 1em; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #444;">
-                <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()" style="width: 100%;">
-                    Mark as Watched
-                </button>
-                <button id="watchlist-button" class="btn btn-primary focusable" onclick="toggleWatchlist(window.currentMediaId)" style="width: 100%;">
-                    Add to Watchlist
-                </button>
-            </div>
-            {% endif %}
         </div>
     </div>
+
+    {% if is_series_index and episodes_by_season %}
+    {% for season, episodes in episodes_by_season.items() %}
+    <section class="page-section">
+        <div class="section-head">
+            <h2 class="section-title">{% if season == 0 %}Extras{% else %}Season {{season}}{% endif %}</h2>
+            {% if loop.first and episodes_local %}
+            <span class="muted">{% if episodes_total and episodes_total > episodes_local %}<span title="Total available local / Total produced">{{episodes_local}} of {{episodes_total}}</span>{% else %}{{episodes_local}}{% endif %} episodes available</span>
+            {% endif %}
+        </div>
+        <div class="episode-grid">
+            {% for episode in episodes %}
+            {{ episode_card(episode, season) }}
+            {% endfor %}
+        </div>
+    </section>
+    {% endfor %}
     {% endif %}
 
     {% if is_episode_page %}
-    <!-- Episode page - show navigation to other episodes -->
-    <div style="margin-top: 2rem;">
-        <h3 style="color: white; margin-bottom: 0.75rem;">{% if current_season == 0 %}More Extras{% else %}More Episodes of Season {{current_season}}{% endif %}</h3>
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.5rem;">
+    <section class="page-section">
+        <div class="section-head">
+            <h2 class="section-title">{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</h2>
+            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable">← Back to overview</a>
+        </div>
+        <div class="episode-grid">
             {% for episode in current_season_episodes %}
             {{ episode_card(episode, current_season, episode.get('episode') == current_episode) }}
             {% endfor %}
         </div>
-        <div style="margin-top: 1rem;">
-            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable" style="color: #aaa; text-decoration: underline;">← Back to Overview</a>
-        </div>
-    </div>
+    </section>
     {% endif %}
-    
-    <!-- SIMILAR SERIES RECOMMONDATIONS -->
-    <div id="similar-block" style="margin-top: 2rem;">
-        <h2 style="color: white; margin-bottom: 1rem;">Similar</h2>
 
-        {% for role in similar_roles or [] %}
-        {% if role.movies %}
-        <h3 style="color: white;{% if not loop.first %} margin: 2rem 0 0;{% endif %}">From {{role.label}} <a href="/index.html?q={{role.person_name|urlencode}}" style="color: inherit; text-decoration: underline;">{{role.person_name}}</a>{% if role.person_id %} <a href="https://www.themoviedb.org/person/{{role.person_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link">[↗]</a>{% endif %}</h3>
-        <div style="color: #aaa; padding-left: 1rem;">
-            {{ render_movie_list(role.movies) }}
-        </div>
-        {% endif %}
-        {% endfor %}
-
-        <h3 style="color: white; margin: 2rem 0 0;">Kinda Similar Series</h3>
-        <div style="color: #aaa; padding-left: 1rem;">
-            {% if similar_series %}
-                <ul style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr;">
-                    {% for series in similar_series %}
-                        {% set year = series.first_air_date.split('-')[0] if series.first_air_date else 'Unknown' %}
-                        {% set tmdb_url = 'https://www.themoviedb.org/tv/' ~ series.id %}
-                        {% set pirate_url = 'https://thepiratebay.org/search/' ~ (series.name | urlencode) ~ '%20' ~ year %}
-                        <li>
-                            {% if series.local_info %}
-                                {% if series.local_info.type == 'series' %}
-                                    <a href="/media/series/{{series.local_info.path}}/index.html" 
-                                        class="focusable"
-                                        title="This is in your media library"
-                                        style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                                        >
-                                        <strong>{{ series.name or 'Unknown Title' }}</strong>
-                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                                    </a>
-                                    {% else %}
-                                    <a href="/media/movies/{{series.local_info.path}}/index.html" 
-                                        class="focusable"
-                                        title="This is in your media library"
-                                       style="color: #2196F3; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                                    >
-                                        <strong>{{ series.name or 'Unknown Title' }}</strong>
-                                        <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                                    </a>
-                                {% endif %}
-                            {% else %}
-                                <a href="{{ tmdb_url }}" 
-                                   style="color: white; text-decoration: none; font-size: 0.9rem; margin-right: 0.5em;"
-                                   target="_blank" rel="noopener"
-                                >
-                                    <strong>{{ series.name or 'Unknown Title' }}</strong>
-                                    <span style="color: #888; margin-left: 0.5rem;">({{ year }})</span>
-                                </a>
-                                <a href="{{ pirate_url }}" 
-                                    style="color: #2196F3; text-decoration: none; font-size: 1.3rem; margin-right: 0.5em;"
-                                    target="_blank" rel="noopener"
-                                >🏴‍☠️</a>
-                            {% endif %}
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No similar series found.</p>
-            {% endif %}
-        </div>
-    </div>
+    {{ similar_block(similar_roles, similar_series, 'Kinda similar series') }}
 </div>
 {% endblock %}
 

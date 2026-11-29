@@ -1,0 +1,60 @@
+{# Shared macros for movie and series pages. #}
+
+{# Similar titles: TMDB results (movies have title/release_date, series name/first_air_date). #}
+{% macro similar_list(items) -%}
+<ul class="similar-list">
+    {% for m in items %}
+    {% set name = m.title or m.name or 'Unknown Title' %}
+    {% set date = m.release_date or m.first_air_date %}
+    {% set year = date.split('-')[0] if date else 'Unknown' %}
+    <li>
+        {% if m.local_info %}
+        <a href="/media/{{ 'movies' if m.local_info.type == 'movie' else 'series' }}/{{m.local_info.path}}/index.html" class="in-library focusable" title="This is in your media library">{{ name }}<span class="year">{{ year }}</span></a>
+        {% else %}
+        <span>{{ name }}<span class="year">{{ year }}</span></span>
+        <span>
+            <a href="https://www.themoviedb.org/{{ 'tv' if (m.tmdb_kind == 'series' or (m.name and not m.title)) else 'movie' }}/{{m.id}}" class="ext" target="_blank" rel="noopener" title="View on TMDB">TMDB ↗</a>
+            <a href="https://thepiratebay.org/search/{{ name|urlencode }}%20{{ year }}" class="ext" target="_blank" rel="noopener" title="Search on The Pirate Bay">🏴‍☠️</a>
+        </span>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{%- endmacro %}
+
+{# Similar block: one group per crew person, then TMDB's own suggestions. #}
+{% macro similar_block(similar_roles, similar, label) -%}
+<section id="similar-block" class="page-section">
+    <h2 class="section-title">Similar</h2>
+    {% for role in similar_roles or [] %}
+    {% if role.movies %}
+    <div class="similar-group">
+        <h3>From {{role.label}} <a href="/index.html?q={{role.person_name|urlencode}}">{{role.person_name}}</a>{% if role.person_id %}<a href="https://www.themoviedb.org/person/{{role.person_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link">↗</a>{% endif %}</h3>
+        {{ similar_list(role.movies) }}
+    </div>
+    {% endif %}
+    {% endfor %}
+    <div class="similar-group">
+        <h3>{{ label }}</h3>
+        {% if similar %}
+        {{ similar_list(similar) }}
+        {% else %}
+        <p class="muted">Nothing similar found.</p>
+        {% endif %}
+    </div>
+</section>
+{%- endmacro %}
+
+{# Main crew credits (details_roles), shown before anything else. #}
+{% macro credits(details_roles) -%}
+{% if details_roles %}
+<dl class="credits">
+    {% for role in details_roles %}
+    <div>
+        <dt>{{role.label}}</dt>
+        <dd>{% for person in role.people %}<a href="/index.html?q={{person.name|urlencode}}" class="person-link" onclick="event.stopPropagation()">{{person.name}}</a>{% if person.id %}<a href="https://www.themoviedb.org/person/{{person.id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">↗</a>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+    </div>
+    {% endfor %}
+</dl>
+{% endif %}
+{%- endmacro %}
