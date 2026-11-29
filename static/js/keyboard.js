@@ -199,8 +199,14 @@ function navigateToSection(section) {
 
 function setupGlobalKeyboardShortcuts() {
     document.addEventListener('keydown', function(e) {
-        // Ignore if typing in input fields
-        if (isTypingContext(e.target)) return;
+        // A dropdown keeps focus after use; space must still mean play/pause
+        // instead of reopening it, so release the focus and carry on.
+        if (e.target.tagName === 'SELECT' && e.code === 'Space') {
+            e.target.blur();
+        } else if (isTypingContext(e.target)) {
+            // Ignore if typing in input fields
+            return;
+        }
 
         const code = e.code;
         const key = e.key;
