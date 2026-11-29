@@ -13,6 +13,7 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
 from datetime import datetime
 
+from scripts import sources
 from scripts.store import get_store
 
 @dataclass
@@ -49,7 +50,6 @@ class MediaCrawler:
         
         self.video_formats = self.config['video_formats']
         self.subtitle_formats = self.config['subtitle_formats']
-        self.media_root = Path(self.config['server']['media_root'])
         
         # WebSocket callback for status updates
         self.status_callback = None
@@ -138,58 +138,30 @@ class MediaCrawler:
         title = re.sub(r'\s+', ' ', title).strip()
         return title, None, False, None, None
     
-    def scan_directory(self, directory: Path) -> List[MediaItem]:
-        """Scan a directory for media items (looks for movies/ and series/ subdirectories)"""
-        media_items = []
-        
-        if not directory.exists():
-            print(f"Directory {directory} does not exist")
-            return media_items
-        
-        # Get existing media to detect deletions
-        existing_items = set()
-        if hasattr(self, '_previous_media_items'):
-            existing_items = {item.path for item in self._previous_media_items}
-        
-        # Check for movies/ and series/ subdirectories
-        movies_dir = directory / "movies"
-        series_dir = directory / "series"
-        
-        # Scan movies directory
-        if movies_dir.exists():
-            for item_path in movies_dir.iterdir():
-                if not item_path.is_dir():
+    def scan_sources(self) -> List[MediaItem]:
+        """Titles of every reachable source (scripts/sources.py). A title found in
+        several sources (same kind and folder name) is listed once, from the first."""
+        media_items, seen = [], set()
+        existing_items = {item.path for item in self._previous_media_items}
+        for source in sources.all_sources():
+            if not sources.is_available(source):
+                continue
+            for item_path in sorted(Path(source.path).iterdir()):
+                key = (source.kind, item_path.name)
+                if not item_path.is_dir() or item_path.name.startswith('.') or key in seen:
                     continue
-                
                 media_item = self.scan_media_directory(item_path)
                 if media_item:
+                    seen.add(key)
                     media_items.append(media_item)
-                    # Check if this is a new item
                     if media_item.path not in existing_items:
                         self.emit_status(f'New media found: {media_item.title} ({media_item.year})')
-        
-        # Scan series directory
-        if series_dir.exists():
-            for item_path in series_dir.iterdir():
-                if not item_path.is_dir():
-                    continue
-                
-                media_item = self.scan_media_directory(item_path)
-                if media_item:
-                    media_items.append(media_item)
-                    # Check if this is a new item
-                    if media_item.path not in existing_items:
-                        self.emit_status(f'New media found: {media_item.title} ({media_item.year})')
-        
-        # Check for deletions
-        if hasattr(self, '_previous_media_items'):
-            for old_item in self._previous_media_items:
-                if old_item.path not in {item.path for item in media_items}:
-                    self.emit_status(f'Media deleted: {old_item.title} ({old_item.year})')
-        
-        # Store current items for next comparison
+
+        current = {item.path for item in media_items}
+        for old_item in self._previous_media_items:
+            if old_item.path not in current:
+                self.emit_status(f'Media deleted: {old_item.title} ({old_item.year})')
         self._previous_media_items = media_items
-        
         return media_items
     
     def scan_media_directory(self, directory: Path) -> Optional[MediaItem]:
@@ -232,7 +204,7 @@ class MediaCrawler:
         # Determine media type and title.
         # Directory structure takes priority over filename parsing
         # If in /series/ folder, it's definitely a series regardless of filename patterns
-        is_in_series_folder = '/series/' in str(directory).lower()
+        is_in_series_folder = sources.kind_of(directory) == 'series'
         
         # Only treat as series if in series folder OR filenames contain series patterns
         # This avoids misclassifying movies with samples/extras as TV series.
@@ -313,7 +285,7 @@ class MediaCrawler:
     def get_media_library(self) -> List[MediaItem]:
         """Get complete media library"""
         self.emit_status('Starting media scan...')
-        media_items = self.scan_directory(self.media_root)
+        media_items = self.scan_sources()
         
         for item in media_items:
             item_type = "Series" if item.is_series else "Movie"

@@ -2,7 +2,7 @@
 """
 Nerdflix's own per-title data, kept outside the media folders:
 
-    <cache_root>/library/<movies|series>/<title folder>/
+    <cache_root>/library/<source id>/<title folder>/
         state.json      tmdb_id (user override), added_at, fallback (no TMDB match)
         poster.jpg, fanart.jpg, <video>-thumb.jpg, <video>.<lang>.vtt
 
@@ -20,6 +20,8 @@ from typing import Optional
 
 import yaml
 
+from scripts import sources
+
 # Per-title flags that used to live as dotfiles in the media folder
 LEGACY_STATE_FILES = {'.tmdbId': 'tmdb_id', '.added_at': 'added_at', '.fallback': 'fallback'}
 
@@ -28,12 +30,11 @@ class TitleStore:
     def __init__(self, config: dict):
         server = config.get('server') or {}
         self.root = Path(server.get('cache_root') or './cache') / 'library'
-        self.media_root = Path(server['media_root'])
         self.kodi = bool((config.get('metadata') or {}).get('kodi_compatible', True))
 
     def dir(self, media_dir) -> Path:
-        """Store folder of a title folder (media/<kind>/<name>)."""
-        return self.root / os.path.relpath(media_dir, self.media_root)
+        """Store folder of a title folder (or a subfolder of one)."""
+        return self.root / sources.virtual(media_dir)
 
     def state(self, media_dir) -> dict:
         try:

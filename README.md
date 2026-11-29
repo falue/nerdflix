@@ -48,10 +48,12 @@ Configured in `config.yaml` under `server:`
 
 | Key | Default | Contents |
 |-----|---------|----------|
-| `media_root` | `./media` | Your video library (also where posters, `.nfo` and `.vtt` files land) |
 | `site_root`  | `.`       | Base for page and image URLs. **Must match Caddy's root** |
-| `cache_root` | `./cache` | TMDB metadata cache (`cache/tmdb`), transcoded output |
-| `user_root`  | `./user`  | Per-user profiles, settings, saved stills, and global `role_settings.json` |
+| `cache_root` | `./cache` | TMDB metadata cache (`cache/tmdb`), per-title store (`cache/library`), transcoded output |
+| `user_root`  | `./user`  | Per-user profiles, settings, saved stills, global `role_settings.json` and `sources.json` |
+
+### Media sources
+Folders with one subfolder per movie or series, set in the settings page under **Media Sources** (stored in `user/sources.json`). The default is `./media/movies` and `./media/series` next to the script; add any others (home folder, USB drive, NAS) by typing the path and pressing Enter. A source that is unreachable is hidden until it is back. A title found in several sources is shown once, from the first one in the list.
 
 ### Logs
 ```bash

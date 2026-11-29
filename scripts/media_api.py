@@ -38,6 +38,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
+import sources
 import user
 
 app = Flask(__name__)
@@ -69,7 +70,6 @@ def _json_http_exception(exc: HTTPException):
 # -----------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-MEDIA_ROOT = (BASE_DIR / "media").resolve()
 OUTPUT_ROOT = (BASE_DIR / "output").resolve()
 STORE_ROOT = (BASE_DIR / "cache" / "library").resolve()  # Nerdflix's per-title files (scripts/store.py)
 USER_ROOT = user.USER_ROOT
@@ -156,10 +156,8 @@ _SUBTITLES_FILTER_SUPPORTED: Optional[bool] = None
 # -----------------------------------------------------------------------------
 
 def safe_media_path(relative_path: str) -> Path:
-    candidate = (MEDIA_ROOT / relative_path).resolve()
-    if not str(candidate).startswith(str(MEDIA_ROOT)):
-        raise ValueError("Path escapes MEDIA_ROOT")
-    return candidate
+    # "<source id>/<path inside the source>", see scripts/sources.py
+    return sources.resolve(relative_path)
 
 
 def safe_subtitle_path(relative_path: str) -> Path:
@@ -169,12 +167,13 @@ def safe_subtitle_path(relative_path: str) -> Path:
         normalized_path = parsed_url.path
 
     normalized_path = normalized_path.lstrip("/")
-    # Subtitle files may live in the media tree or the output tree.
-    candidate = (BASE_DIR / normalized_path).resolve()
-    allowed_roots = (str(MEDIA_ROOT), str(OUTPUT_ROOT), str(STORE_ROOT))
-
-    if not any(str(candidate).startswith(r) for r in allowed_roots):
-        raise ValueError("Path escapes subtitle roots")
+    # Subtitle files live in a media source (/media/<source id>/...), the store or the output tree.
+    if normalized_path.startswith("media/"):
+        candidate = sources.resolve(normalized_path[len("media/"):])
+    else:
+        candidate = (BASE_DIR / normalized_path).resolve()
+        if not any(str(candidate).startswith(str(r)) for r in (OUTPUT_ROOT, STORE_ROOT)):
+            raise ValueError("Path escapes subtitle roots")
     if candidate.suffix.lower() not in ALLOWED_SUBTITLE_EXTENSIONS:
         raise ValueError("Unsupported subtitle file")
     if not candidate.is_file():
@@ -1089,7 +1088,7 @@ def health():
 
     response = jsonify({
         "ok": True,
-        "media_root": str(MEDIA_ROOT),
+        "sources": [s.id for s in sources.all_sources()],
     })
     return apply_cors_headers(response)
 
@@ -1535,6 +1534,6 @@ if __name__ == "__main__":
     HLS_CACHE_DIR.mkdir()
 
     print("BASE_DIR:", BASE_DIR)
-    print("MEDIA_ROOT:", MEDIA_ROOT)
+    print("Sources:", ", ".join(f"{s.id}={s.path}" for s in sources.all_sources()))
     threading.Thread(target=hls_maintenance_loop, daemon=True).start()
     app.run(host="0.0.0.0", port=9090, threaded=True)

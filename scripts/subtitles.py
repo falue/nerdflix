@@ -26,7 +26,6 @@ class SubtitleManager:
             self.config = yaml.safe_load(f)
         
         self.subtitle_formats = self.config['subtitle_formats']
-        self.media_root = Path(self.config['server']['media_root'])
         self.site_root = Path(self.config['server'].get('site_root', '.'))
 
         cfg_os = self.config.get('opensubtitles', {}) if isinstance(self.config, dict) else {}

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import requests
 from tmdbv3api import TMDb, Movie, TV
 
+from scripts import sources
 from scripts.store import get_store
 
 
@@ -264,7 +265,7 @@ class MetadataManager:
         # A TMDB id the user set wins over everything
         tmdb_id_from_file = get_store().state(media_dir).get('tmdb_id')
         if tmdb_id_from_file:
-            is_series = media_dir.parent.name == 'series'
+            is_series = sources.kind_of(media_dir) == 'series'
             if is_series:
                 tv_data = self._fetch_series_tmdb_data(tmdb_id_from_file)
                 if tv_data:
@@ -996,7 +997,7 @@ class MetadataManager:
         """movie.nfo / tvshow.nfo into the title folder (kodi_compatible only)."""
         # A kind mismatch means the data was parsed back from an existing NFO
         # (TMDB unavailable): nothing new to write.
-        if not get_store().kodi or (Path(media_dir).parent.name == 'series') != isinstance(metadata, SeriesMetadata):
+        if not get_store().kodi or (sources.kind_of(media_dir) == 'series') != isinstance(metadata, SeriesMetadata):
             return
         if isinstance(metadata, SeriesMetadata):
             self.write_nfo(Path(media_dir) / 'tvshow.nfo', self.generate_series_nfo(metadata))

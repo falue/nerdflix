@@ -11,6 +11,7 @@ The media API (probe/still/HLS/stream/users) is a separate process:
 """
 
 import os
+import re
 import json
 import logging
 import sys
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 sys.path.append(os.path.join(os.path.dirname(__file__), 'scripts'))
 
 # WebSocket imports
-from flask import Flask, Response, abort, jsonify
+from flask import Flask, Response, abort, jsonify, request, send_file
 from flask_socketio import SocketIO, emit
 
 # Import all components
@@ -42,7 +43,11 @@ from scripts.subtitles import SubtitleManager
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts import user
+from scripts import sources
 from scripts.store import get_store
+
+# Page URLs; everything else under /media/ is a file in a media source
+PAGE_PATH = re.compile(r'(index|movies|series)\.html|media/(movies|series)/[^/]+/(index\.html|s\d+e\d+\.html)?')
 
 class MediaLibraryApp:
     """Main application class"""
@@ -219,10 +224,39 @@ print("✅ Reboot process completed")
         @self.app.route('/')
         @self.app.route('/<path:page>')
         def page(page='index.html'):
-            html = self.generator.render_page('/' + page)
-            if html is None:
-                abort(404)
-            return Response(html, mimetype='text/html')
+            if PAGE_PATH.fullmatch(page):
+                html = self.generator.render_page('/' + page)
+                if html is None:
+                    abort(404)
+                return Response(html, mimetype='text/html')
+            # Any other /media/<source id>/... path is a file in that source
+            if page.startswith('media/'):
+                try:
+                    path = sources.resolve(page[len('media/'):])
+                except ValueError:
+                    abort(404)
+                if path.is_file():
+                    return send_file(path, conditional=True)
+            abort(404)
+
+        @self.app.route('/api/sources', methods=['GET'])
+        def get_sources():
+            return jsonify([
+                {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind,
+                 'available': sources.is_available(src)}
+                for src in sources.all_sources()
+            ])
+
+        @self.app.route('/api/sources', methods=['PUT'])
+        def put_sources():
+            """Replace the source list ([{id?, name, path, kind}]) and rebuild."""
+            try:
+                sources.save(request.get_json(force=True))
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                return jsonify({'error': str(e)}), 400
+            self.watcher.refresh_sources()
+            threading.Thread(target=self.regenerate_all, daemon=True).start()
+            return get_sources()
 
         @self.app.route('/health')
         def health():
@@ -462,9 +496,11 @@ print("✅ Reboot process completed")
             parts = unquote(media_path).strip('/').split('/')
             if len(parts) < 3 or parts[0] != 'media' or parts[1] not in ('movies', 'series'):
                 raise ValueError(f'not a title page: {media_path}')
-            media_dir = Path(self.config['server']['media_root']) / parts[1] / parts[2]
-            if not media_dir.is_dir():
-                raise ValueError(f'no such title folder: {media_dir}')
+            library = self.generator.library or {'items': {}}
+            item = library['items'].get(('movie' if parts[1] == 'movies' else 'series', parts[2]))
+            if item is None:
+                raise ValueError(f'no such title: {parts[2]}')
+            media_dir = Path(item['dir'])
 
             get_store().update_state(media_dir, tmdb_id=int(tmdb_id), fallback=None)
             self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}, downloading images...'})

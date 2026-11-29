@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager
 from scripts.subtitles import SubtitleManager
+from scripts import sources
 from scripts.store import get_store
 from scripts import user
 
@@ -480,9 +481,15 @@ class HTMLGenerator:
                         files[p.name] = str(p)
         item.subtitle_files = sorted(files.values())
 
+    def _file_url(self, path) -> str:
+        """URL of a file in a media source (/media/<virtual path>) or in the store."""
+        found = sources.locate(path)
+        rel = f"media/{found[0].id}/{found[1].as_posix()}" if found else os.path.relpath(path, self.site_root).replace(os.sep, "/")
+        return "/" + quote(rel, safe="/")
+
     def _image_url(self, path: Path) -> str:
         """URL of a local image, versioned by its file time so a replaced image is refetched."""
-        return "/" + quote(os.path.relpath(path, self.site_root).replace(os.sep, "/"), safe="/") + f"?v={int(path.stat().st_mtime)}"
+        return self._file_url(path) + f"?v={int(path.stat().st_mtime)}"
 
     def _format_audio_channels(self, channels: Any) -> Optional[str]:
         """Format audio channel count for display"""
@@ -965,7 +972,7 @@ class HTMLGenerator:
             m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', name)
             lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower()) if m else 'undefined'
             tracks.append({
-                'path': "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/"),
+                'path': self._file_url(sub),
                 'lang': lang,
                 'label': self.subtitle_manager.create_subtitle_label(lang, False),
             })
@@ -1124,6 +1131,7 @@ class HTMLGenerator:
             
         processed = {
             'id': item_id,
+            'dir': item.path,  # title folder on disk (any source)
             'title': display_title,  # Use TMDB title when available
             'year': display_year,
             'type': 'series' if item.is_series else 'movie',
@@ -1161,7 +1169,7 @@ class HTMLGenerator:
             'video_files': [
                 {
                     'filename': vf.filename,
-                    'path': "/" + quote(os.path.relpath(vf.path, self.site_root / "media").replace(os.sep, "/"), safe="/"),
+                    'path': "/" + quote(sources.virtual(vf.path), safe="/"),  # media API path
                     'size': vf.size,
                     'format': vf.format,
                     'season': vf.season,
@@ -1176,7 +1184,7 @@ class HTMLGenerator:
                 for vf in item.video_files
             ],
             'subtitle_files': [
-                "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
+                self._file_url(sub)
                 for sub in item.subtitle_files
             ],
             'subtitle_tracks': [],
