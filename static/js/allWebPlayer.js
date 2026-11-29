@@ -582,8 +582,16 @@
     state.attachInFlightPromise = (async () => {
       clearError(video);
 
-      // Direct play and native HLS (Safari, TVs): the element loads the URL itself.
-      if (!shouldUseSegmentedPlayback(video) || video.canPlayType('application/vnd.apple.mpegurl')) {
+      // HLS through hls.js wherever Media Source works: its error recovery
+      // (segment retries, reload after a server restart) is what this player
+      // relies on. The browser's own HLS player only where hls.js cannot run
+      // (iPhone/iPad Safari); recent Chrome claims native HLS too.
+      const segmented = shouldUseSegmentedPlayback(video);
+      const Hls = segmented ? await ensureHlsLibrary().catch(() => null) : null;
+      const useHlsJs = Boolean(Hls && Hls.isSupported());
+
+      // Direct play and native HLS: the element loads the URL itself.
+      if (!segmented || (!useHlsJs && video.canPlayType('application/vnd.apple.mpegurl'))) {
         destroyHlsInstance(state);
         state.currentPlaybackUrl = sourceUrl;
         if ((video.currentSrc || video.src || video.getAttribute('src') || '') !== sourceUrl) {
@@ -605,8 +613,7 @@
         return;
       }
 
-      const Hls = await ensureHlsLibrary();
-      if (!Hls || !Hls.isSupported()) {
+      if (!useHlsJs) {
         throw new Error('This browser does not support segmented HLS playback for transcoded media');
       }
 
