@@ -17,6 +17,7 @@ import logging
 import sys
 import argparse
 import signal
+import subprocess
 import threading
 import time
 from pathlib import Path

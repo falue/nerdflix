@@ -1097,7 +1097,12 @@
                     showFolderBrowser('');
                     return;
                 }
-                const data = await (await fetch('/api/choose-folder', { method: 'POST' })).json();
+                const res = await fetch('/api/choose-folder', { method: 'POST' });
+                if (!res.ok) {
+                    showNotification('Could not open the folder dialog', 'error');
+                    return;
+                }
+                const data = await res.json();
                 if (data.path) await addSourceFolder(data.path);
             });
             document.getElementById('folderBrowserAdd').addEventListener('click', async () => {
