@@ -1,7 +1,7 @@
 /* Settings page (layered on core.css) */
 
 /* ===== Layout: section list left, rows right ===== */
-.settings-container {
+.settings-page {
     max-width: 1200px;
     margin: 0 auto;
     padding: 0 40px 96px;
@@ -416,7 +416,7 @@ input[type="number"].setting-input {
 
 /* ===== Small screens ===== */
 @media (max-width: 768px) {
-    .settings-container {
+    .settings-page {
         grid-template-columns: 1fr;
         padding: 0 16px 64px;
     }
