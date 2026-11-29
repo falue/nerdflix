@@ -334,10 +334,6 @@ print("✅ Reboot process completed")
             elif command == 'regenerate':
                 self.emit_status('generating')
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
-            elif command == 'generate_media':
-                media_path = data.get('media_path')
-                print(f'📤 Generate media command for: {media_path}')
-                threading.Thread(target=self.generate_media_only, args=(media_path,), daemon=True).start()
             elif command == 'set_tmdb_id':
                 media_path = data.get('media_path')
                 tmdb_id = data.get('tmdb_id')
@@ -462,45 +458,10 @@ print("✅ Reboot process completed")
         except Exception as e:
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
-    def generate_media_only(self, media_path):
-        """Generate HTML for specific media only and update index"""
-        try:
-            # Decode URL-encoded path and extract folder name
-            decoded_path = unquote(media_path)
-            
-            # Remove /index.html suffix if present
-            if decoded_path.endswith('/index.html'):
-                decoded_path = decoded_path[:-len('/index.html')]
-            
-            folder_name = decoded_path.split('/')[-1] if decoded_path else ''
-            
-            logger.info(f"generate_media_only called with media_path: {media_path}")
-            logger.info(f"decoded_path: {decoded_path}")
-            logger.info(f"folder_name: {folder_name}")
-            
-            self.emit_status('generating', {'message': f'Generating {folder_name}...'})
-            
-            # Load media data and generate only this specific media
-            logger.info(f"About to call load_media_data with specific_folder: {folder_name}")
-            media_data = self.generator.load_media_data(specific_folder=folder_name)
-            
-            # Generate only this specific media page
-            logger.info(f"About to call generate_media_pages with specific_folder: {folder_name}")
-            self.generator.generate_media_pages(media_data, specific_folder=folder_name)
-            
-            # Update index pages only
-            self.generator.update_index_only()
-            
-            self.emit_status('generating', {'message': f'{folder_name} page generated successfully! Reload to see changes.', 'showNotification': True})
-
-        except Exception as e:
-            self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
-    
     def set_tmdb_id(self, media_path, tmdb_id):
         """Set TMDB ID for media and regenerate"""
         try:
             # Decode URL-encoded path and extract folder name
-            from urllib.parse import unquote
             decoded_path = unquote(media_path)
             
             # Extract folder name from path and construct relative media path
@@ -545,23 +506,7 @@ print("✅ Reboot process completed")
                 else:
                     self.emit_status('generating', {'message': f'Failed to download images for {media_dir.name}'})
             
-            # Regenerate only this specific media and update index
-            print(f"DEBUG: Regenerating {media_dir.name}...")
-            self.emit_status('generating', {'message': f'Regenerating {media_dir.name}...'})
-            
-            # Load media data and generate only this media
-            print(f"DEBUG: Loading media data for specific folder: {media_dir.name}")
-            media_data = self.generator.load_media_data(specific_folder=media_dir.name)
-            
-            # Generate only this specific media page
-            print(f"DEBUG: Generating media pages for {media_dir.name}")
-            self.generator.generate_media_pages(media_data, specific_folder=media_dir.name)
-            
-            # Update index pages only
-            print(f"DEBUG: Updating index pages only")
-            self.generator.update_index_only()
-            
-            self.emit_status('generating', {'message': f'{media_dir.name} page regenerated successfully!', 'showNotification': True})
+            self.regenerate_all()
             
         except Exception as e:
             print(f"DEBUG: Exception in set_tmdb_id: {type(e).__name__}: {e}")
@@ -606,66 +551,6 @@ print("✅ Reboot process completed")
         import threading
         
         def media_processing():
-            # Do initial scan for change detection priming in server mode
-            print("Performing initial scan for change detection...")
-            self.crawler.get_media_library()
-            
-            # Initial scan and generation
-            media_items = self.initial_scan()
-            
-            if media_items:
-                # Start transcoding if needed
-                if self.transcoder.enabled:
-                    print("Starting transcoding manager...")
-                    self.transcoder.start()
-                    self.transcoder.process_media_library(media_items)
-                
-                print("Generating HTML pages...")
-                self.generator.generate_all()
-            
-            # Start watcher
-            print("Starting filesystem watcher...")
-            self.watcher.start()
-        
-        media_thread = threading.Thread(target=media_processing, daemon=True)
-        media_thread.start()
-        
-        # Give media processing time to start
-        import time
-        time.sleep(1)
-        
-        self.running = True
-        print("Media library is now running!")
-        print("Access your library at: http://localhost:8080")
-        print("WebSocket status updates available on port 5001")
-        print("Press Ctrl+C to stop")
-        
-        try:
-            # Start Flask server as main process
-            self.socketio.run(self.app, host='0.0.0.0', port=5001, debug=False, allow_unsafe_werkzeug=True)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            self.stop()
-    
-    def start_caddy_server(self):
-        """Start Caddy web server"""
-        print("Starting Caddy web server...")
-        return media_items
-    
-    def start_server_mode(self):
-        """Start in server mode with watching"""
-        print("Starting server mode...")
-        
-        # Start media processing in background thread
-        print("Starting media processing in background...")
-        import threading
-        
-        def media_processing():
-            # Do initial scan for change detection priming in server mode
-            print("Performing initial scan for change detection...")
-            self.crawler.get_media_library()
-            
             # Initial scan and generation
             media_items = self.initial_scan()
             

@@ -33,6 +33,10 @@ class SubtitleManager:
         self.opensubtitles_password = os.environ.get('OPENSUBTITLES_PASSWORD') or cfg_os.get('password')
         self.opensubtitles_user_agent = os.environ.get('OPENSUBTITLES_USER_AGENT') or cfg_os.get('user_agent') or 'nerdflix v1.0'
         self._opensubtitles_token = None
+
+        cache_root = Path(self.config['server'].get('cache_root') or './cache')
+        self.search_marker_dir = cache_root / 'opensubtitles_searched'
+        self.search_retry_after = (self.config.get('metadata') or {}).get('cache_duration', 86400)
     
     def detect_subtitles(self, media_directory: Path) -> List[Dict[str, str]]:
         """Detect subtitle files in a media directory"""
@@ -411,29 +415,13 @@ class SubtitleManager:
         except Exception:
             return False
 
-    def extract_embedded_subtitles_to_media_dir(self, video_path: str, media_directory: Path) -> List[Path]:
-        """Extract embedded subtitles from video file into media directory as .vtt files."""
+    def extract_embedded_subtitles_to_media_dir(self, video_path: str, media_directory: Path, streams: List[Dict]) -> List[Path]:
+        """Extract embedded subtitles from video file into media directory as .vtt files.
+
+        `streams` are the file's ffprobe subtitle streams, in file order.
+        """
         extracted: List[Path] = []
         try:
-            cmd = [
-                'ffprobe',
-                '-v', 'error',
-                '-select_streams', 's',
-                '-show_entries', 'stream=index,codec_name:stream_tags=language',
-                '-of', 'json',
-                video_path
-            ]
-            result = subprocess.run(cmd, capture_output=True, text=True)
-            if result.returncode != 0:
-                if result.stderr:
-                    print(f"ffprobe error for {video_path}: {result.stderr.strip()}")
-                return extracted
-
-            probe_data = json.loads(result.stdout)
-            streams = probe_data.get('streams', []) or []
-            if not streams:
-                return extracted
-
             video_name = Path(video_path).stem
             # Only text-based subtitle codecs can be reliably converted to WebVTT.
             # (Image-based subtitles like BluRay PGS will fail.)
@@ -473,7 +461,7 @@ class SubtitleManager:
                 elif extract_result.returncode != 0 and extract_result.stderr:
                     print(f"ffmpeg subtitle extract error for {video_path}: {extract_result.stderr.strip()}")
         except FileNotFoundError:
-            print("ffprobe/ffmpeg not found. Install ffmpeg to enable embedded subtitle extraction.")
+            print("ffmpeg not found. Install ffmpeg to enable embedded subtitle extraction.")
             return extracted
         except Exception:
             return extracted
@@ -488,16 +476,13 @@ class SubtitleManager:
                                   tmdb_id: Optional[int],
                                   original_language: Optional[str],
                                   preferred_languages: List[str]) -> None:
-        """Ensure subtitles exist by extracting embedded and downloading from OpenSubtitles.
+        """Download missing subtitle languages from OpenSubtitles.
 
-        Downloads/extracts subtitles into the media directory as WebVTT files named:
+        Saves them into the media directory as WebVTT files named:
         <video_basename>.<lang>.vtt
+        A search for the same missing languages is repeated at most once per
+        `metadata.cache_duration`.
         """
-        # 1) Extract embedded subtitles for all videos
-        for vf in video_files:
-            self.extract_embedded_subtitles_to_media_dir(vf, media_directory)
-
-        # 2) Download missing languages from OpenSubtitles
         languages: List[str] = []
         if original_language:
             languages.append(original_language.lower())
@@ -525,6 +510,13 @@ class SubtitleManager:
         if not self.opensubtitles_api_key:
             print("OPENSUBTITLES_API_KEY is not set; skipping OpenSubtitles downloads.")
             return
+
+        # Marker file whose mtime records the last search for these languages
+        marker = self.search_marker_dir / re.sub(r'[^\w-]', '_', f"{media_directory.name}_{'-'.join(missing)}")
+        if marker.exists() and time.time() - marker.stat().st_mtime < self.search_retry_after:
+            return
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
 
         results = self._os_search(query=title, year=year, languages=missing, tmdb_id=tmdb_id)
         if not results:

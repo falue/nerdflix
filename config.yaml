@@ -54,8 +54,8 @@ transcoding:
 # File watching
 watching:
   enabled: true
-  scan_interval: 5  # seconds
-  debounce_delay: 3  # seconds
+  scan_interval: 60  # seconds; safety-net rescan for changes the file watcher misses
+  debounce_delay: 3  # seconds of quiet before a changed title folder is updated
 
 # Crew roles displayed on cards / details / similar.
 # Each role has a canonical id, a display label, and a list of TMDB job
@@ -122,7 +122,7 @@ roles:
 
 # Metadata
 metadata:
-  cache_duration: 86400  # 24 hours in seconds
+  cache_duration: 86400  # 24h: max age of cached series details and of remembered failed lookups (TMDB, OpenSubtitles)
   download_posters: true
   download_fanart: true
   download_cast_images: true

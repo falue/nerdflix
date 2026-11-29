@@ -9,6 +9,7 @@ import re
 import json
 import subprocess
 import time
+import threading
 import yaml
 import logging
 import shutil
@@ -77,6 +78,17 @@ class HTMLGenerator:
         self.metadata_manager = MetadataManager("config.yaml")
         self.crawler = MediaCrawler("config.yaml")
         self.subtitle_manager = SubtitleManager("config.yaml")
+
+        cache_dir = self.metadata_manager.cache_dir
+        self._probe_cache_path = cache_dir / 'probe.json'
+        try:
+            with open(self._probe_cache_path, 'r', encoding='utf-8') as f:
+                self._probe_cache = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            self._probe_cache = {}
+        self._probe_dirty = False
+        # Serializes generation runs (watcher, websocket commands)
+        self._lock = threading.Lock()
 
         try:
             with open(self.config_path, 'r') as f:
@@ -420,7 +432,7 @@ class HTMLGenerator:
             })
         return card_roles, details_roles, similar_roles
 
-    def _build_meta_indexes(self, all_media_items):
+    def _build_meta_indexes(self, all_media_items, metadata_by_path):
         """Build production-company / country -> [local item entries] indexes.
 
         Used by `_build_role_lists` to populate the `similar` block for the
@@ -430,7 +442,7 @@ class HTMLGenerator:
         company_to_items = {}
         country_to_items = {}
         for it in all_media_items:
-            md = self.metadata_manager.load_metadata(it.path)
+            md = metadata_by_path.get(it.path)
             if not md:
                 continue
             it_id = os.path.basename(it.path)
@@ -497,35 +509,6 @@ class HTMLGenerator:
         except Exception:
             return
     
-    def _extract_aspect_ratio(self, video_path: str) -> Optional[str]:
-        """Extract aspect ratio from video file using ffprobe"""
-        try:
-            # Use ffprobe to get video stream information
-            cmd = [
-                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
-                '-show_streams', '-select_streams', 'v', video_path
-            ]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            
-            if result.returncode == 0:
-                data = json.loads(result.stdout)
-                for stream in data.get('streams', []):
-                    # Look for display aspect ratio or calculate from width/height
-                    if 'display_aspect_ratio' in stream:
-                        return stream['display_aspect_ratio']
-                    elif 'width' in stream and 'height' in stream:
-                        width = stream['width']
-                        height = stream['height']
-                        # Calculate aspect ratio and simplify
-                        from math import gcd
-                        g = gcd(width, height)
-                        simplified_width = width // g
-                        simplified_height = height // g
-                        return f"{simplified_width}:{simplified_height}"
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
-            pass
-        return None
-
     def _format_audio_channels(self, channels: Any) -> Optional[str]:
         """Format audio channel count for display"""
         try:
@@ -558,161 +541,159 @@ class HTMLGenerator:
         except (ValueError, TypeError):
             return str(bit_rate) if bit_rate else None
 
-    def _extract_audio_tracks(self, video_path: str) -> List[Dict[str, Any]]:
-        """Extract per-audio-track metadata using ffprobe"""
+    def _probe(self, video_path: str) -> Dict[str, Any]:
+        """ffprobe streams + format of a file, cached by path, size and mtime."""
+        try:
+            st = os.stat(video_path)
+        except FileNotFoundError:
+            return {}
+        key = f"{st.st_size}:{st.st_mtime_ns}"
+        entry = self._probe_cache.get(video_path)
+        if entry and entry['key'] == key:
+            return entry['data']
+        cmd = ['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_streams', '-show_format', video_path]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            data = json.loads(result.stdout) if result.returncode == 0 else {}
+        except (subprocess.TimeoutExpired, json.JSONDecodeError, FileNotFoundError):
+            return {}  # not cached: retried next time
+        self._probe_cache[video_path] = {'key': key, 'data': data}
+        self._probe_dirty = True
+        return data
+
+    def _streams(self, video_path: str, codec_type: str) -> List[Dict[str, Any]]:
+        return [s for s in self._probe(video_path).get('streams', []) if s.get('codec_type') == codec_type]
+
+    def _save_probe_cache(self, keep_paths: set):
+        """Write the probe cache, dropping entries of files not in `keep_paths`."""
+        pruned = {p: e for p, e in self._probe_cache.items() if p in keep_paths}
+        self._probe_dirty |= len(pruned) != len(self._probe_cache)
+        self._probe_cache = pruned
+        if self._probe_dirty:
+            self._probe_cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._probe_cache_path.with_suffix('.tmp')
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(self._probe_cache, f)
+            tmp.replace(self._probe_cache_path)
+            self._probe_dirty = False
+
+    def _extract_audio_tracks(self, audio_streams: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Per-audio-track metadata from ffprobe audio streams"""
         tracks: List[Dict[str, Any]] = []
+        for index, audio in enumerate(audio_streams, start=1):
+            tags = audio.get('tags', {}) if isinstance(audio.get('tags'), dict) else {}
+            disposition = audio.get('disposition', {}) if isinstance(audio.get('disposition'), dict) else {}
 
-        try:
-            cmd_audio = [
-                'ffprobe', '-v', 'quiet', '-print_format', 'json',
-                '-show_streams', '-select_streams', 'a', video_path
-            ]
-            result_audio = subprocess.run(cmd_audio, capture_output=True, text=True, timeout=10)
-
-            if result_audio.returncode != 0:
-                return tracks
-
-            data = json.loads(result_audio.stdout)
-            audio_streams = data.get('streams', [])
-
-            for index, audio in enumerate(audio_streams, start=1):
-                tags = audio.get('tags', {}) if isinstance(audio.get('tags'), dict) else {}
-                disposition = audio.get('disposition', {}) if isinstance(audio.get('disposition'), dict) else {}
-
-                track = {
-                    'index': index,
-                    'codec': audio.get('codec_name', '').upper() if audio.get('codec_name') else None,
-                    'sample_rate': self._format_audio_sample_rate(audio.get('sample_rate')),
-                    'channels': self._format_audio_channels(audio.get('channels')),
-                    'bitrate': self._format_audio_bitrate(audio.get('bit_rate')),
-                    'language': tags.get('language') or tags.get('LANGUAGE') or 'und',
-                    'title': tags.get('title') or tags.get('TITLE') or None,
-                    'default': bool(disposition.get('default', 0)),
-                }
-                tracks.append(track)
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
-            pass
-
+            track = {
+                'index': index,
+                'codec': audio.get('codec_name', '').upper() if audio.get('codec_name') else None,
+                'sample_rate': self._format_audio_sample_rate(audio.get('sample_rate')),
+                'channels': self._format_audio_channels(audio.get('channels')),
+                'bitrate': self._format_audio_bitrate(audio.get('bit_rate')),
+                'language': tags.get('language') or tags.get('LANGUAGE') or 'und',
+                'title': tags.get('title') or tags.get('TITLE') or None,
+                'default': bool(disposition.get('default', 0)),
+            }
+            tracks.append(track)
         return tracks
-    
-    def _extract_video_details(self, video_path: str) -> Dict[str, Any]:
-        """Extract comprehensive video details using ffprobe"""
-        details = {}
-        try:
-            # Get video stream information
-            cmd = [
-                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
-                '-show_streams', '-select_streams', 'v', video_path
-            ]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
-            
-            if result.returncode == 0:
-                data = json.loads(result.stdout)
-                for stream in data.get('streams', []):
-                    if 'width' in stream and 'height' in stream:
-                        coded_w = int(stream['width'])
-                        coded_h = int(stream['height'])
-                        disp_w, disp_h = _apply_sar(coded_w, coded_h, stream.get('sample_aspect_ratio'))
-                        details['resolution'] = f"{disp_w}x{disp_h}"
-                        details['width'] = disp_w
-                        details['height'] = disp_h
-                        details['coded_width'] = coded_w
-                        details['coded_height'] = coded_h
-                        if stream.get('sample_aspect_ratio'):
-                            details['sample_aspect_ratio'] = stream['sample_aspect_ratio']
-                    
-                    if 'frame_rate' in stream:
-                        # Convert frame rate to decimal
-                        try:
-                            if '/' in stream['frame_rate']:
-                                num, den = stream['frame_rate'].split('/')
-                                fps = float(num) / float(den)
-                                details['frame_rate'] = f"{fps:.2f} fps"
-                            else:
-                                details['frame_rate'] = f"{float(stream['frame_rate']):.2f} fps"
-                        except (ValueError, ZeroDivisionError):
-                            details['frame_rate'] = stream['frame_rate']
-                    
-                    if 'bit_rate' in stream:
-                        # Convert to Mbps
-                        try:
-                            bitrate_bps = int(stream['bit_rate'])
-                            bitrate_mbps = bitrate_bps / 1000000
-                            details['video_bitrate'] = f"{bitrate_mbps:.1f} Mbps"
-                        except (ValueError, TypeError):
-                            details['video_bitrate'] = stream['bit_rate']
-                    
-                    if 'codec_name' in stream:
-                        details['video_codec'] = stream['codec_name'].upper()
-                    
-                    if 'pix_fmt' in stream:
-                        details['pixel_format'] = stream['pix_fmt']
-                    
-                    # Get aspect ratio
-                    if 'display_aspect_ratio' in stream:
-                        details['aspect_ratio'] = stream['display_aspect_ratio']
-                    elif 'width' in stream and 'height' in stream:
-                        width = stream['width']
-                        height = stream['height']
-                        from math import gcd
-                        g = gcd(width, height)
-                        simplified_width = width // g
-                        simplified_height = height // g
-                        details['aspect_ratio'] = f"{simplified_width}:{simplified_height}"
-            
-            # Get audio stream information
-            audio_tracks = self._extract_audio_tracks(video_path)
-            if audio_tracks:
-                first_track = audio_tracks[0]
-                if first_track.get('codec'):
-                    details['audio_codec'] = first_track['codec']
-                if first_track.get('sample_rate'):
-                    details['sample_rate'] = first_track['sample_rate']
-                if first_track.get('channels'):
-                    details['channels'] = first_track['channels']
-                if first_track.get('bitrate'):
-                    details['audio_bitrate'] = first_track['bitrate']
 
-                details['audio_streams'] = len(audio_tracks)
-                details['audio_tracks'] = audio_tracks
-            
-            # Get general format information
-            cmd_format = [
-                'ffprobe', '-v', 'quiet', '-print_format', 'json', 
-                '-show_format', video_path
-            ]
-            result_format = subprocess.run(cmd_format, capture_output=True, text=True, timeout=10)
-            
-            if result_format.returncode == 0:
-                data = json.loads(result_format.stdout)
-                format_info = data.get('format', {})
-                if 'duration' in format_info:
-                    try:
-                        duration = float(format_info['duration'])
-                        hours = int(duration // 3600)
-                        minutes = int((duration % 3600) // 60)
-                        seconds = int(duration % 60)
-                        if hours > 0:
-                            details['duration'] = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-                        else:
-                            details['duration'] = f"{minutes:02d}:{seconds:02d}"
-                    except (ValueError, TypeError):
-                        pass
-                
-                if 'bit_rate' in format_info:
-                    try:
-                        bitrate_bps = int(format_info['bit_rate'])
-                        bitrate_mbps = bitrate_bps / 1000000
-                        details['total_bitrate'] = f"{bitrate_mbps:.1f} Mbps"
-                    except (ValueError, TypeError):
-                        details['total_bitrate'] = format_info['bit_rate']
-                
-                if 'format_name' in format_info:
-                    details['container'] = format_info['format_name'].split(',')[0].upper()
-                        
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError, json.JSONDecodeError, FileNotFoundError):
-            pass
-        
+    def _extract_video_details(self, video_path: str) -> Dict[str, Any]:
+        """Extract comprehensive video details from the (cached) ffprobe data"""
+        details = {}
+        for stream in self._streams(video_path, 'video'):
+            if 'width' in stream and 'height' in stream:
+                coded_w = int(stream['width'])
+                coded_h = int(stream['height'])
+                disp_w, disp_h = _apply_sar(coded_w, coded_h, stream.get('sample_aspect_ratio'))
+                details['resolution'] = f"{disp_w}x{disp_h}"
+                details['width'] = disp_w
+                details['height'] = disp_h
+                details['coded_width'] = coded_w
+                details['coded_height'] = coded_h
+                if stream.get('sample_aspect_ratio'):
+                    details['sample_aspect_ratio'] = stream['sample_aspect_ratio']
+                    
+            if 'frame_rate' in stream:
+                # Convert frame rate to decimal
+                try:
+                    if '/' in stream['frame_rate']:
+                        num, den = stream['frame_rate'].split('/')
+                        fps = float(num) / float(den)
+                        details['frame_rate'] = f"{fps:.2f} fps"
+                    else:
+                        details['frame_rate'] = f"{float(stream['frame_rate']):.2f} fps"
+                except (ValueError, ZeroDivisionError):
+                    details['frame_rate'] = stream['frame_rate']
+                    
+            if 'bit_rate' in stream:
+                # Convert to Mbps
+                try:
+                    bitrate_bps = int(stream['bit_rate'])
+                    bitrate_mbps = bitrate_bps / 1000000
+                    details['video_bitrate'] = f"{bitrate_mbps:.1f} Mbps"
+                except (ValueError, TypeError):
+                    details['video_bitrate'] = stream['bit_rate']
+                    
+            if 'codec_name' in stream:
+                details['video_codec'] = stream['codec_name'].upper()
+                    
+            if 'pix_fmt' in stream:
+                details['pixel_format'] = stream['pix_fmt']
+                    
+            # Get aspect ratio
+            if 'display_aspect_ratio' in stream:
+                details['aspect_ratio'] = stream['display_aspect_ratio']
+            elif 'width' in stream and 'height' in stream:
+                width = stream['width']
+                height = stream['height']
+                from math import gcd
+                g = gcd(width, height)
+                simplified_width = width // g
+                simplified_height = height // g
+                details['aspect_ratio'] = f"{simplified_width}:{simplified_height}"
+
+        # Get audio stream information
+        audio_tracks = self._extract_audio_tracks(self._streams(video_path, 'audio'))
+        if audio_tracks:
+            first_track = audio_tracks[0]
+            if first_track.get('codec'):
+                details['audio_codec'] = first_track['codec']
+            if first_track.get('sample_rate'):
+                details['sample_rate'] = first_track['sample_rate']
+            if first_track.get('channels'):
+                details['channels'] = first_track['channels']
+            if first_track.get('bitrate'):
+                details['audio_bitrate'] = first_track['bitrate']
+
+            details['audio_streams'] = len(audio_tracks)
+            details['audio_tracks'] = audio_tracks
+
+        # General format information
+        format_info = self._probe(video_path).get('format', {})
+        if 'duration' in format_info:
+            try:
+                duration = float(format_info['duration'])
+                hours = int(duration // 3600)
+                minutes = int((duration % 3600) // 60)
+                seconds = int(duration % 60)
+                if hours > 0:
+                    details['duration'] = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+                else:
+                    details['duration'] = f"{minutes:02d}:{seconds:02d}"
+            except (ValueError, TypeError):
+                pass
+
+        if 'bit_rate' in format_info:
+            try:
+                bitrate_bps = int(format_info['bit_rate'])
+                bitrate_mbps = bitrate_bps / 1000000
+                details['total_bitrate'] = f"{bitrate_mbps:.1f} Mbps"
+            except (ValueError, TypeError):
+                details['total_bitrate'] = format_info['bit_rate']
+
+        if 'format_name' in format_info:
+            details['container'] = format_info['format_name'].split(',')[0].upper()
+
         return details
     
     def _get_subtitle_languages(self, subtitle_files: List[str]) -> List[Dict[str, str]]:
@@ -802,24 +783,15 @@ class HTMLGenerator:
         
         print(f"Static files ready in {static_output}")
     
-    def load_media_data(self, specific_folder: Optional[str] = None) -> Dict[str, Any]:
+    def load_media_data(self) -> Dict[str, Any]:
         """Load and process all media data"""
         print("Loading media data...")
-        
+
         # Get media items
         all_media_items = self.crawler.get_media_library()
-        
-        # Filter to specific folder if provided
-        if specific_folder:
-            print(f"Filtering to specific folder: {specific_folder}")
-            media_items = [item for item in all_media_items if specific_folder.lower() in str(item.path).lower()]
-        else:
-            media_items = all_media_items
-        
-        all_genres = set()
-        all_decades = set()
-        processed_items = []
-        
+
+        items = []
+
         # Create TMDB ID to local media mapping for similar items lookup.
         # IMPORTANT: built from ALL media items, not just filtered ones, and
         # always rebuilt so the similar-items links stay complete. The
@@ -827,11 +799,13 @@ class HTMLGenerator:
         # costs no extra API calls.
         print("Building complete TMDB mapping for similar items...")
         tmdb_to_local = {}
+        metadata_by_path = {}  # what load_metadata returned, reused below
         # First pass: build the complete TMDB mapping from all library items
         for item in all_media_items:
             # Load metadata for this item to get TMDB ID
             metadata = self.metadata_manager.load_metadata(item.path)
-            
+            metadata_by_path[item.path] = metadata
+
             # For series, create metadata if needed to get TMDB ID
             if item.is_series and not metadata:
                 metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
@@ -859,14 +833,14 @@ class HTMLGenerator:
 
         # Build production-company / country indexes for the `similar` block
         # of the `production_companies` / `production_countries` pseudo-roles.
-        self._build_meta_indexes(all_media_items)
+        self._build_meta_indexes(all_media_items, metadata_by_path)
 
         # User progress is handled in localStorage (frontend)
         progress_data = {}
         
         warned_missing_os_key = False
 
-        for item in media_items:
+        for item in all_media_items:
             print(f"Processing: {item.title}")
             
             # Check for .fallback flag and retry metadata if present
@@ -924,8 +898,7 @@ class HTMLGenerator:
                     print(f"Still no metadata available for {item.title}, keeping fallback")
                     metadata = self.metadata_manager.load_metadata(item.path)
             else:
-                # Normal metadata loading
-                metadata = self.metadata_manager.load_metadata(item.path)
+                metadata = metadata_by_path[item.path]
             
             # For series with no metadata, create it immediately so we have TMDB ID for episode fetching
             if item.is_series and not metadata:
@@ -999,15 +972,13 @@ class HTMLGenerator:
                     except Exception as e:
                         print(f"Error updating .added_at: {e}")
 
-            # Always extract embedded subtitles from MKVs (movies + series)
-            try:
-                video_paths = [vf.path for vf in item.video_files]
-                for vp in video_paths:
-                    if str(vp).lower().endswith('.mkv'):
-                        self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, Path(item.path))
-                self._refresh_subtitle_files(item)
-            except Exception:
-                pass
+            # Extract embedded text subtitles (movies + series)
+            video_paths = [vf.path for vf in item.video_files]
+            for vp in video_paths:
+                sub_streams = self._streams(vp, 'subtitle')
+                if sub_streams:
+                    self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, Path(item.path), sub_streams)
+            self._refresh_subtitle_files(item)
 
             # Download missing subtitles from OpenSubtitles (movies only)
             preferred_langs = (self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de'])
@@ -1033,71 +1004,19 @@ class HTMLGenerator:
                         pass
             
             # Process media item
-            processed_item = self.process_media_item(item, metadata, progress_data, tmdb_to_local)
-            processed_items.append(processed_item)
-            
-            # Add to TMDB ID mapping for similar items lookup
-            if metadata and hasattr(metadata, 'tmdb_id') and metadata.tmdb_id:
-                tmdb_to_local[metadata.tmdb_id] = {
-                    'title': item.title,
-                    'path': processed_item['id'],  # Use 'id' instead of 'media_id'
-                    'type': 'series' if item.is_series else 'movie',
-                    'year': item.year
-                }
-            
-            # Collect genres and decades
-            if metadata:
-                genres = getattr(metadata, 'genres', [])
-                if isinstance(genres, list):
-                    all_genres.update(genres)
-                elif isinstance(genres, dict):
-                    all_genres.update(genres.keys())
-                
-                # Handle both movies (year) and series (premiered/release_date)
-                year = getattr(metadata, 'year', None)
-                if not year:
-                    # Try series fields
-                    premiered = getattr(metadata, 'premiered', None) or getattr(metadata, 'release_date', None) or getattr(metadata, 'first_air_date', None)
-                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
-                        try:
-                            year = int(premiered[:4])
-                        except Exception:
-                            year = None
-                
-                # If still no year and it's a series, try to fetch metadata now (for index pages)
-                if not year and item.is_series:
-                    try:
-                        # Even if metadata exists, it might not have year info, so try to get fresh TMDB data
-                        series_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
-                        if series_metadata:
-                            premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
-                            if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
-                                try:
-                                    year = int(premiered[:4])
-                                except Exception:
-                                    year = None
-                    except Exception:
-                        pass
-                
-                # Fallback to MediaItem's year if still no year found
-                if not year and hasattr(item, 'year') and item.year:
-                    year = item.year
-                
-                if year:
-                    # Convert year to decade (e.g., 1994 -> "1990s")
-                    decade = (year // 10) * 10
-                    decade_label = f"{decade}s"
-                    all_decades.add(decade_label)
-        
-        # Sort items by title
-        processed_items.sort(key=lambda x: x['title'])
-        
-        decades_list = sorted(list(all_decades), reverse=True)
-        
+            items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
+
+        items.sort(key=lambda x: x['title'])
+        self._save_probe_cache({vf.path for item in all_media_items for vf in item.video_files})
+
+        all_genres = {g for item in items for g in item.get('genres') or []}
+        # Same year the cards carry, which the decade filter in core.js matches against
+        all_decades = {f"{(int(item['year']) // 10) * 10}s" for item in items if str(item.get('year') or '').isdigit()}
+
         return {
-            'media_items': processed_items,
-            'genres': sorted(list(all_genres)),
-            'years': decades_list,
+            'media_items': items,
+            'genres': sorted(all_genres),
+            'years': sorted(all_decades, reverse=True),
             'tmdb_to_local': tmdb_to_local
         }
     
@@ -1591,64 +1510,32 @@ class HTMLGenerator:
                 f.write(html)
             print("Generated: series.html (recreated)")
     
+    def _generate_item_pages(self, item: Dict):
+        """Generate the page(s) of one processed media item"""
+        item_type = "Series" if item['type'] == 'series' else "Movie"
+        self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
+        if item['type'] == 'series':
+            self._generate_series_pages(item, self.jinja_env.get_template('series.html'))
+        else:
+            self._generate_movie_page(item, self.jinja_env.get_template('movie.html'))
+
     def generate_media_pages(self, media_data: Dict[str, Any], specific_folder: Optional[str] = None):
-        """Generate individual media pages in their respective media folders"""
-        
-        logger.info(f"generate_media_pages called with specific_folder: {specific_folder}")
-        
+        """Generate individual media pages in their respective media folders.
+
+        With `specific_folder`, only the first exact (else partial) id match is generated.
+        """
         if specific_folder:
-            logger.info(f"Looking for exact match with: {specific_folder}")
-            # Try multiple matching approaches for robustness
-            for item in media_data['media_items']:
-                logger.info(f"Checking item: {item['id']} vs {specific_folder}")
-                # Direct match
-                if item['id'] == specific_folder:
-                    logger.info(f"Found exact match: {item['id']}")
-                    # Found the matching item, generate only this one
-                    item_type = "Series" if item['type'] == 'series' else "Movie"
-                    self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
-                    
-                    if item['type'] == 'series':
-                        series_template = self.jinja_env.get_template('series.html')
-                        self._generate_series_pages(item, series_template)
-                    else:
-                        movie_template = self.jinja_env.get_template('movie.html')
-                        self._generate_movie_page(item, movie_template)
-                    return
-            self.emit_status('generating', f'Generation specific folder complete.')
-            
-            # If no direct match found, try partial matching
-            logger.info(f"No exact match found, trying partial matching")
-            for item in media_data['media_items']:
-                if specific_folder.lower() in item['id'].lower() or item['id'].lower() in specific_folder.lower():
-                    logger.info(f"Found partial match: {item['id']}")
-                    item_type = "Series" if item['type'] == 'series' else "Movie"
-                    self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
-                    
-                    if item['type'] == 'series':
-                        series_template = self.jinja_env.get_template('series.html')
-                        self._generate_series_pages(item, series_template)
-                    else:
-                        movie_template = self.jinja_env.get_template('movie.html')
-                        self._generate_movie_page(item, movie_template)
-                    return
-            
-            # If still no match, generate all (fallback)
+            needle = specific_folder.lower()
+            items = media_data['media_items']
+            match = (next((i for i in items if i['id'] == specific_folder), None)
+                     or next((i for i in items if needle in i['id'].lower() or i['id'].lower() in needle), None))
+            if match:
+                self._generate_item_pages(match)
+                return
             logger.warning(f"Could not find matching folder for '{specific_folder}', generating all")
-        
-        # Generate all items (original behavior)
-        logger.info("Generating all media items")
+
         for item in media_data['media_items']:
-            # Emit status for current folder being generated
-            item_type = "Series" if item['type'] == 'series' else "Movie"
-            self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
-            
-            if item['type'] == 'series':
-                series_template = self.jinja_env.get_template('series.html')
-                self._generate_series_pages(item, series_template)
-            else:
-                movie_template = self.jinja_env.get_template('movie.html')
-                self._generate_movie_page(item, movie_template)
+            self._generate_item_pages(item)
         self.emit_status('generating', {'message': f'Generation complete.', 'showNotification': True})
     
     def _generate_movie_page(self, item: Dict, template):
@@ -2057,59 +1944,44 @@ class HTMLGenerator:
                     print(f"Deleting: {nfo_file}")
                     nfo_file.unlink()
     
-    def generate_all(self, specific_folder: Optional[str] = None):
-        """Generate all HTML pages.
+    def generate_all(self, specific_folder: Optional[str] = None) -> Dict[str, Any]:
+        """Reprocess the whole library and generate all HTML pages.
 
         When `specific_folder` is given, only that media's individual page is
         rebuilt, but the overview/index pages (index.html, movies.html,
-        series.html, api feed) are always rebuilt from the FULL library so
+        series.html) are always rebuilt from the FULL library so
         newly added media actually shows up on the home page.
         """
-        print("Starting HTML generation...")
+        with self._lock:
+            print("Starting HTML generation...")
 
-        # Always re-read roles + user role overrides from disk so edits to
-        # config.yaml or user/role_settings.json take effect without
-        # restarting the server.
-        self._role_settings_cache = None
-        self._company_to_items = None
-        self._country_to_items = None
+            # Always re-read roles + user role overrides from disk so edits to
+            # config.yaml or user/role_settings.json take effect without
+            # restarting the server.
+            self._role_settings_cache = None
 
-        # Delete existing files for specific folder if provided
-        if specific_folder:
-            self._clean_specific_folder(specific_folder)
+            # Delete existing files for specific folder if provided
+            if specific_folder:
+                self._clean_specific_folder(specific_folder)
 
-        # Always load full media data — overview pages must reflect the entire library.
-        media_data = self.load_media_data()
-
-        # Copy static files
-        self.copy_static_files()
-
-        # Generate pages
-        print("Generating pages...")
-        self.generate_index_page(media_data)
-        self.generate_movies_page(media_data)
-        self.generate_series_page(media_data)
-        # generate_media_pages filters internally when specific_folder is set
-        self.generate_media_pages(media_data, specific_folder)
-
-        print("HTML generation complete!")
-    
-    def update_index_only(self, media_data: Optional[Dict[str, Any]] = None):
-        """Update only the index pages without regenerating media pages"""
-        print("Updating index pages only...")
-        
-        # Load media data only if not provided
-        if media_data is None:
-            print("Loading media data for index update...")
             media_data = self.load_media_data()
-        else:
-            print("Using provided media data for index update...")
-        
-        # Generate only index pages
+            self.copy_static_files()
+
+            print("Generating pages...")
+            self.update_index_only(media_data)
+            # generate_media_pages filters internally when specific_folder is set
+            self.generate_media_pages(media_data, specific_folder)
+
+            print("HTML generation complete!")
+            return media_data
+
+    def update_index_only(self, media_data: Optional[Dict[str, Any]] = None):
+        """Update only the index pages"""
+        if media_data is None:
+            media_data = self.load_media_data()
         self.generate_index_page(media_data)
         self.generate_movies_page(media_data)
         self.generate_series_page(media_data)
-        
         print("Index pages updated!")
 
 if __name__ == "__main__":

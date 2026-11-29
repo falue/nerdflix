@@ -4,6 +4,8 @@ It finds poster images, subtitles, fanart, and finds metadata like synopsis, tag
 It converts everything to mp4 if setting in `config.yaml is enabled.
 Starts a webserver to serve the generated pages - does not work when page is opened directly in browser.
 
+> **NOTE**: ⚠ VIBE CODED ⚠
+
 ## FFmpeg
 
 The stock Homebrew `ffmpeg` works (includes `libass` and the `subtitles` filter). `./install.sh` installs it for you.

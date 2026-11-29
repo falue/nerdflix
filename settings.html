@@ -1053,7 +1053,6 @@
                 showNotification('WebSocket not connected. Cannot regenerate.', 'error');
                 return;
             }
-            if (!confirm('Save role selections and regenerate the entire library? This may take a while.')) return;
             statusClient.sendCommand('update_role_settings', { settings: roleSelection });
             // Small delay so the settings file lands before the generator reads it.
             setTimeout(() => statusClient.sendCommand('regenerate'), 250);

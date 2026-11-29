@@ -2,6 +2,7 @@
 
 import os
 import json
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, List, Optional, Any
@@ -100,7 +101,15 @@ class SeriesMetadata:
 class MetadataManager:
     def __init__(self, config_path: str = "config.yaml"):
         self.config_path = config_path
-        self.cache_dir = self._load_cache_dir()
+        try:
+            import yaml
+            with open(config_path, 'r') as f:
+                config = yaml.safe_load(f) or {}
+        except Exception:
+            config = {}
+        self.cache_dir = Path((config.get('server') or {}).get('cache_root') or './cache')
+        # Max age (s) of cached series details and of remembered failed lookups.
+        self.cache_duration = (config.get('metadata') or {}).get('cache_duration', 86400)
         self.tmdb = None
         
         # Load TMDB API key
@@ -115,20 +124,6 @@ class MetadataManager:
         # Ensure cache directory exists
         self.cache_dir.mkdir(parents=True, exist_ok=True)
     
-    def _load_cache_dir(self) -> Path:
-        """Resolve the cache directory from config (`server.cache_root`).
-
-        Falls back to ./cache, which is where the TMDB cache has always
-        lived, so an incomplete config never invalidates it.
-        """
-        try:
-            import yaml
-            with open(self.config_path, 'r') as f:
-                config = yaml.safe_load(f) or {}
-            return Path((config.get('server') or {}).get('cache_root') or './cache')
-        except Exception:
-            return Path('./cache')
-
     def _load_api_key(self) -> Optional[str]:
         """Load TMDB API key from config or environment"""
         # Try environment variable first
@@ -151,6 +146,10 @@ class MetadataManager:
     
     def _fetch_series_tmdb_data(self, tmdb_id: int) -> Optional[Dict]:
         """Fetch TMDB series details + credits + aggregate_credits bundled for _parse_tmdb_series."""
+        cache_key = f"tv_details_{tmdb_id}"
+        cached = self.load_from_cache('tmdb', cache_key, max_age=self.cache_duration)
+        if cached:
+            return cached
         try:
             from tmdbv3api import TV
             tv = TV()
@@ -192,7 +191,7 @@ class MetadataManager:
         except Exception as e:
             print(f"TMDB aggregate_credits fetch failed for tv/{tmdb_id}: {e}")
 
-        return {
+        data = {
             'id': getattr(details, 'id', None),
             'name': getattr(details, 'name', ''),
             'title': getattr(details, 'name', ''),
@@ -228,6 +227,10 @@ class MetadataManager:
             'poster_path': getattr(details, 'poster_path', None),
             'backdrop_path': getattr(details, 'backdrop_path', None),
         }
+        # tmdbv3api AsObj -> plain JSON so it can be cached and re-read identically
+        data = json.loads(json.dumps(data, default=lambda o: o._json))
+        self.save_to_cache('tmdb', cache_key, data)
+        return data
 
     def _read_tmdb_id_file(self, media_dir: Path) -> Optional[int]:
         """Read TMDB ID from .tmdbId file in media directory"""
@@ -391,10 +394,12 @@ class MetadataManager:
         dir_path = str(media_dir).lower()
         return 'series' in dir_path
     
-    def load_from_cache(self, category: str, key: str) -> Optional[Dict]:
-        """Load data from cache"""
+    def load_from_cache(self, category: str, key: str, max_age: Optional[float] = None) -> Optional[Dict]:
+        """Load data from cache; entries older than `max_age` seconds count as missing."""
         cache_file = self._get_cache_path(category, key)
         if cache_file.exists():
+            if max_age is not None and time.time() - cache_file.stat().st_mtime > max_age:
+                return None
             try:
                 with open(cache_file, 'r', encoding='utf-8') as f:
                     return json.load(f)
@@ -418,7 +423,15 @@ class MetadataManager:
             tmp_file.replace(cache_file)
         except Exception as e:
             print(f"Error saving cache {cache_file}: {e}")
-    
+
+    def _is_recent_miss(self, key: str) -> bool:
+        """True if a lookup for `key` found nothing within cache_duration."""
+        cached = self.load_from_cache('tmdb', key, max_age=self.cache_duration)
+        return isinstance(cached, dict) and cached.get('miss') is True
+
+    def _save_miss(self, key: str):
+        self.save_to_cache('tmdb', key, {'miss': True})
+
     def search_movie_tmdb(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[Dict]:
         """Search for movie on TMDB"""
         if not self.tmdb:
@@ -429,7 +442,9 @@ class MetadataManager:
             cached = self.load_from_cache('tmdb', cache_key)
             if cached and isinstance(cached, dict) and cached.get('id'):
                 return cached
-        
+            if self._is_recent_miss(cache_key):
+                return None
+
         try:
             movie = Movie()
             movie.api_key = 'a2cc0ff7b6400879ad0ce3cefc830838'
@@ -478,6 +493,7 @@ class MetadataManager:
                 if movie_dict.get('id'):
                     self.save_to_cache('tmdb', cache_key, movie_dict)
                     return movie_dict
+            self._save_miss(cache_key)
         except Exception as e:
             print(f"TMDB search error for {title}: {e}")
         
@@ -852,7 +868,9 @@ class MetadataManager:
         if cached:
             if isinstance(cached, dict) and cached.get('name'):
                 return cached
-        
+        if self._is_recent_miss(cache_key):
+            return None
+
         try:
             # Direct API call to get episode details
             import requests
@@ -867,8 +885,9 @@ class MetadataManager:
                 data = response.json()
                 self.save_to_cache('tmdb', cache_key, data)
                 return data
-            else:
-                print(f"TMDB API error for S{season:02d}E{episode:02d}: {response.status_code}")
+            if response.status_code == 404:
+                self._save_miss(cache_key)
+            print(f"TMDB API error for S{season:02d}E{episode:02d}: {response.status_code}")
             
         except Exception as e:
             print(f"TMDB episode details error for S{season:02d}E{episode:02d}: {e}")
@@ -1119,24 +1138,31 @@ class MetadataManager:
         if not self.tmdb:
             return None
         
+        cache_key = f"tv_search_{title}_{year or ''}"
         try:
-            # Search for series
-            from tmdbv3api import TV
-            tv = TV()
-            search_results = tv.search(title)
-            
-            # Convert to list if it's an AsObj
-            results = list(search_results) if hasattr(search_results, '__iter__') else []
-            
-            # Filter by year if provided
-            if year:
-                results = [r for r in results if hasattr(r, 'first_air_date') and getattr(r, 'first_air_date', '').startswith(str(year))]
-            
-            if not results:
+            cached = None if force_refresh else self.load_from_cache('tmdb', cache_key)
+            if cached and cached.get('id'):
+                tmdb_id = cached['id']
+            elif not force_refresh and self._is_recent_miss(cache_key):
                 return None
-            
-            result = results[0]
-            tmdb_id = getattr(result, 'id', None)
+            else:
+                # Search for series
+                from tmdbv3api import TV
+                tv = TV()
+                search_results = tv.search(title)
+
+                # Convert to list if it's an AsObj
+                results = list(search_results) if hasattr(search_results, '__iter__') else []
+
+                # Filter by year if provided
+                if year:
+                    results = [r for r in results if hasattr(r, 'first_air_date') and getattr(r, 'first_air_date', '').startswith(str(year))]
+
+                tmdb_id = getattr(results[0], 'id', None) if results else None
+                if not tmdb_id:
+                    self._save_miss(cache_key)
+                    return None
+                self.save_to_cache('tmdb', cache_key, {'id': tmdb_id})
 
             details_data = self._fetch_series_tmdb_data(tmdb_id)
             if not details_data:
