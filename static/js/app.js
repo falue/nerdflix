@@ -297,13 +297,7 @@ function toggleWatchedFromButton() {
 function updateWatchButton(isWatched) {
     const watchButton = document.getElementById('watch-button');
     if (watchButton) {
-        if (isWatched) {
-            watchButton.textContent = 'Mark as Unwatched';
-            watchButton.style.background = '#f44336';
-        } else {
-            watchButton.textContent = 'Mark as Watched';
-            watchButton.style.background = '#2196F3';
-        }
+        watchButton.textContent = isWatched ? 'Mark as Unwatched' : 'Mark as Watched';
     }
 }
 
@@ -323,13 +317,7 @@ function initializeWatchlistButton() {
         const isInWatchlist = window.mediaLibrary.isWatchlisted(window.currentMediaId);
         const watchlistBtn = document.getElementById('watchlist-button');
         if (watchlistBtn) {
-            if (isInWatchlist) {
-                watchlistBtn.textContent = 'Remove from Watchlist';
-                watchlistBtn.style.background = '#f44336';
-            } else {
-                watchlistBtn.textContent = 'Add to Watchlist';
-                watchlistBtn.style.background = '#2196F3';
-            }
+            watchlistBtn.textContent = isInWatchlist ? 'Remove from Watchlist' : 'Add to Watchlist';
         }
     }
 }

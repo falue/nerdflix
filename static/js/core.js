@@ -787,13 +787,7 @@ class MediaLibrary {
         // Update button state on media page if it exists
         const watchlistBtn = document.getElementById('watchlist-button');
         if (watchlistBtn && window.currentMediaId === mediaId) {
-            if (isWatchlisted) {
-                watchlistBtn.textContent = 'Remove from Watchlist';
-                watchlistBtn.style.background = '#f44336'; // Red color for remove
-            } else {
-                watchlistBtn.textContent = 'Add to Watchlist';
-                watchlistBtn.style.background = '#2196F3'; // Blue color for add
-            }
+            watchlistBtn.textContent = isWatchlisted ? 'Remove from Watchlist' : 'Add to Watchlist';
         }
     }
     
