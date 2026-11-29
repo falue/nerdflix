@@ -1009,7 +1009,9 @@ class HlsStream:
             pre = start
             input_args = ["-fflags", "+genpts", "-i", str(self.filepath)]
             if pre > 0:  # "-ss 0" can fail on AVI and start decoding on a non-keyframe (grey first frames)
-                input_args = ["-ss", f"{pre:.6f}", *input_args]
+                # Input -ss trims only decoded streams; copied audio would start at the
+                # previous index point, seconds early. Output -ss 0 drops those packets.
+                input_args = ["-ss", f"{pre:.6f}", *input_args, "-ss", "0"]
             video_stream = get_first_stream(self.probe, "video")
             video_args = [
                 *build_video_encoder_args(self.probe, video_stream, self.audio_stream, self.quality),
