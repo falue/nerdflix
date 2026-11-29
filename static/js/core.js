@@ -1059,13 +1059,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 window.currentMediaId = mediaId;
             }
         });
+    });
 
-        // Hidden power-user shortcut: right-click an episode to toggle watched.
-        // markAsWatched() toggles (mark ↔ clear) and persists to localStorage itself —
-        // do NOT write progressData again here or a stale snapshot will clobber it.
-        link.addEventListener('contextmenu', (e) => {
+    // Hidden power-user shortcut: right-click an episode or a movie card to toggle watched.
+    // markAsWatched() toggles (mark ↔ clear) and persists to localStorage itself —
+    // do NOT write progressData again here or a stale snapshot will clobber it.
+    document.querySelectorAll('.episode-link, .media-item[data-media-type="movie"]').forEach(el => {
+        el.addEventListener('contextmenu', (e) => {
             e.preventDefault();
-            const mediaId = link.getAttribute('data-media-id');
+            const mediaId = el.getAttribute('data-media-id');
             if (mediaId) {
                 window.mediaLibrary.markAsWatched(mediaId);
             }
