@@ -706,7 +706,7 @@ class MediaLibrary {
         
         const progress = {
             percentage: Math.round((currentTime / duration) * 100),
-            timeWatched: Math.round(currentTime),
+            timeWatched: Math.floor(currentTime),  // never past the end of the file
             watched: aboutFinished,
             lastUpdated: new Date().toISOString()
         };
@@ -808,7 +808,8 @@ class MediaLibrary {
     
     loadProgress(mediaId) {
         const progress = this.getMediaProgress(mediaId);
-        window.mediaProgressStartTime = progress.timeWatched || 0;
+        // A finished title starts over instead of reopening on its last frame
+        window.mediaProgressStartTime = this.isWatched(mediaId) ? 0 : (progress.timeWatched || 0);
     }
     
     loadUserProgress() {
