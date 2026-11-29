@@ -55,6 +55,7 @@ P/
 # Temporary files
 index.html
 movies.html
+search-index.json
 series.html
 *.tmp
 *.temp

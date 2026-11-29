@@ -10,6 +10,10 @@ class MediaLibrary {
         this.currentMedia = null;
         this.video = null;
         this.lastRandomUnwatched = null; // Track last random selection
+        this.cardInfo = new Map();      // card element -> { title, search } (lowercase)
+        this.orderDirty = false;        // cards are not in their original order
+        this.searchLoaded = false;      // search-index.json applied to cardInfo
+        this.searchReady = Promise.resolve();
         // console.log('MediaLibrary initialized');
         this.init();
     }
@@ -34,6 +38,10 @@ class MediaLibrary {
             if (item.dataset.origIndex === undefined) {
                 item.dataset.origIndex = String(index);
             }
+            this.cardInfo.set(item, {
+                title: (item.querySelector('.media-title')?.getAttribute('title') || '').toLowerCase(),
+                search: '',
+            });
             // console.log(`Setting up click for item ${index}: ${item.dataset.mediaId}`);
             item.addEventListener('click', (e) => {
                 if (e.target && e.target.closest && e.target.closest('a')) {
@@ -48,6 +56,8 @@ class MediaLibrary {
             });
         });
         
+        this.searchReady = this.loadSearchIndex();
+
         // Navigation link handlers for soft navigation
         this.setupNavigationHandlers();
         
@@ -300,29 +310,39 @@ class MediaLibrary {
                     this.handleSearch();
                 }
             });
+            let searchDebounce = null;
             searchInput.addEventListener('input', (e) => {
                 const val = (e.target.value || '').trim();
                 this.updateClearSearchVisibility(val);
-                if (val.length >= 2) {
-                    this.handleSearch();
-                } else if (val.length === 0) {
-                    this.clearSearch();
-                } else {
-                    const type = document.querySelector('select[name="type"]')?.value || '';
-                    const genre = document.querySelector('select[name="genre"]')?.value || '';
-                    const year = document.querySelector('select[name="year"]')?.value || '';
-                    const watched = document.querySelector('select[name="watched"]')?.value || '';
-                    this.updateUrlParams({ q: '', type, genre, year, watched });
-                    this.applySearchAndFilters({ q: '', type, genre, year, watched });
-                }
+                // Filter once typing pauses, not on every keystroke
+                clearTimeout(searchDebounce);
+                searchDebounce = setTimeout(() => this.onSearchInput(val), 150);
             });
         }
         [typeSelect, genreSelect, yearSelect, watchedSelect].forEach((el) => {
             if (!el) return;
             el.addEventListener('change', () => this.handleSearch());
         });
+        this.applyInitialView({ q, type, genre, year, watched, recent, watchlist });
+    }
 
-        // Apply filters based on URL parameters
+    onSearchInput(val) {
+        if (val.length >= 2) {
+            this.handleSearch();
+        } else if (val.length === 0) {
+            this.clearSearch();
+        } else {
+            const type = document.querySelector('select[name="type"]')?.value || '';
+            const genre = document.querySelector('select[name="genre"]')?.value || '';
+            const year = document.querySelector('select[name="year"]')?.value || '';
+            const watched = document.querySelector('select[name="watched"]')?.value || '';
+            this.updateUrlParams({ q: '', type, genre, year, watched });
+            this.applySearchAndFilters({ q: '', type, genre, year, watched });
+        }
+    }
+
+    // Apply filters based on URL parameters
+    applyInitialView({ q, type, genre, year, watched, recent, watchlist }) {
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
             this.applyWatchlistFilter();
@@ -370,6 +390,7 @@ class MediaLibrary {
                 }
                 
                 // Insert a cloned card for each watchlisted episode that links to the episode page.
+                if (episodeKeys.length) this.orderDirty = true;
                 episodeKeys.forEach(key => {
                     const ep = key.substring(prefix.length); // e.g. "S01E01"
                     const clone = this.buildWatchlistEpisodeClone(item, ep);
@@ -431,11 +452,34 @@ class MediaLibrary {
         return clone;
     }
     
+    // Per-card search text (cast, crew, plot, ...) lives in one cached JSON
+    // file instead of a data attribute on every card.
+    async loadSearchIndex() {
+        const url = document.querySelector('.media-grid')?.dataset.searchIndex;
+        if (!url) return;
+        try {
+            const index = await (await fetch(url)).json();
+            this.cardInfo.forEach((info, el) => {
+                info.search = (index[el.dataset.folder] || '').toLowerCase();
+            });
+        } catch (e) {
+            console.warn('Search index unavailable, searching titles only:', e);
+        } finally {
+            this.searchLoaded = true;
+        }
+    }
+
+    removeWatchlistClones() {
+        document.querySelectorAll('.media-grid [data-watchlist-clone="true"]').forEach(el => el.remove());
+    }
+
     restoreOriginalOrder() {
+        // Only the sorted views (recent, search ranking, in progress, watchlist) move cards
+        if (!this.orderDirty) return;
+        this.orderDirty = false;
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
-        // Drop any previously inserted watchlist episode clones
-        mediaGrid.querySelectorAll('[data-watchlist-clone="true"]').forEach(el => el.remove());
+        this.removeWatchlistClones();
         const items = Array.from(mediaGrid.querySelectorAll('.media-item'));
         if (items.length === 0) return;
         if (items[0].dataset.origIndex === undefined) return;
@@ -472,6 +516,7 @@ class MediaLibrary {
         // Clear and re-append sorted items
         mediaGrid.innerHTML = '';
         mediaItems.forEach(item => mediaGrid.appendChild(item));
+        this.orderDirty = true;
         
         // Update found count to show total items
         const foundCount = document.querySelector('.found-count');
@@ -502,30 +547,32 @@ class MediaLibrary {
         window.history.replaceState({}, '', newUrl);
     }
 
-    applySearchAndFilters({ q, type, genre, year, watched, startsWith }) {
+    applySearchAndFilters(filters) {
+        const { q, type, genre, year, watched, startsWith } = filters;
+        if (q && !this.searchLoaded) {
+            this.searchReady.then(() => this.applySearchAndFilters(filters));
+            return;
+        }
         // Remove any dice effects when filtering
         const mediaGrid = document.querySelector('.media-grid');
         if (mediaGrid) {
             mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
         }
-        // Restore alphabetic order in case "Recent" sorting was previously applied
-        this.restoreOriginalOrder();
-        
         const query = (q || '').toLowerCase();
+        // A ranked search orders all visible cards itself; anything else
+        // starts from the original (alphabetic) order.
+        if (query && !startsWith) this.removeWatchlistClones();
+        else this.restoreOriginalOrder();
+
         const mediaItems = document.querySelectorAll('.media-item');
         let found = 0;
-        
-        // Get watchlist data if we're filtering by watchlist
-        const watchlistData = this.getWatchlistData();
 
         mediaItems.forEach((item) => {
             const itemType = item.dataset.mediaType || '';
             const itemYear = item.dataset.year || '';
             const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
-            const itemSearch = (item.dataset.search || '').toLowerCase();
-            const itemTitle = item.querySelector('.media-title')?.getAttribute('title').toLowerCase() || '';
+            const { title: itemTitle, search: itemSearch } = this.cardInfo.get(item);
             const isWatched = item.classList.contains('watched');
-            const mediaId = item.dataset.mediaId;
 
             let ok = true;
             if (type && itemType !== type) ok = false;
@@ -603,12 +650,11 @@ class MediaLibrary {
             if (mediaGridEl) {
                 const visibleItems = Array.from(mediaGridEl.querySelectorAll('.media-item'))
                     .filter(el => el.style.display !== 'none');
-                visibleItems.sort((a, b) => {
-                    const aPriority = parseInt(a.dataset.searchPriority || '0');
-                    const bPriority = parseInt(b.dataset.searchPriority || '0');
-                    return bPriority - aPriority;
-                });
+                visibleItems.sort((a, b) =>
+                    (parseInt(b.dataset.searchPriority || '0') - parseInt(a.dataset.searchPriority || '0'))
+                    || (parseInt(a.dataset.origIndex, 10) - parseInt(b.dataset.origIndex, 10)));
                 visibleItems.forEach(el => mediaGridEl.appendChild(el));
+                this.orderDirty = true;
             }
         }
 
@@ -628,6 +674,7 @@ class MediaLibrary {
                     return new Date(bTs) - new Date(aTs);
                 });
                 visibleItems.forEach(el => mediaGridEl.appendChild(el));
+                this.orderDirty = true;
             }
         }
 
@@ -903,8 +950,7 @@ class MediaLibrary {
         const itemType = item.dataset.mediaType || '';
         const itemYear = item.dataset.year || '';
         const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
-        const itemSearch = (item.dataset.search || '').toLowerCase();
-        const itemTitle = item.querySelector('.media-title')?.textContent.toLowerCase() || '';
+        const { search: itemSearch } = this.cardInfo.get(item);
         const isWatched = item.classList.contains('watched');
         const progressBar = item.querySelector('.progress-bar-item');
         const hasProgress = progressBar && progressBar.style.width && 
@@ -937,7 +983,7 @@ class MediaLibrary {
     }
     
     getFilteredUnwatchedItems() {
-        const mediaItems = document.querySelectorAll('.media-item');
+        const mediaItems = document.querySelectorAll('.media-item:not([data-watchlist-clone="true"])');
         const filters = this.getFilterValues();
         const unwatchedItems = [];
         

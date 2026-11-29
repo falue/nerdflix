@@ -1914,6 +1914,9 @@ class HTMLGenerator:
         """Update only the index pages"""
         if media_data is None:
             media_data = self.load_media_data()
+        # Search text per card (cast, crew, plot, ...), fetched once by core.js
+        search_index = {item['id']: item['search_text'] for item in media_data['media_items']}
+        (self.site_root / 'search-index.json').write_text(json.dumps(search_index), encoding='utf-8')
         self.generate_index_page(media_data)
         self.generate_movies_page(media_data)
         self.generate_series_page(media_data)

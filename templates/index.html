@@ -90,9 +90,9 @@
 
 <section>
     {% if media_items %}
-    <div class="media-grid">
+    <div class="media-grid" data-search-index="/search-index.json?v={{version}}">
         {% for item in media_items %}
-        <div class="media-item focusable {% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}" data-search="{{item.search_text or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}"{% endif %}>
+        <div class="media-item focusable {% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}" data-media-type="{{item.type}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}"{% endif %}>
             {% if item.type == 'series' %}
             <div class="series-badge">Series</div>
             {% endif %}

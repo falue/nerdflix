@@ -388,6 +388,10 @@ nav a:hover, nav a.active {
     transition: transform 0.3s, box-shadow 0.3s;
     cursor: pointer;
     position: relative;
+    /* Skip layout/paint of off-screen cards (big libraries); `auto` keeps
+       the real size once a card has been rendered. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px auto 360px;
 }
 
 /* library-view */
