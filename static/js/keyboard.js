@@ -189,9 +189,6 @@ function navigateToSection(section) {
         case 'settings':
             window.location.href = `${baseUrl}/settings.html`;
             break;
-        case 'screensaver':
-            window.location.href = `${baseUrl}/stills.html`;
-            break;
     }
 }
 
@@ -341,7 +338,7 @@ function setupGlobalKeyboardShortcuts() {
                     break;
 
                 case 'activate_screensaver':
-                    navigateToSection('screensaver');
+                    window.Screensaver.open();
                     break;
                 
                 // ===== VIDEO PLAYER ACTIONS =====
@@ -625,17 +622,14 @@ function saveStillFromPlayer() {
 
 // ===== SCREENSAVER AUTO-ACTIVATION =====
 // After `screensaverDelay` seconds of no user interaction (and no video
-// playing), navigate to the stills gallery. Disabled while already on
-// the stills page itself, while a video is actively playing, or when
+// playing), lay the stills screensaver over the page. Disabled while it is
+// already open, while a video is actively playing, or when
 // `enableScreensaver` is false in settings.
 function setupScreensaverIdleTrigger() {
-    // Don't run on the stills page — you can't screensaver from within
-    // the screensaver.
-    if (/\/stills\.html(\?|#|$)/.test(window.location.pathname + window.location.search)) return;
-
     let idleTimer = null;
 
     function shouldArm() {
+        if (window.Screensaver.isOpen()) return false;
         const settings = getPlayerSettings();
         if (!settings || settings.enableScreensaver === false) return false;
         const delay = Number(settings.screensaverDelay);
@@ -654,7 +648,7 @@ function setupScreensaverIdleTrigger() {
         idleTimer = setTimeout(() => {
             // Re-check at fire time (settings or playback state may have changed).
             if (!shouldArm()) { arm(); return; }
-            navigateToSection('screensaver');
+            window.Screensaver.open();
         }, delayMs);
     }
 

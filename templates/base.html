@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{title or "Media Library"}}</title>
     <link rel="stylesheet" href="/static/css/core.css?v={{version}}">
+    <link rel="stylesheet" href="/static/css/stills.css?v={{version}}">
     <link rel="stylesheet" href="/static/css/allWebPlayer.css?v={{version}}">
     {% block extra_css %}{% endblock %}
     <script src="/static/js/debugConsole.js?v={{version}}"></script>
@@ -74,7 +75,7 @@
                                 <!-- user actions -->
                                 <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
                                 <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
-                                <button onclick="window.location.href='/stills.html'" class="settings-btn-action focusable">Stills screensaver</button>
+                                <button onclick="Screensaver.open()" class="settings-btn-action focusable">Stills screensaver</button>
                                 <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">Settings..</button>
                                 
                                 <!-- debug actions -->
@@ -130,6 +131,7 @@
     <script src="/static/js/spatial_navigation-core.js?v={{version}}"></script>
     <script src="/static/js/spatial-nav.js?v={{version}}"></script>
     <script src="/static/js/keyboard.js?v={{version}}"></script>
+    <script src="/static/js/screensaver.js?v={{version}}"></script>
     <script src="/static/js/allWebPlayer.js?v={{version}}"></script>
     <script src="/static/js/app.js?v={{version}}"></script>
     <script src="/static/vendor/socket.io/socket.io.min.js?v={{version}}"></script>
