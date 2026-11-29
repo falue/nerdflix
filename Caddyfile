@@ -55,8 +55,20 @@
 		reverse_proxy localhost:5001
 	}
 
-	# File server
-	file_server
+	# Only these files are public. Everything else in the project folder
+	# (config.yaml with API keys, cache, logs, source, user settings) is not.
+	@files path /static/* /media/* /cache/library/* /settings.html /transcode.html /favicon.ico
+	handle @files {
+		file_server
+	}
+	# Captured stills and avatars only, not the per-user settings files
+	@userfiles path_regexp ^/user/[^/]+/(avatar\.svg|stills/[^/]+)$
+	handle @userfiles {
+		file_server
+	}
+	handle {
+		respond "Not Found" 404
+	}
 
 	# Handle 404s
 	handle_errors {

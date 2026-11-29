@@ -127,5 +127,9 @@ metadata:
   download_fanart: true
   download_cast_images: true
   download_subtitles: true
+  # Also write Kodi/Jellyfin files (movie.nfo/tvshow.nfo, poster.jpg, fanart.jpg,
+  # <video>-thumb.jpg, subtitles) into the media folders. Nerdflix itself keeps
+  # its copies in <cache_root>/library either way.
+  kodi_compatible: true
   preferred_subtitle_languages:
     - de

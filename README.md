@@ -92,26 +92,28 @@ media/
 ## Data Generation
 The crawler scans the media folders and the generator fetches metadata for each movie/series and keeps the library in memory. Pages are rendered from it on request; the file watcher rebuilds it when files change (about 2 seconds).
 
-The metadata is saved in the movie.nfo file, which tries to be compatible with Kodi.
-
-The file structure after generation looks as follows:
+Nerdflix keeps its own data per title outside the media folders, in `cache/library/` (`server.cache_root` in `config.yaml`):
 ```
-media/
-└── movies/
-    └── Movie Name 1 (Year)/
-        ├── .added_at
-        ├── .tmdbId
-        ├── video or whatever name.mp4
-        ├── video or whatever name.de.vtt
-        ├── video or whatever name.en.vtt
-        ├── video or whatever name.fr.vtt
-        ├── fanart.jpg
-        ├── movie.nfo
-        └── poster.jpg
+cache/library/movies/Movie Name 1 (Year)/
+├── state.json                         # TMDB id you set, date added, placeholder flag
+├── poster.jpg, fanart.jpg
+├── video or whatever name-thumb.jpg   # episode images (series)
+└── video or whatever name.de.vtt      # extracted / downloaded subtitles
+```
+Files already in a media folder (your own poster, Kodi files, subtitles) are used first.
+
+With `metadata.kodi_compatible: true` (default) Nerdflix also writes the Kodi/Jellyfin files into the media folders, never replacing files that are already there:
+```
+media/movies/Movie Name 1 (Year)/
+├── video or whatever name.mp4
+├── video or whatever name.de.vtt
+├── fanart.jpg
+├── movie.nfo
+└── poster.jpg
 ```
 
 ## Force TMDB ID
-If TMDB does not find your movie from just the folder name, or the films name is ambiguous, you can force a certain movie by adding a `.tmdbId` file from the user interface.
+If TMDB does not find your movie from just the folder name, or the films name is ambiguous, set the right one with "Set specific TMDB ID" in the settings menu of its page.
 
 
 ## Features

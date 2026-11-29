@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager
 from scripts.subtitles import SubtitleManager
+from scripts.store import get_store
 from scripts import user
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
@@ -75,6 +76,7 @@ class HTMLGenerator:
         self.metadata_manager = MetadataManager("config.yaml")
         self.crawler = MediaCrawler("config.yaml")
         self.subtitle_manager = SubtitleManager("config.yaml")
+        self.store = get_store()
 
         cache_dir = self.metadata_manager.cache_dir
         self._probe_cache_path = cache_dir / 'probe.json'
@@ -468,22 +470,20 @@ class HTMLGenerator:
         self._country_to_items = country_to_items
 
     def _refresh_subtitle_files(self, item: MediaItem) -> None:
-        try:
-            media_dir = Path(item.path)
-            subtitle_exts = set((self.config.get('subtitle_formats') or []))
-            if not subtitle_exts:
-                subtitle_exts = {'srt', 'vtt', 'ass', 'ssa', 'sub'}
-            files = []
-            for p in media_dir.iterdir():
-                if not p.is_file():
-                    continue
-                ext = p.suffix.lower().lstrip('.')
-                if ext in subtitle_exts:
-                    files.append(str(p))
-            item.subtitle_files = sorted(files)
-        except Exception:
-            return
-    
+        """Subtitle files of a title: its folder, then the store (same name: folder wins)."""
+        exts = set(self.config.get('subtitle_formats') or [])
+        files = {}
+        for folder in (self.store.dir(item.path), Path(item.path)):
+            if folder.is_dir():
+                for p in folder.iterdir():
+                    if p.is_file() and p.suffix.lower().lstrip('.') in exts:
+                        files[p.name] = str(p)
+        item.subtitle_files = sorted(files.values())
+
+    def _image_url(self, path: Path) -> str:
+        """URL of a local image, versioned by its file time so a replaced image is refetched."""
+        return "/" + quote(os.path.relpath(path, self.site_root).replace(os.sep, "/"), safe="/") + f"?v={int(path.stat().st_mtime)}"
+
     def _format_audio_channels(self, channels: Any) -> Optional[str]:
         """Format audio channel count for display"""
         try:
@@ -800,20 +800,14 @@ class HTMLGenerator:
         for item in all_media_items:
             print(f"Processing: {item.title}")
             
-            # Check for .fallback flag and retry metadata if present
+            # Placeholder metadata (no TMDB match yet): retry the match, unless the
+            # user set a TMDB id, which always wins
             media_dir = Path(item.path)
-            fallback_file = media_dir / ".fallback"
-            if fallback_file.exists():
-                print(f"Found fallback flag for {item.title}, retrying metadata fetch (blank slate)...")
-                # Blank slate: remove stale NFO + images so fresh ones are written
-                for stale in ('movie.nfo', 'tvshow.nfo', 'poster.jpg', 'fanart.jpg'):
-                    p = media_dir / stale
-                    if p.exists():
-                        try:
-                            p.unlink()
-                        except Exception:
-                            pass
-
+            state = self.store.state(media_dir)
+            if state.get('fallback') and state.get('tmdb_id'):
+                self.store.update_state(media_dir, fallback=None)
+            if state.get('fallback') and not state.get('tmdb_id'):
+                print(f"Retrying TMDB match for {item.title}...")
                 # Build candidate search titles: folder name first (usually cleaner),
                 # then the parsed item.title as fallback. Strip a trailing "(YYYY)".
                 folder_name = media_dir.name
@@ -846,14 +840,11 @@ class HTMLGenerator:
                         break
 
                 if retry_metadata:
-                    print(f"Successfully fetched real metadata for {item.title}")
+                    print(f"Found TMDB metadata for {item.title}")
                     self.metadata_manager.save_metadata(retry_metadata, item.path)
-                    fallback_file.unlink()
-                    print(f"Removed fallback flag for {item.title}")
                     metadata = retry_metadata
                 else:
-                    print(f"Still no metadata available for {item.title}, keeping fallback")
-                    metadata = self.metadata_manager.load_metadata(item.path)
+                    metadata = metadata_by_path[item.path]
             else:
                 metadata = metadata_by_path[item.path]
             
@@ -873,23 +864,6 @@ class HTMLGenerator:
                 if series_metadata and getattr(series_metadata, 'tmdb_id', None):
                     metadata = series_metadata
                     print(f"Found series TMDB ID {series_metadata.tmdb_id} for {item.title}")
-                else:
-                    # If TMDB fails but we already have fallback metadata, keep it
-                    if hasattr(metadata, 'poster_url') and metadata.poster_url == '/static/images/no_poster.jpg':
-                        print(f"Keeping fallback metadata for series: {item.title}")
-                    else:
-                        # Try to read TMDB ID from .tmdbId file directly
-                        tmdb_id_file = Path(item.path) / '.tmdbId'
-                        if tmdb_id_file.exists():
-                            try:
-                                with open(tmdb_id_file, 'r') as f:
-                                    tmdb_id = int(f.read().strip())
-                                # Create a minimal metadata object with the TMDB ID
-                                if hasattr(metadata, 'tmdb_id'):
-                                    metadata.tmdb_id = tmdb_id
-                                print(f"Read TMDB ID {tmdb_id} from .tmdbId file for {item.title}")
-                            except Exception as e:
-                                print(f"Error reading .tmdbId file: {e}")
             
             if not metadata:
                 # Create metadata based on type
@@ -909,29 +883,16 @@ class HTMLGenerator:
                 if metadata:
                     self.metadata_manager.save_metadata(metadata, item.path)
             else:
-                # Metadata was loaded (possibly from .tmdbId file), check if we need to download images
-                media_dir = Path(item.path)
-                poster_exists = (media_dir / "poster.jpg").exists()
-                fanart_exists = (media_dir / "fanart.jpg").exists()
-                
-                # Download missing images if metadata has URLs
-                if not poster_exists or not fanart_exists:
+                # Download missing images
+                if not (self.store.find(media_dir, 'poster.jpg') and self.store.find(media_dir, 'fanart.jpg')):
                     print(f"Downloading missing images for {item.title}...")
                     self.metadata_manager.save_metadata(metadata, item.path)
-                    
-                    # Update .added_at timestamp to reflect the update
-                    from datetime import datetime
-                    added_at_file = media_dir / ".added_at"
-                    added_at = datetime.now().isoformat()
-                    try:
-                        added_at_file.write_text(added_at, encoding='utf-8')
-                        print(f"Updated .added_at: {added_at}")
-                    except Exception as e:
-                        print(f"Error updating .added_at: {e}")
 
             # Copy embedded text subtitles to .vtt only for directly playable files:
             # for transcoded (HLS) files the player reads embedded streams live.
             video_paths = [vf.path for vf in item.video_files]
+            store_dir = self.store.dir(item.path)
+            store_dir.mkdir(parents=True, exist_ok=True)
             embedded_languages = set()
             for vp in video_paths:
                 sub_streams = self._streams(vp, 'subtitle')
@@ -940,7 +901,7 @@ class HTMLGenerator:
                     for s in sub_streams if s.get('codec_name') in self.subtitle_manager.TEXT_SUBTITLE_CODECS
                 )
                 if sub_streams and self._is_direct_playable(vp):
-                    self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, Path(item.path), sub_streams)
+                    self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, store_dir, sub_streams)
             self._refresh_subtitle_files(item)
 
             # Download missing subtitles from OpenSubtitles (movies only)
@@ -955,6 +916,7 @@ class HTMLGenerator:
                     try:
                         self.subtitle_manager.ensure_subtitles_for_movie(
                             media_directory=Path(item.path),
+                            store_directory=store_dir,
                             video_files=video_paths,
                             title=item.title,
                             year=item.year,
@@ -966,6 +928,8 @@ class HTMLGenerator:
                         self._refresh_subtitle_files(item)
                     except Exception:
                         pass
+            for sub in store_dir.glob('*.vtt'):
+                self.store.publish(item.path, sub.name)
             
             # Process media item
             items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
@@ -1022,61 +986,19 @@ class HTMLGenerator:
         progress_percent = progress.get('percent', 0)
         resume_position = progress.get('position', 0)
         
-        # Determine poster URL
-        poster_url = None
-        # Check for downloaded poster in media folder first
-        media_poster = Path(item.path) / "poster.jpg"
-        if media_poster.exists():
-            rel_path = os.path.relpath(str(media_poster), self.site_root)
-            poster_url = "/" + rel_path.replace(os.sep, "/")
-        elif hasattr(metadata, 'poster_url') and metadata.poster_url:
-            if metadata.poster_url.startswith('/static/images/'):
-                # Use fallback poster URL directly
-                poster_url = metadata.poster_url
-            else:
-                # Use TMDB poster URL as fallback
-                poster_url = f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
+        # Poster/fanart: the media folder's (user/Kodi) first, then the store
+        poster = self.store.find(item.path, 'poster.jpg')
+        fanart = self.store.find(item.path, 'fanart.jpg')
+        if poster:
+            poster_url = self._image_url(poster)
+        elif getattr(metadata, 'poster_url', None):
+            # Placeholder (/static/images/...) or not downloaded yet (TMDB)
+            poster_url = metadata.poster_url if metadata.poster_url.startswith('/static/images/') else f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
         else:
-            # Use placeholder if no poster available
             poster_url = "/static/images/no-poster.jpg"
-
-        fanart_url = None
-        media_fanart = Path(item.path) / "fanart.jpg"
-        if media_fanart.exists():
-            rel_path = os.path.relpath(str(media_fanart), self.site_root)
-            fanart_url = "/" + rel_path.replace(os.sep, "/")
-
-        # Add cache-busting parameters to local images using .added_at timestamp
-        cache_param = ""
-        try:
-            added_at_file = Path(item.path) / ".added_at"
-            if added_at_file.exists():
-                added_at = added_at_file.read_text(encoding='utf-8').strip()
-                if added_at:
-                    # Convert to timestamp for cache-busting
-                    from datetime import datetime
-                    try:
-                        dt = datetime.fromisoformat(added_at.replace('Z', '+00:00'))
-                        timestamp = int(dt.timestamp())
-                        cache_param = f"?v={timestamp}"
-                    except Exception:
-                        # Fallback to simple hash if timestamp parsing fails
-                        cache_param = f"?v={hash(added_at)}"
-        except Exception:
-            pass
-
-        # Apply cache-busting to local images
-        if media_poster.exists() and cache_param:
-            poster_url += cache_param
-        if media_fanart.exists() and cache_param:
-            fanart_url += cache_param
-
-        # Video player poster should work offline: only use local fanart/poster.
-        video_poster_url = None
-        if media_fanart.exists():
-            video_poster_url = fanart_url
-        elif media_poster.exists():
-            video_poster_url = poster_url
+        fanart_url = self._image_url(fanart) if fanart else None
+        # Video player poster should work offline: only local fanart/poster
+        video_poster_url = fanart_url or (poster_url if poster else None)
 
         crew_list = getattr(metadata, 'crew', []) if metadata else []
         crew_by_job: Dict[str, List[Dict[str, str]]] = {}
@@ -1403,17 +1325,21 @@ class HTMLGenerator:
         item['episodes_by_season'] = episodes_by_season
 
     def _episode_thumb_url(self, episode: Dict) -> Optional[str]:
-        """URL of the episode image: a local `<video>-thumb.*` (Kodi naming), else the
-        TMDB still downloaded to `<video>-thumb.jpg`. None when neither exists."""
+        """URL of the episode image: `<video>-thumb.*` (Kodi naming) from the video's
+        folder or the store, else the TMDB still downloaded into the store.
+        None when there is none."""
         video = Path(episode['file_path'])
-        candidates = [video.with_name(f"{video.stem}-thumb{ext}") for ext in ('.jpg', '.jpeg', '.png', '.webp')]
-        thumb = next((c for c in candidates if c.exists()), None)
+        names = [f"{video.stem}-thumb{ext}" for ext in ('.jpg', '.jpeg', '.png', '.webp')]
+        thumb = next(filter(None, (self.store.find(video.parent, n) for n in names)), None)
         if thumb is None:
-            thumb = video.with_name(f"{video.stem}-thumb.jpg")
-            if not (episode.get('still_url') and self.metadata_manager.download_image(episode['still_url'], thumb)):
+            if not episode.get('still_url'):
                 return None
-        return "/" + quote(os.path.relpath(thumb, self.site_root).replace(os.sep, "/"), safe="/")
-    
+            thumb = self.store.path(video.parent, names[0])
+            if not self.metadata_manager.download_image(episode['still_url'], thumb):
+                return None
+            self.store.publish(video.parent, names[0])
+        return self._image_url(thumb)
+
     def render_page(self, path: str) -> Optional[str]:
         """HTML for a decoded URL path (/index.html, /media/series/<id>/s01e02.html, ...);
         None if there is no such page. A placeholder while the first build runs."""

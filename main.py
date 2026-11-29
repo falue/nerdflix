@@ -42,6 +42,7 @@ from scripts.subtitles import SubtitleManager
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts import user
+from scripts.store import get_store
 
 class MediaLibraryApp:
     """Main application class"""
@@ -455,67 +456,25 @@ print("✅ Reboot process completed")
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
     def set_tmdb_id(self, media_path, tmdb_id):
-        """Set TMDB ID for media and regenerate"""
+        """Use a user-chosen TMDB id for a title, refresh its images and rebuild"""
         try:
-            # Decode URL-encoded path and extract folder name
-            decoded_path = unquote(media_path)
-            
-            # Extract folder name from path and construct relative media path
-            if decoded_path.startswith('/media/'):
-                # Remove '/media/' prefix to get relative path
-                relative_path = decoded_path[7:]  # Remove '/media/'
-                
-                # Remove /index.html suffix if present
-                if relative_path.endswith('/index.html'):
-                    relative_path = relative_path[:-len('/index.html')]
-            else:
-                # Fallback: extract folder name
-                folder_name = decoded_path.split('/')[-1] if decoded_path else ''
-                # Remove /index.html suffix if present
-                if folder_name.endswith('/index.html'):
-                    folder_name = folder_name[:-len('/index.html')]
-                relative_path = f"movies/{folder_name}" if 'movies' in decoded_path else f"series/{folder_name}"
-            
-            # Construct full path to media directory
-            media_dir = Path(self.config['server']['media_root']) / relative_path
-            tmdb_file = media_dir / '.tmdbId'
-            
-            self.emit_status('generating', {'message': f'Setting TMDB ID for {media_dir.name}...'})
-            
-            # Create directory if it doesn't exist
-            media_dir.mkdir(parents=True, exist_ok=True)
-            
-            # Store TMDB ID as plain number (simple approach)
-            with open(tmdb_file, 'w') as f:
-                f.write(str(tmdb_id))
-            
-            self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}'})
-            
-            # Load metadata and download images
-            print(f"DEBUG: Loading metadata for {media_dir}...")
+            # Any page of the title: /media/<movies|series>/<folder>/[index.html|sXXeYY.html]
+            parts = unquote(media_path).strip('/').split('/')
+            if len(parts) < 3 or parts[0] != 'media' or parts[1] not in ('movies', 'series'):
+                raise ValueError(f'not a title page: {media_path}')
+            media_dir = Path(self.config['server']['media_root']) / parts[1] / parts[2]
+            if not media_dir.is_dir():
+                raise ValueError(f'no such title folder: {media_dir}')
+
+            get_store().update_state(media_dir, tmdb_id=int(tmdb_id), fallback=None)
+            self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}, downloading images...'})
             metadata = self.metadata_manager.load_metadata(str(media_dir))
             if metadata:
-                self.emit_status('generating', {'message': f'Downloading images for {media_dir.name}...'})
-                success = self.metadata_manager.save_metadata(metadata, str(media_dir))
-                if success:
-                    self.emit_status('generating', {'message': f'Images downloaded for {media_dir.name}'})
-                else:
-                    self.emit_status('generating', {'message': f'Failed to download images for {media_dir.name}'})
-            
+                self.metadata_manager.save_metadata(metadata, str(media_dir), replace_images=True)
             self.regenerate_all()
-            
         except Exception as e:
-            print(f"DEBUG: Exception in set_tmdb_id: {type(e).__name__}: {e}")
-            import traceback
-            print(f"DEBUG: Traceback: {traceback.format_exc()}")
-            
-            # Specific handling for File exists error
-            if "File exists" in str(e) and "index.html" in str(e):
-                print("DEBUG: File exists error detected - this is expected and will be ignored")
-                # Don't emit error for this specific case, just continue
-                return
-            
-            self.emit_status('error', {'message': f'Setting TMDB ID failed: {str(e)}'})
+            print(f"Setting TMDB ID failed: {e}")
+            self.emit_status('error', {'message': f'Setting TMDB ID failed: {e}', 'showNotification': True})
     
     def signal_handler(self, signum, frame):
         """Handle shutdown signals"""

@@ -71,6 +71,7 @@ def _json_http_exception(exc: HTTPException):
 BASE_DIR = Path(__file__).resolve().parent.parent
 MEDIA_ROOT = (BASE_DIR / "media").resolve()
 OUTPUT_ROOT = (BASE_DIR / "output").resolve()
+STORE_ROOT = (BASE_DIR / "cache" / "library").resolve()  # Nerdflix's per-title files (scripts/store.py)
 USER_ROOT = user.USER_ROOT
 
 FFMPEG_BIN = "ffmpeg"
@@ -160,7 +161,7 @@ def safe_subtitle_path(relative_path: str) -> Path:
     normalized_path = normalized_path.lstrip("/")
     # Subtitle files may live in the media tree or the output tree.
     candidate = (BASE_DIR / normalized_path).resolve()
-    allowed_roots = (str(MEDIA_ROOT), str(OUTPUT_ROOT))
+    allowed_roots = (str(MEDIA_ROOT), str(OUTPUT_ROOT), str(STORE_ROOT))
 
     if not any(str(candidate).startswith(r) for r in allowed_roots):
         raise ValueError("Path escapes subtitle roots")

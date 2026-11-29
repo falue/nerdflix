@@ -13,6 +13,8 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
 from datetime import datetime
 
+from scripts.store import get_store
+
 @dataclass
 class VideoFile:
     """Represents a video file with metadata"""
@@ -37,9 +39,6 @@ class MediaItem:
     video_files: List[VideoFile]
     subtitle_files: List[str]
     added_at: str
-    metadata_file: Optional[str] = None
-    poster_file: Optional[str] = None
-    fanart_file: Optional[str] = None
 
 class MediaCrawler:
     """Crawls media directories and discovers video files"""
@@ -223,16 +222,12 @@ class MediaCrawler:
             except Exception:
                 folder_year = None
 
-        added_at_file = directory / ".added_at"
-        added_at = None
-        try:
-            if added_at_file.exists():
-                added_at = added_at_file.read_text(encoding='utf-8').strip() or None
-            if not added_at:
-                added_at = datetime.now().isoformat()
-                added_at_file.write_text(added_at, encoding='utf-8')
-        except Exception:
+        store = get_store()
+        store.migrate_legacy(directory)
+        added_at = store.state(directory).get('added_at')
+        if not added_at:
             added_at = datetime.now().isoformat()
+            store.update_state(directory, added_at=added_at)
         
         # Determine media type and title.
         # Directory structure takes priority over filename parsing
@@ -283,24 +278,6 @@ class MediaCrawler:
         # Keep original list reference but ensure it contains the sorted videos
         video_files = sorted_videos
         
-        # Check for existing metadata and poster files
-        metadata_file = directory / "movie.nfo" if not is_series else directory / "tvshow.nfo"
-        if not metadata_file.exists():
-            metadata_file = None
-        
-        poster_file = None
-        fanart_file = None
-        for ext in ['.jpg', '.jpeg', '.png']:
-            poster_candidate = directory / f"poster{ext}"
-            if poster_candidate.exists():
-                poster_file = str(poster_candidate)
-                break
-            
-            fanart_candidate = directory / f"fanart{ext}"
-            if fanart_candidate.exists():
-                fanart_file = str(fanart_candidate)
-                break
-        
         return MediaItem(
             title=title,
             year=year,
@@ -309,9 +286,6 @@ class MediaCrawler:
             video_files=video_files,
             subtitle_files=subtitle_files,
             added_at=added_at,
-            metadata_file=metadata_file,
-            poster_file=poster_file,
-            fanart_file=fanart_file
         )
     
     def create_video_file(self, file_path: Path) -> Optional[VideoFile]:

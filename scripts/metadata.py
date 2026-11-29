@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import requests
 from tmdbv3api import TMDb, Movie, TV
 
-from scripts.crawler import MediaItem
+from scripts.store import get_store
 
 
 @dataclass
@@ -232,31 +232,6 @@ class MetadataManager:
         self.save_to_cache('tmdb', cache_key, data)
         return data
 
-    def _read_tmdb_id_file(self, media_dir: Path) -> Optional[int]:
-        """Read TMDB ID from .tmdbId file in media directory"""
-        tmdb_id_file = media_dir / '.tmdbId'
-        if tmdb_id_file.exists():
-            try:
-                content = tmdb_id_file.read_text(encoding='utf-8').strip()
-                
-                # Support both JSON format (for backward compatibility) and plain number
-                if content.startswith('{'):
-                    try:
-                        tmdb_data = json.loads(content)
-                        if isinstance(tmdb_data, dict) and 'tmdb_id' in tmdb_data:
-                            return tmdb_data['tmdb_id']
-                    except json.JSONDecodeError:
-                        pass
-                
-                # Plain number format
-                if content.isdigit():
-                    return int(content)
-                else:
-                    print(f"Warning: .tmdbId file contains invalid content: {content}")
-            except Exception as e:
-                print(f"Error reading .tmdbId file: {e}")
-        return None
-    
     def _get_cache_path(self, category: str, key: str) -> Path:
         """Get cache file path for given category and key"""
         safe_key = "".join(c for c in key if c.isalnum() or c in ('-', '_')).lower()
@@ -270,14 +245,10 @@ class MetadataManager:
         """
         media_dir = Path(media_path)
         
-        # First, check for .tmdbId file
-        tmdb_id_from_file = self._read_tmdb_id_file(media_dir)
+        # A TMDB id the user set wins over everything
+        tmdb_id_from_file = get_store().state(media_dir).get('tmdb_id')
         if tmdb_id_from_file:
-            print(f"Found TMDB ID {tmdb_id_from_file} in .tmdbId file for {media_dir.name}")
-            
-            # Determine media type from directory structure
-            is_series = self._is_series_directory(media_dir)
-            
+            is_series = media_dir.parent.name == 'series'
             if is_series:
                 tv_data = self._fetch_series_tmdb_data(tmdb_id_from_file)
                 if tv_data:
@@ -303,10 +274,9 @@ class MetadataManager:
             tree = ET.parse(nfo_path)
             root = tree.getroot()
 
-            tmdb_id = None
-            tmdb_text = root.findtext('tmdbid')
-            if tmdb_text and tmdb_text.strip().isdigit():
-                tmdb_id = int(tmdb_text.strip())
+            # Kodi/Jellyfin: <uniqueid type="tmdb">; older Nerdflix NFOs: <tmdbid>
+            tmdb_text = next((u.text for u in root.findall('uniqueid') if u.get('type') == 'tmdb'), None) or root.findtext('tmdbid')
+            tmdb_id = int(tmdb_text.strip()) if tmdb_text and tmdb_text.strip().isdigit() else None
 
             if tmdb_id:
                 if is_tv_show:
@@ -388,11 +358,6 @@ class MetadataManager:
             )
         except Exception:
             return None
-    
-    def _is_series_directory(self, media_dir: Path) -> bool:
-        """Determine if media directory is a series based on directory structure"""
-        dir_path = str(media_dir).lower()
-        return 'series' in dir_path
     
     def load_from_cache(self, category: str, key: str, max_age: Optional[float] = None) -> Optional[Dict]:
         """Load data from cache; entries older than `max_age` seconds count as missing."""
@@ -1199,45 +1164,31 @@ class MetadataManager:
             print(f"Error downloading image {url}: {e}")
             return False
     
-    def save_metadata(self, metadata, media_path: str) -> bool:
-        """Save metadata to NFO file and download images"""
+    def save_metadata(self, metadata, media_path: str, replace_images: bool = False) -> bool:
+        """Download poster/fanart into the store; with kodi_compatible also write the
+        NFO and images into the media folder. Placeholder metadata (no TMDB match)
+        is flagged so the next build retries the match. `replace_images` also
+        overwrites images already in the media folder (a new TMDB match)."""
         media_dir = Path(media_path)
-        
+        store = get_store()
         try:
-            # Generate NFO file based on metadata type
-            if isinstance(metadata, SeriesMetadata):
-                nfo_content = self.generate_series_nfo(metadata)
-                nfo_path = media_dir / "tvshow.nfo"
-            else:
-                nfo_content = self.generate_movie_nfo(metadata)
-                nfo_path = media_dir / "movie.nfo"
-            
-            # Write NFO file (overwrite if exists)
-            with open(nfo_path, 'w', encoding='utf-8') as f:
-                f.write(nfo_content)
-            print(f"Saved NFO: {nfo_path}")
-            
-            # Create .fallback flag file if this is fallback metadata
-            if hasattr(metadata, 'poster_url') and metadata.poster_url == '/static/images/no_poster.jpg':
-                fallback_file = media_dir / ".fallback"
-                from datetime import datetime
-                fallback_file.write_text(datetime.now().isoformat(), encoding='utf-8')
-                print(f"Created fallback flag: {fallback_file}")
-            
-            # Download poster (skip for fallback metadata)
-            if metadata.poster_url and not metadata.poster_url.startswith('/static/images/'):
-                poster_path = media_dir / "poster.jpg"
-                if self.download_image(metadata.poster_url, poster_path):
-                    print(f"Downloaded poster: {poster_path}")
-            # Note: For fallback metadata, we reference /static/images/no_poster.jpg directly
-            # No need to copy the file to media folder
-            
-            # Download fanart (skip for fallback metadata)
-            if metadata.fanart_url and not metadata.fanart_url.startswith('/static/images/'):
-                fanart_path = media_dir / "fanart.jpg"
-                if self.download_image(metadata.fanart_url, fanart_path):
-                    print(f"Downloaded fanart: {fanart_path}")
-            
+            is_fallback = metadata.poster_url == '/static/images/no_poster.jpg'
+            store.update_state(media_dir, fallback=True if is_fallback else None)
+
+            if store.kodi:
+                if isinstance(metadata, SeriesMetadata):
+                    nfo_name, nfo_content = 'tvshow.nfo', self.generate_series_nfo(metadata)
+                else:
+                    nfo_name, nfo_content = 'movie.nfo', self.generate_movie_nfo(metadata)
+                try:
+                    (media_dir / nfo_name).write_text(nfo_content, encoding='utf-8')
+                except OSError as e:  # read-only share etc.
+                    print(f"Could not write {media_dir / nfo_name}: {e}")
+
+            for name, url in (('poster.jpg', metadata.poster_url), ('fanart.jpg', metadata.fanart_url)):
+                if url and not url.startswith('/static/images/'):
+                    if self.download_image(url, store.path(media_dir, name)):
+                        store.publish(media_dir, name, replace=replace_images)
             return True
         except Exception as e:
             print(f"Error saving metadata: {e}")
