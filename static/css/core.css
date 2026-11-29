@@ -1149,7 +1149,7 @@ details.data-section > summary:hover {
     border-color: var(--muted);
 }
 
-/* Crew and cast: names only, no photos */
+/* Crew (photo when available) and cast (names only) */
 .crew-list,
 .cast-list {
     display: grid;
@@ -1158,11 +1158,30 @@ details.data-section > summary:hover {
 }
 
 .crew-list a,
-.cast-list a {
+.cast-list a,
+.person-text {
     display: flex;
     flex-direction: column;
+}
+
+.crew-list a,
+.cast-list a {
     padding: 8px 0;
     border-bottom: 1px solid var(--surface);
+}
+
+.crew-list a {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+}
+
+.crew-list img {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 4px;
+    object-fit: cover;
 }
 
 .crew-list a:hover .person-name,
