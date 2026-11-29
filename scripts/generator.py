@@ -1264,6 +1264,7 @@ class HTMLGenerator:
                     'title': vf.title,
                     'year': vf.year,
                     'is_series': vf.is_series,
+                    'file_path': vf.path,
                     **self._extract_video_details(vf.path)
                 }
                 for vf in item.video_files
@@ -1667,16 +1668,32 @@ class HTMLGenerator:
                             'tmdb_id': episode_metadata.tmdb_id
                         })
         
+
+        for episodes in episodes_by_season.values():
+            for episode in episodes:
+                episode['thumb_url'] = self._episode_thumb_url(episode)
+
         # Generate main series index page (show info + episode list)
         self._generate_series_index(item, series_dir, episodes_by_season, series_template)
         
         # Generate episode pages in series root
         for season, episodes in episodes_by_season.items():
-            # Generate individual episode pages in series root
             for episode in episodes:
                 episode_num = episode.get('episode', 1)
                 episode_file = series_dir / f"s{season:02d}e{episode_num:02d}.html"
-                self._generate_episode_page(item, season, episode, episode_file, series_template)
+                self._generate_episode_page(item, season, episode, episodes, episode_file, series_template)
+
+    def _episode_thumb_url(self, episode: Dict) -> Optional[str]:
+        """URL of the episode image: a local `<video>-thumb.*` (Kodi naming), else the
+        TMDB still downloaded to `<video>-thumb.jpg`. None when neither exists."""
+        video = Path(episode['file_path'])
+        candidates = [video.with_name(f"{video.stem}-thumb{ext}") for ext in ('.jpg', '.jpeg', '.png', '.webp')]
+        thumb = next((c for c in candidates if c.exists()), None)
+        if thumb is None:
+            thumb = video.with_name(f"{video.stem}-thumb.jpg")
+            if not (episode.get('still_url') and self.metadata_manager.download_image(episode['still_url'], thumb)):
+                return None
+        return "/" + quote(os.path.relpath(thumb, self.site_root).replace(os.sep, "/"), safe="/")
     
     def _generate_series_index(self, item: Dict, series_dir: Path, episodes_by_season: Dict, series_template):
         """Generate main series index page"""
@@ -1757,74 +1774,7 @@ class HTMLGenerator:
                 f.write(html)
             print(f"Generated: {page_path} (recreated)")
     
-    def _generate_season_page(self, item: Dict, season: int, episodes: List, season_dir: Path, player_template):
-        """Generate season page with episode list"""
-        page_path = season_dir / f"s{season:02d}.html"
-        
-        html = player_template.render(
-            media_id=item['id'],
-            title=item['title'],
-            year=item['year'],
-            type=item['type'],
-            is_series=item.get('is_series', False),
-            poster_url=item['poster_url'],
-            video_poster_url=item.get('video_poster_url'),
-            rating=item['rating'],
-            genres=item['genres'],
-            description=item['description'],
-            director=item['director'],
-            tmdb_id=item.get('tmdb_id'),
-            runtime=item['runtime'],
-            cast=item['cast'],
-            crew=item.get('crew', []),
-            production_designers=item.get('production_designers', ''),
-            crew_by_job=item.get('crew_by_job', {}),
-            watched=item['watched'],
-            progress_percent=item['progress_percent'],
-            resume_position=item['resume_position'],
-            video_files=episodes,
-            subtitle_files=item['subtitle_files'],
-            subtitle_tracks=item.get('subtitle_tracks', []),
-            original_language=item.get('original_language', ''),
-            # Additional movie metadata for season template
-            budget=item.get('budget'),
-            revenue=item.get('revenue'),
-            tagline=item.get('tagline'),
-            homepage=item.get('homepage'),
-            status=item.get('status'),
-            release_date=item.get('release_date'),
-            spoken_languages=item.get('spoken_languages', []),
-            production_companies=item.get('production_companies', []),
-            production_countries=item.get('production_countries', []),
-            imdb_id=item.get('imdb_id'),
-            aspect_ratio=item.get('aspect_ratio'),
-            fanart_url=item.get('fanart_url'),
-            episodes=item.get('episodes', []),
-            current_season=season,
-            is_season_page=True,
-            version=self.get_version()
-        )
-        
-        # DEBUG: Check values before template render
-        print(f"DEBUG: Processing {item.get('title', 'UNKNOWN')}, budget = {item.get('budget', 'NOT_FOUND')}")
-        if item.get('title') and 'Eyes Wide Shut' in item.get('title'):
-            print(f"DEBUG: Before render - budget = {item.get('budget', 'NOT_FOUND')}")
-        
-        # Write HTML file (overwrite if exists)
-        try:
-            with open(page_path, 'w', encoding='utf-8') as f: 
-                f.write(html)
-            print(f"Generated: {page_path}")
-        except OSError as e:
-            print(f"Error writing {page_path}: {e}")
-            # Try to remove and recreate
-            if page_path.exists():
-                page_path.unlink()
-            with open(page_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {page_path} (recreated)")
-    
-    def _generate_episode_page(self, item: Dict, season: int, episode: Dict, episode_file: Path, series_template):
+    def _generate_episode_page(self, item: Dict, season: int, episode: Dict, season_episodes: List[Dict], episode_file: Path, series_template):
         """Generate individual episode page"""
         # Get subtitle files for this episode
         episode_subtitle_files = item.get('subtitle_files', [])
@@ -1887,7 +1837,7 @@ class HTMLGenerator:
                 current_episode=episode.get('episode', 1),
                 current_episode_title=episode.get('title'),
                 current_episode_description=episode.get('plot'),
-                current_season_episodes=[ep for ep in item.get('episodes', []) if ep.get('season') == season],
+                current_season_episodes=season_episodes,
                 is_episode_page=True,
                 similar_movies=item.get('similar_movies', []),
                 similar_series=item.get('similar_series', []),
