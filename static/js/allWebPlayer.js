@@ -1036,20 +1036,20 @@
     return `${index + 1}: ${titlePrefix}${language.toUpperCase()} ${codec}${defaultSuffix}`.trim();
   }
 
-  function getSubtitleStreamLabel(stream, index) {
+  function getSubtitleStreamLabel(stream) {
     const language = normalizeLanguageTag(stream?.tags?.language) || 'und';
     const codec = (stream?.codec_name || 'subtitle').toUpperCase();
     const title = stream?.tags?.title || '';
     const titlePrefix = title ? `${title} ` : '';
     const unsupportedSuffix = stream?.burn_supported === false ? ' unsupported' : '';
-    return `Embedded ${index + 1}: ${titlePrefix}${language.toUpperCase()} ${codec}${unsupportedSuffix}`.trim();
+    return `${titlePrefix}${language.toUpperCase()} ${codec}${unsupportedSuffix}`.trim();
   }
 
   function getSubtitleFileLabel(track, index) {
     const language = normalizeLanguageTag(track?.lang) || '';
     const label = track?.label || `Track ${index + 1}`;
     const showCode = language && language !== 'und' && language !== 'undefined';
-    return `External ${index + 1}: ${label}${showCode ? ' ' + language.toUpperCase() : ''}`.trim();
+    return `${label}${showCode ? ' ' + language.toUpperCase() : ''}`.trim();
   }
 
   function canUseNativeExternalSubtitles(video) {
@@ -1138,7 +1138,7 @@
       }
       const option = document.createElement('option');
       option.value = `stream:${index}`;
-      option.textContent = getSubtitleStreamLabel(stream, index);
+      option.textContent = getSubtitleStreamLabel(stream);
       state.subtitleSelect.appendChild(option);
     });
 
@@ -2599,9 +2599,16 @@
       });
     }
 
+    // While dragging, `input` fires continuously: debounce those seeks.
     seekBar.addEventListener('input', () => {
       scheduleSeek(video, seekBar.value);
       updateTimeDisplay(video, state.totalDuration || video.duration, timeDisplay, seekBar.value);
+    });
+    // `change` fires on release (a click or the end of a drag): seek right away.
+    seekBar.addEventListener('change', () => {
+      clearTimeout(seekDebounceTimers.get(video));
+      seekDebounceTimers.delete(video);
+      seekVideo(video, seekBar.value);
     });
     // Blur after every interaction so the seek bar doesn't keep keyboard
     // focus (and therefore the focus outline) after a click or drag.
