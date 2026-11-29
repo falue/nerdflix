@@ -40,7 +40,7 @@ class MediaWatcher:
     """Watches media directories, debounces per title folder, waits until
     copies finish and hands batches of changed folders to the MediaManager."""
 
-    def __init__(self, config_path: str = "config.yaml", stable_delay: float = 1.0):
+    def __init__(self, config_path: str = "config.yaml", stable_delay: float = 1.0, availability_interval: float = 5.0):
         with open(config_path, 'r') as f:
             self.config = yaml.safe_load(f)
 
@@ -51,6 +51,9 @@ class MediaWatcher:
         # Seconds between two size checks; a folder is processed once its
         # video files stopped changing (i.e. copying finished).
         self.stable_delay = stable_delay
+        # Seconds between checks whether each source is reachable (drives, NAS)
+        self.availability_interval = availability_interval
+        self.available = {}   # source id -> reachable at the last check
 
         self.video_formats = set(self.config['video_formats'])
         # .vtt is excluded: the generator writes extracted/downloaded .vtt files itself.
@@ -83,20 +86,48 @@ class MediaWatcher:
         self.refresh_sources()
         threading.Thread(target=self._worker, daemon=True).start()
         threading.Thread(target=self._scan_loop, daemon=True).start()
+        threading.Thread(target=self._availability_loop, daemon=True).start()
         print(f"Started media watcher (safety scan every {self.scan_interval}s)")
 
     def refresh_sources(self):
         """Watch exactly the reachable sources (after a settings change or a
-        drive coming or going)."""
+        drive coming or going) and take their title folders as the new baseline."""
         if self.observer is None:
             return
         self.observer.unschedule_all()
+        available = {}
         for source in sources.all_sources():
-            if sources.is_available(source):
+            available[source.id] = sources.is_available(source)
+            if available[source.id]:
                 try:
                     self.observer.schedule(self.handler, str(source.path), recursive=True)
                 except OSError as e:
                     print(f"Cannot watch {source.path}: {e}")
+        signatures = {f: self._signature(f) for f in self._title_folders()}
+        with self.cond:
+            self.available = available
+            self.signatures = signatures
+
+    def _availability_loop(self):
+        """Notice drives and network shares going away or coming back."""
+        while self.running:
+            time.sleep(self.availability_interval)
+            try:
+                current = sources.all_sources()
+                now = {src.id: sources.is_available(src) for src in current}
+                with self.cond:
+                    before = dict(self.available)
+                if now == before:
+                    continue
+                messages = [
+                    f"{src.name} is back" if now[src.id] else f"{src.name} is offline - its titles are hidden"
+                    for src in current if now[src.id] != before.get(src.id, now[src.id])
+                ]
+                self.refresh_sources()
+                if messages:
+                    self.media_manager.sources_changed(messages)
+            except Exception as e:
+                print(f"Source availability check failed: {e}")
 
     def stop(self):
         self.running = False
@@ -236,6 +267,19 @@ class MediaManager:
     def _status(self, status, message):
         if self.status_callback:
             self.status_callback(status, message)
+
+    def sources_changed(self, messages):
+        """A source went offline or came back: rebuild and tell the user."""
+        text = '; '.join(messages)
+        print(text)
+        self._status('generating', f'{text} - updating library...')
+        try:
+            self.generator.build_library()
+            if self.status_callback:
+                self.status_callback('idling', {'message': f'{text}. Refresh to see changes.', 'showNotification': True})
+        except Exception as e:
+            print(f"Error updating library after source change: {e}")
+            self._status('error', f'Error updating library: {e}')
 
     def update_folders(self, folders):
         ids = {f.name for f in folders}

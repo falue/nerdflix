@@ -53,7 +53,7 @@ Configured in `config.yaml` under `server:`
 | `user_root`  | `./user`  | Per-user profiles, settings, saved stills, global `role_settings.json` and `sources.json` |
 
 ### Media sources
-Folders with one subfolder per movie or series, set in the settings page under **Media Sources** (stored in `user/sources.json`). The default is `./media/movies` and `./media/series` next to the script; add any others (home folder, USB drive, NAS) by typing the path and pressing Enter. A source that is unreachable is hidden until it is back. A title found in several sources is shown once, from the first one in the list.
+Folders with one subfolder per movie or series, set in the settings page under **Media Sources** (stored in `user/sources.json`). The default is `./media/movies` and `./media/series` next to the script; add any others (home folder, USB drive, NAS) by typing the path and pressing Enter. A source that is unreachable (unplugged drive, offline NAS) is hidden until it is back; this is checked every few seconds while running, with a notification when a source goes away or returns. A title found in several sources is shown once, from the first one in the list.
 
 ### Logs
 ```bash
