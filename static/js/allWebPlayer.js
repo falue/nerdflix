@@ -333,8 +333,25 @@
     return tracks;
   }
 
+  // Audio codecs beyond AAC/MP3 this browser plays over HLS; the server passes
+  // them through untouched. hls.js demuxes AC-3 from MPEG-TS but not E-AC-3.
+  const HLS_PASSTHROUGH_AUDIO = (() => {
+    const probe = document.createElement('video');
+    const native = Boolean(probe.canPlayType('application/vnd.apple.mpegurl'));
+    const plays = (codec) => Boolean(native
+      ? probe.canPlayType(`audio/mp4; codecs="${codec}"`)
+      : window.MediaSource?.isTypeSupported(`audio/mp4; codecs="${codec}"`));
+    return [['ac3', 'ac-3'], ...(native ? [['eac3', 'ec-3']] : [])]
+      .filter(([, codec]) => plays(codec))
+      .map(([name]) => name)
+      .join(',');
+  })();
+
   function buildProbeUrl(videoPath, state) {
     const params = getSelectedStreamParams(state);
+    if (HLS_PASSTHROUGH_AUDIO) {
+      params.set('ac', HLS_PASSTHROUGH_AUDIO);
+    }
     const query = params.toString();
     return `${TRANSCODE_BASE}/probe/${videoPath}${query ? `?${query}` : ''}`;
   }
@@ -354,6 +371,9 @@
     const quality = state && HLS_QUALITY_VALUES.has(state.hlsQuality) ? state.hlsQuality : 'auto';
     if (quality !== 'auto') {
       params.set('q', quality);
+    }
+    if (HLS_PASSTHROUGH_AUDIO) {
+      params.set('ac', HLS_PASSTHROUGH_AUDIO);
     }
     const query = params.toString();
     return `${TRANSCODE_BASE}/hls/${videoPath}${query ? `?${query}` : ''}`;
