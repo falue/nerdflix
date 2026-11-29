@@ -212,7 +212,15 @@
                             <option value="movies">Movies</option>
                             <option value="series">Series</option>
                         </select>
-                        <input type="text" id="newSourcePath" class="setting-input text-input path-input focusable" placeholder="/Volumes/USB/Movies — Enter to add" aria-label="New source folder">
+                        <button type="button" id="addSourceBtn" class="btn focusable">Add folder…</button>
+                    </div>
+                    <div id="folder-browser" class="folder-browser" hidden>
+                        <div id="folderBrowserPath" class="folder-browser-path"></div>
+                        <div id="folderBrowserList" class="folder-browser-list"></div>
+                        <div class="btn-group">
+                            <button type="button" id="folderBrowserAdd" class="btn btn-primary focusable">Add this folder</button>
+                            <button type="button" id="folderBrowserCancel" class="btn focusable">Cancel</button>
+                        </div>
                     </div>
                 </div>
                 <div class="btn-group">
@@ -827,7 +835,7 @@
             updateNetworkInfo();
             loadPlayerSettings();
             loadSources();
-            setupSourceInput();
+            setupSourceAdd();
             loadRoleSettings();
             generateKeyboardFields();
         });
@@ -1021,6 +1029,7 @@
                 row.append(status, label, remove);
                 list.appendChild(row);
             });
+            if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
         }
 
         async function saveSources(list) {
@@ -1040,13 +1049,63 @@
             return true;
         }
 
-        function setupSourceInput() {
-            document.getElementById('newSourcePath').addEventListener('keydown', async (e) => {
-                if (e.key !== 'Enter') return;
-                const path = e.target.value.trim();
-                if (!path) return;
-                const kind = document.getElementById('newSourceKind').value;
-                if (await saveSources([...mediaSources, { path, kind }])) e.target.value = '';
+        function addSourceFolder(path) {
+            const kind = document.getElementById('newSourceKind').value;
+            return saveSources([...mediaSources, { path, kind }]);
+        }
+
+        // Folders on the server (path '' = starting points like /Volumes)
+        async function fetchFolders(path) {
+            const res = await fetch(`/api/folders?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!res.ok) {
+                showNotification(data.error || 'Cannot open this folder', 'error');
+                return null;
+            }
+            return data;
+        }
+
+        async function showFolderBrowser(path) {
+            const data = await fetchFolders(path);
+            if (!data) return;
+            const box = document.getElementById('folder-browser');
+            box.hidden = false;
+            box.dataset.path = data.path;
+            document.getElementById('folderBrowserPath').textContent = data.path || 'Choose a starting point';
+            document.getElementById('folderBrowserAdd').disabled = !data.path;
+            const list = document.getElementById('folderBrowserList');
+            list.innerHTML = '';
+            const entries = data.parent === null ? data.folders : [{ name: '⬆ ..', path: data.parent }, ...data.folders];
+            entries.forEach((folder) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn folder-entry focusable';
+                button.textContent = folder.name;
+                button.addEventListener('click', () => showFolderBrowser(folder.path));
+                list.appendChild(button);
+            });
+            if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+            list.querySelector('button')?.focus();
+        }
+
+        // On the Mac running Nerdflix: the macOS folder dialog; elsewhere: the folder browser
+        function setupSourceAdd() {
+            document.getElementById('addSourceBtn').addEventListener('click', async () => {
+                const start = await fetchFolders('');
+                if (!start) return;
+                if (!start.native_picker) {
+                    showFolderBrowser('');
+                    return;
+                }
+                const data = await (await fetch('/api/choose-folder', { method: 'POST' })).json();
+                if (data.path) await addSourceFolder(data.path);
+            });
+            document.getElementById('folderBrowserAdd').addEventListener('click', async () => {
+                const box = document.getElementById('folder-browser');
+                if (await addSourceFolder(box.dataset.path)) box.hidden = true;
+            });
+            document.getElementById('folderBrowserCancel').addEventListener('click', () => {
+                document.getElementById('folder-browser').hidden = true;
             });
         }
         

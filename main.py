@@ -247,6 +247,36 @@ print("✅ Reboot process completed")
                 for src in sources.all_sources()
             ])
 
+        @self.app.route('/api/folders')
+        def list_folders():
+            """Folders for the settings' folder browser; without a path the starting
+            points. `native_picker`: the macOS folder dialog can be used instead."""
+            path = request.args.get('path', '')
+            if not path:
+                roots = [p for p in (Path('/Volumes'), Path('/media'), Path('/mnt'), Path.home()) if p.is_dir()]
+                folders, parent = [{'name': str(p), 'path': str(p)} for p in roots], None
+            else:
+                folder = Path(path)
+                try:
+                    entries = sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith('.'))
+                except OSError as e:
+                    return jsonify({'error': str(e)}), 400
+                folders = [{'name': p.name, 'path': str(p)} for p in entries]
+                parent = str(folder.parent) if folder.parent != folder else ''  # '' = starting points
+            return jsonify({'path': path, 'parent': parent, 'folders': folders,
+                            'native_picker': self._browser_on_this_mac()})
+
+        @self.app.route('/api/choose-folder', methods=['POST'])
+        def choose_folder():
+            """macOS folder dialog, shown on this Mac (in the frontmost app, the browser)."""
+            if not self._browser_on_this_mac():
+                abort(403)
+            script = ('tell application (path to frontmost application as text) to '
+                      'POSIX path of (choose folder with prompt "Add a media source to Nerdflix")')
+            result = subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=600)
+            path = result.stdout.strip().rstrip('/') if result.returncode == 0 else ''  # non-zero: cancelled
+            return jsonify({'path': path or None})
+
         @self.app.route('/api/sources', methods=['PUT'])
         def put_sources():
             """Replace the source list ([{id?, name, path, kind}]) and rebuild."""
@@ -394,6 +424,16 @@ print("✅ Reboot process completed")
                 print(f'❌ Unknown command: {command}')
                 emit('error', {'message': f'Unknown command: {command}'})
     
+    def _browser_on_this_mac(self) -> bool:
+        """The request comes from a browser on the Mac running Nerdflix (Caddy
+        forwards the browser's address in X-Forwarded-For)."""
+        if sys.platform != 'darwin':
+            return False
+        client = request.remote_addr
+        if client in ('127.0.0.1', '::1'):
+            client = (request.headers.get('X-Forwarded-For') or client).split(',')[0].strip()
+        return client in ('127.0.0.1', '::1', os.environ.get('NERDFLIX_NETWORK_IP', '').strip())
+
     def emit_status(self, status, details=None):
         """Emit status update to all connected clients"""
         # Handle different calling patterns:
