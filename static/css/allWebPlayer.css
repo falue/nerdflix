@@ -1,5 +1,12 @@
 .allWebPlayer-container {
     position: relative;
+    /* Theme: the host page may set --allWebPlayer-accent (default #2196F3) */
+}
+
+/* Controls keep the browser's default control size, whatever the host page resets */
+.allWebPlayer-container :is(button, input, select) {
+    font-size: 13.333px;
+    line-height: normal;
 }
 
 .allWebPlayer-container.is-fullscreen {
@@ -295,7 +302,7 @@ video.allWebPlayer {
 .allWebPlayer-container .controls #seekBar::-webkit-slider-runnable-track {
     height: 1em;
     -webkit-appearance: none;
-    color: #2196F3;
+    color: var(--allWebPlayer-accent, #2196F3);
     margin-top: 1px;
 }
 
@@ -310,7 +317,7 @@ video.allWebPlayer {
         -.1em -.1em 0 black ,
         .1em -.1em 0 black ,
         -.1em .1em 0 black , */
-        -100.125vw 0 0 100vw #2196F3; /* "been there before"-bar */
+        -100.125vw 0 0 100vw var(--allWebPlayer-accent, #2196F3); /* "been there before"-bar */
 }
 
 /* Player control button icons */

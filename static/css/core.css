@@ -429,6 +429,8 @@ a:focus {
 /* ===== Video player: keep its original look ===== */
 .allWebPlayer-container {
     font-family: 'Brandon Text', sans-serif;
+    line-height: 1.6;
+    --allWebPlayer-accent: var(--accent);
 }
 .allWebPlayer-container button {
     text-transform: uppercase;
