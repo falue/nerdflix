@@ -132,24 +132,6 @@ function regenerateAll() {
     }
 }
 
-function rescanLibrary() {
-    // Close settings popover first
-    if (typeof window.toggleSettings === 'function') {
-        window.toggleSettings();
-    }
-    
-    if (statusClient && statusClient.isConnected) {
-        statusClient.sendCommand('rescan');
-        if (typeof window.showNotification === 'function') {
-            window.showNotification('Library rescan initiated', 'success');
-        }
-    } else {
-        if (typeof window.showNotification === 'function') {
-            window.showNotification('WebSocket not connected. Cannot send command.', 'error');
-        }
-    }
-}
-
 function showTmdbIdDialog() {
     if (!window.currentMediaInfo) return;
     
@@ -197,6 +179,5 @@ function initializeWebSocketClient() {
 
 // Export functions for global access
 window.regenerateAll = regenerateAll;
-window.rescanLibrary = rescanLibrary;
 window.showTmdbIdDialog = showTmdbIdDialog;
 window.initializeWebSocketClient = initializeWebSocketClient;

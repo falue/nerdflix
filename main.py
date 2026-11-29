@@ -328,10 +328,7 @@ print("✅ Reboot process completed")
         def handle_command(data):
             command = data.get('command')
             print(f'📤 Received WebSocket command: {command}')
-            if command == 'rescan':
-                self.emit_status('idling (rescan)')
-                threading.Thread(target=self.force_scan, daemon=True).start()
-            elif command == 'regenerate':
+            if command == 'regenerate':
                 self.emit_status('generating')
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
             elif command == 'set_tmdb_id':
@@ -383,23 +380,6 @@ print("✅ Reboot process completed")
             self.socketio.emit('status', message)
         except Exception as e:
             print(f'🚨 WebSocket emit error: {e}')
-    
-    def force_scan(self):
-        """Force a full scan and emit status updates"""
-        try:
-            self.emit_status('scanning', {'message': 'Starting media scan...'})
-            media_items = self.crawler.get_media_library()
-            
-            for i, item in enumerate(media_items, 1):
-                item_type = "Series" if item.is_series else "Movie"
-                self.emit_status('scanning', {
-                    'message': f'Scanning {i}/{len(media_items)}: {item.title} ({item.year})'
-                })
-                time.sleep(0.1)  # Small delay to show progress
-            
-            self.emit_status('scanning', {'message': f'Scan complete: {len(media_items)} items found.', 'showNotification': True})
-        except Exception as e:
-            self.emit_status('error', {'message': f'Scan failed: {str(e)}', 'showNotification': True})
     
     def update_role_settings(self, settings: dict):
         """Persist user role selections to user/role_settings.json.
