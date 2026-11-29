@@ -9,9 +9,9 @@ proxied through Caddy. Route groups:
   /open, /duration, /probe       media inspection
   /still, /save-still,           frame stills (saved under user/<name>/stills)
   /delete-still
-  /hls, /hls-seg/<job>/<seg>     on-demand HLS transcoding
+  /hls, /hls-seg/<id>/<seg>      on-demand HLS (video copy or transcode)
   /subtitles/<path>              embedded subtitle extraction as WebVTT
-  /<path>                        direct play or live MP4 transcode
+  /<path>                        direct play
   /user, /user/<name>/...        user CRUD + per-user settings
 
 User-management logic lives in `scripts/user.py`; the routes here are thin
@@ -20,17 +20,20 @@ wrappers that translate its exceptions into HTTP responses.
 See also: `main.py` (control API + WebSocket, port 5001) and the Caddyfile
 (static file serving, port 8080).
 """
+import bisect
+import functools
 import json
 import math
+import shutil
+import signal
 import subprocess
 import os
-import errno
 import hashlib
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Iterator, NoReturn, Optional
+from typing import NoReturn, Optional
 from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
@@ -75,17 +78,12 @@ FFPROBE_BIN = "ffprobe"
 
 DEFAULT_VIDEO_CODEC = "libx264"
 DEFAULT_AUDIO_CODEC = "aac"
-DEFAULT_PRESET = "ultrafast"
 # Default OFF: VideoToolbox H.264 produces visibly worse quality per bit than
 # libx264 even at high bitrates. libx264 -preset superfast is fast enough for
 # real-time HLS on Apple Silicon (>200 fps @ 1080p) and the encoder choice is
 # the dominant quality factor. Re-enable explicitly with NERDFLIX_USE_VIDEOTOOLBOX=1.
 USE_VIDEOTOOLBOX = os.environ.get("NERDFLIX_USE_VIDEOTOOLBOX", "0").strip().lower() not in {"0", "false", "no", "off"}
 VIDEOTOOLBOX_VIDEO_CODEC = "h264_videotoolbox"
-
-CHUNK_SIZE = 16 * 1024  # Even smaller chunks for instant response
-SEEK_CACHE_BUCKET_SECONDS = 30
-SEEK_CACHE_SEGMENT_SECONDS = 45
 
 ALLOWED_VIDEO_EXTENSIONS = {
     ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4", ".m4v", ".ts", ".mpeg", ".mpg"
@@ -99,32 +97,30 @@ BROWSER_FRIENDLY_VIDEO_CODECS = {"h264", "avc1"}
 BROWSER_FRIENDLY_AUDIO_CODECS = {"aac", "mp4a", "mp4a.40.2"}
 SUPPORTED_BURNABLE_SUBTITLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"}
 
-# Fragmented MP4 flags for live transcoding (efficient streaming)
-MP4_MOVFLAGS = "frag_keyframe+empty_moov+default_base_moof"
+# Undo anamorphic SAR so the output has square pixels
+DESAR_FILTER = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
 
-# Cache for pre-transcoded segments
-SEGMENT_CACHE_DIR = Path("/tmp/transcode_segments")
-SEGMENT_CACHE_DIR.mkdir(exist_ok=True)
-
-# HLS cache (on-demand)
 HLS_CACHE_DIR = Path("/tmp/transcode_hls")
 HLS_CACHE_DIR.mkdir(exist_ok=True)
+# Keyframe lists for video-copy streams, keyed by file path/size/mtime
+KEYFRAME_CACHE_DIR = BASE_DIR / "cache" / "keyframes"
 
 STILL_CACHE_DIR = Path("/tmp/transcode_stills")
 STILL_CACHE_DIR.mkdir(exist_ok=True)
 
-HLS_SEGMENT_TIME_SECONDS = 4
-HLS_START_BUCKET_SECONDS = 10
-HLS_JOB_TTL_SECONDS = 900
-MAX_HLS_JOBS = 8
-ACTIVE_JOB_PROTECT_SECONDS = 120
-SEGMENT_CACHE_TTL_SECONDS = 3600
+HLS_SEGMENT_SECONDS = 4          # target segment length (copy mode: at least this, cut on keyframes)
+HLS_MAX_STREAMS = 4              # least recently used stream is dropped beyond this
+HLS_IDLE_TTL_SECONDS = 1800      # drop a stream nobody requested for this long
+HLS_AHEAD_PAUSE_SEGMENTS = 30    # pause the encoder this many segments ahead of the viewer
+HLS_RESTART_GAP_SEGMENTS = 5     # restart the encoder at a requested segment further ahead than this
+HLS_KEEP_BEHIND_SEGMENTS = 150   # delete segments this far behind the viewer
+HLS_SEGMENT_WAIT_SECONDS = 12    # how long a segment request waits before answering 503
 STILL_CACHE_TTL_SECONDS = 1800
 MAX_DELIVERED_VIDEO_BITRATE = 28000000
 MIN_DELIVERED_VIDEO_BITRATE = 3500000
 
-# Quality presets for the live HLS path. `auto` is the current default
-# (libx264 CRF 17 superfast, ~1.35x source bitrate ceiling).
+# Encoder presets for the HLS path. `auto` and `source` copy the video
+# untouched when can_copy_video() allows it; otherwise these apply.
 HLS_QUALITY_PRESETS = {
     "auto":   {"crf": "17", "preset": "superfast", "bitrate_mult": 1.35, "maxrate_mult": 1.8, "vt_q": "70"},
     "low":    {"crf": "23", "preset": "superfast", "bitrate_mult": 0.7,  "maxrate_mult": 1.2, "vt_q": "55"},
@@ -140,13 +136,9 @@ def normalize_hls_quality(value: Optional[str]) -> str:
     v = str(value).strip().lower()
     return v if v in HLS_QUALITY_PRESETS else DEFAULT_HLS_QUALITY
 
-_HLS_JOBS_LOCK = threading.Lock()
-_HLS_JOBS: dict[str, "HlsJob"] = {}
-_HLS_JOB_PARAMS: dict[str, dict] = {}
-_SEGMENT_BUILD_LOCK = threading.Lock()
-_SEGMENT_BUILDS_IN_PROGRESS: set[str] = set()
+_HLS_LOCK = threading.Lock()
+_HLS_STREAMS: dict[str, "HlsStream"] = {}
 _SUBTITLES_FILTER_SUPPORTED: Optional[bool] = None
-_CACHE_CLEANUP_LOCK = threading.Lock()
 
 # -----------------------------------------------------------------------------
 # Helpers: general
@@ -216,13 +208,21 @@ def _cors_text_response(body: str, content_type: str, status: int = 200) -> Resp
 # -----------------------------------------------------------------------------
 
 def run_ffprobe(filepath: Path) -> dict:
+    """ffprobe streams + format; cached until the file changes (direct play
+    calls this on every range request)."""
+    st = filepath.stat()
+    return _run_ffprobe_cached(str(filepath), st.st_size, st.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=64)
+def _run_ffprobe_cached(filepath: str, size: int, mtime_ns: int) -> dict:
     cmd = [
         FFPROBE_BIN,
         "-v", "error",
         "-print_format", "json",
         "-show_format",
         "-show_streams",
-        str(filepath),
+        filepath,
     ]
     result = subprocess.run(
         cmd,
@@ -412,50 +412,48 @@ def estimate_quality_floor(width: Optional[int], height: Optional[int]) -> int:
     return MIN_DELIVERED_VIDEO_BITRATE
 
 
-def estimate_target_video_bitrate(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False, quality: str = DEFAULT_HLS_QUALITY) -> int:
+def estimate_target_video_bitrate(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], quality: str = DEFAULT_HLS_QUALITY) -> int:
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, audio_stream)
     width, height = get_video_dimensions(video_stream)
     quality_floor = estimate_quality_floor(width, height)
     preset = HLS_QUALITY_PRESETS.get(normalize_hls_quality(quality), HLS_QUALITY_PRESETS[DEFAULT_HLS_QUALITY])
-    live_mult = float(preset["bitrate_mult"])
     if source_video_bitrate is not None:
-        target = int(min(MAX_DELIVERED_VIDEO_BITRATE, max(quality_floor, source_video_bitrate * (live_mult if not for_seek_cache else 0.55))))
+        target = int(min(MAX_DELIVERED_VIDEO_BITRATE, max(quality_floor, source_video_bitrate * float(preset["bitrate_mult"]))))
     else:
-        codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
-        if codec == VIDEOTOOLBOX_VIDEO_CODEC:
-            target = 5200000 if not for_seek_cache else 2600000
-        else:
-            target = 4500000 if not for_seek_cache else 2400000
-        target = max(target, quality_floor if not for_seek_cache else min(quality_floor, 2800000))
-    return int(max(MIN_DELIVERED_VIDEO_BITRATE if not for_seek_cache else 1400000, min(MAX_DELIVERED_VIDEO_BITRATE, target)))
+        target = 5200000 if get_active_video_codec() == VIDEOTOOLBOX_VIDEO_CODEC else 4500000
+        target = max(target, quality_floor)
+    return int(max(MIN_DELIVERED_VIDEO_BITRATE, min(MAX_DELIVERED_VIDEO_BITRATE, target)))
 
 
-def get_target_video_bitrate(for_seek_cache: bool = False, force_software: bool = False) -> Optional[int]:
-    return None
-
-
-def get_target_video_maxrate(for_seek_cache: bool = False, force_software: bool = False) -> Optional[int]:
-    bitrate = get_target_video_bitrate(for_seek_cache=for_seek_cache, force_software=force_software)
-    if bitrate is None:
-        return None
-    return int(bitrate * (1.18 if not for_seek_cache else 1.12))
-
-
-def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False, quality: str = DEFAULT_HLS_QUALITY) -> tuple[int, int, int]:
-    bitrate = estimate_target_video_bitrate(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software, quality=quality)
-    maxrate = int(bitrate * (1.18 if not for_seek_cache else 1.12))
-    bufsize = int(maxrate * (1.6 if not for_seek_cache else 1.35))
+def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], quality: str = DEFAULT_HLS_QUALITY) -> tuple[int, int, int]:
+    bitrate = estimate_target_video_bitrate(probe, video_stream, audio_stream, quality=quality)
+    maxrate = int(bitrate * 1.18)
+    bufsize = int(maxrate * 1.6)
     return bitrate, maxrate, bufsize
+
+
+def can_copy_video(probe: dict, quality: str) -> bool:
+    """True when HLS can pass the video through untouched: 8-bit H.264 with
+    square pixels, a file timeline starting at 0 (keyframe times are used as
+    seek targets), and the user did not pick a re-encoding quality."""
+    video_stream = get_first_stream(probe, "video") or {}
+    start_time = parse_optional_float((probe.get("format") or {}).get("start_time")) or 0.0
+    return (
+        normalize_hls_quality(quality) in {"auto", "source"}
+        and normalize_codec_name(video_stream.get("codec_name")) == "h264"
+        and video_stream.get("pix_fmt") in {"yuv420p", "yuvj420p"}
+        and parse_sar(video_stream.get("sample_aspect_ratio")) is None
+        and start_time < 0.05
+    )
 
 
 def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path]) -> dict:
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-    subtitle_filter_active = subtitle_stream_index is not None or subtitle_file is not None
-    force_software = subtitle_filter_active
+    copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY)
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, selected_audio_stream)
-    delivered_video_bitrate = None if mode == "direct" else estimate_target_video_bitrate(probe, video_stream, selected_audio_stream, force_software=force_software)
+    delivered_video_bitrate = None if mode == "direct" or copy_video else estimate_target_video_bitrate(probe, video_stream, selected_audio_stream)
     compression_ratio = None
     if source_video_bitrate and delivered_video_bitrate:
         compression_ratio = delivered_video_bitrate / source_video_bitrate
@@ -479,14 +477,11 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
     if mode == "direct":
         delivery_label = "Direct play"
         delivery_reason = "Browser can play the original container and codecs without transcoding."
-    elif mode == "transcode_audio":
-        delivery_label = "Video direct-compatible, live audio transcode"
-        delivery_reason = "The video stream is browser-friendly, but the selected audio path requires live transcoding."
+    elif copy_video:
+        delivery_label = "Video copied, live audio transcode"
+        delivery_reason = "The H.264 video is passed through untouched; only the container and audio are converted for HLS."
     else:
-        if subtitle_filter_active:
-            delivery_label = "Full live transcode with subtitle burn-in"
-            delivery_reason = "Selected subtitles require video re-encoding so the subtitles can be burned into the stream."
-        elif ext not in {".mp4", ".m4v"} or not is_mp4_container(probe):
+        if ext not in {".mp4", ".m4v"} or not is_mp4_container(probe):
             delivery_label = "Full live transcode for container compatibility"
             delivery_reason = "The original container is not directly browser-friendly, so Nerdflix transcodes it to MP4/H.264/AAC."
         else:
@@ -515,20 +510,19 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
             "mode": mode,
             "label": delivery_label,
             "reason": delivery_reason,
-            "output_container": source_container if mode == "direct" else "mp4",
-            "video_codec": normalize_codec_name((video_stream or {}).get("codec_name")) if mode == "direct" else get_active_video_codec(force_software=force_software),
+            "output_container": source_container if mode == "direct" else "mpegts",
+            "video_codec": normalize_codec_name((video_stream or {}).get("codec_name")) if mode == "direct" or copy_video else get_active_video_codec(),
             "audio_codec": normalize_codec_name((selected_audio_stream or {}).get("codec_name")) if mode == "direct" else DEFAULT_AUDIO_CODEC,
-            "video_encoder": None if mode == "direct" else get_active_video_codec(force_software=force_software),
+            "video_encoder": None if mode == "direct" or copy_video else get_active_video_codec(),
+            "video_copied": copy_video,
             "video_bitrate": delivered_video_bitrate,
-            "video_maxrate": None if mode == "direct" else int(delivered_video_bitrate * 1.18),
-            "audio_bitrate": parse_optional_float((selected_audio_stream or {}).get("bit_rate")) if mode == "direct" else 128000,
-            "pixel_format": (video_stream or {}).get("pix_fmt") if mode == "direct" else "yuv420p",
-            "subtitle_burned": subtitle_filter_active,
-            "subtitle_source": "embedded" if subtitle_stream_index is not None else ("external" if subtitle_file is not None else None),
+            "video_maxrate": int(delivered_video_bitrate * 1.18) if delivered_video_bitrate else None,
+            "audio_bitrate": parse_optional_float((selected_audio_stream or {}).get("bit_rate")) if mode == "direct" else 192000,
+            "pixel_format": (video_stream or {}).get("pix_fmt") if mode == "direct" or copy_video else "yuv420p",
+            "subtitle_burned": False,
             "selected_audio_stream": audio_stream_index,
             "selected_subtitle_stream": subtitle_stream_index,
             "selected_subtitle_file": str(subtitle_file) if subtitle_file else None,
-            "force_software_encode": force_software,
             "supports_subtitle_burn": ffmpeg_supports_subtitles_filter(),
         },
         "comparison": {
@@ -595,80 +589,8 @@ def _parse_optional_stream_index(value: Optional[str]) -> Optional[int]:
     return parsed
 
 
-def ffmpeg_escape_filter_value(value: str) -> str:
-    return value.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-
-
-def build_subtitle_filter(filepath: Path, subtitle_stream_index: Optional[int]) -> Optional[str]:
-    if subtitle_stream_index is None:
-        return None
-    escaped_path = ffmpeg_escape_filter_value(str(filepath))
-    return f"subtitles=filename='{escaped_path}':si={subtitle_stream_index}"
-
-
-def build_video_vf_chain(subtitle_filter: Optional[str]) -> str:
-    """Return the full -vf chain for a transcode.
-
-    Always prepends a SAR-normalizing scale so anamorphic sources (e.g.
-    DVD rips with SAR 64:45) are rendered at their true display aspect
-    instead of being letter-boxed/squished by downstream encoders or
-    players. `setsar=1` ensures the output SPS reports square pixels."""
-    desar = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
-    if subtitle_filter:
-        return f"{desar},{subtitle_filter}"
-    return desar
-
-
-def build_external_subtitle_filter(subtitle_file: Optional[Path]) -> Optional[str]:
-    if subtitle_file is None:
-        return None
-    escaped_path = ffmpeg_escape_filter_value(str(subtitle_file))
-    return f"subtitles=filename='{escaped_path}'"
-
-
-def ffmpeg_base_input_args(filepath: Path, seek_time: Optional[float] = None, audio_stream_index: int = 0, accurate_seek: bool = False) -> list[str]:
-    cmd = [
-        FFMPEG_BIN,
-        "-hide_banner",
-        "-loglevel", "warning",
-    ]
-
-    if seek_time is not None and not accurate_seek:
-        cmd.extend(["-ss", str(seek_time)])
-
-    cmd.extend([
-        "-fflags", "+genpts",
-        "-i", str(filepath),
-        "-map", "0:v:0?",
-        "-map", f"0:a:{audio_stream_index}?",
-        "-sn",
-        "-dn",
-    ])
-
-    if seek_time is not None and accurate_seek:
-        cmd.extend(["-ss", str(seek_time)])
-
-    return cmd
-
-
-def ffmpeg_output_mp4_pipe_args() -> list[str]:
-    return [
-        "-f", "mp4",
-        "-movflags", MP4_MOVFLAGS,
-        "pipe:1",
-    ]
-
-
-def get_active_video_codec(for_seek_cache: bool = False, force_software: bool = False) -> str:
-    if force_software:
-        return DEFAULT_VIDEO_CODEC
-    if USE_VIDEOTOOLBOX and not for_seek_cache:
-        return VIDEOTOOLBOX_VIDEO_CODEC
-    return DEFAULT_VIDEO_CODEC
-
-
-def get_active_video_encoder_args(for_seek_cache: bool = False, force_software: bool = False) -> list[str]:
-    raise RuntimeError("Dynamic encoder args require probe context")
+def get_active_video_codec() -> str:
+    return VIDEOTOOLBOX_VIDEO_CODEC if USE_VIDEOTOOLBOX else DEFAULT_VIDEO_CODEC
 
 
 def _h264_level_for_stream(video_stream: Optional[dict]) -> str:
@@ -687,9 +609,9 @@ def _h264_level_for_stream(video_stream: Optional[dict]) -> str:
     return "5.1"
 
 
-def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], for_seek_cache: bool = False, force_software: bool = False, quality: str = DEFAULT_HLS_QUALITY) -> list[str]:
-    codec = get_active_video_codec(for_seek_cache=for_seek_cache, force_software=force_software)
-    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, audio_stream, for_seek_cache=for_seek_cache, force_software=force_software, quality=quality)
+def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_stream: Optional[dict], quality: str = DEFAULT_HLS_QUALITY) -> list[str]:
+    codec = get_active_video_codec()
+    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, audio_stream, quality=quality)
     level = _h264_level_for_stream(video_stream)
     preset_profile = HLS_QUALITY_PRESETS.get(normalize_hls_quality(quality), HLS_QUALITY_PRESETS[DEFAULT_HLS_QUALITY])
 
@@ -697,38 +619,19 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
         # Constant-quality (CQ) mode on VideoToolbox: allocates bits per scene
         # complexity instead of flatlining at -b:v. -maxrate/-bufsize kept as a
         # safety ceiling so pathological scenes can't blow network budgets.
-        args = [
+        return [
             "-c:v", codec,
             "-allow_sw", "1",
             "-pix_fmt", "yuv420p",
-            "-q:v", "55" if for_seek_cache else preset_profile["vt_q"],
+            "-q:v", preset_profile["vt_q"],
             "-maxrate", str(maxrate),
             "-bufsize", str(bufsize),
-            "-g", "48",
-            "-keyint_min", "48",
             "-profile:v", "high",
             "-level:v", level,
         ]
-        return args
 
-    # libx264 path: pure CRF rate control on the live HLS path (no -b:v, no
-    # -tune fastdecode) so quality is not starved on complex scenes. The seek
-    # cache keeps a tighter ABR-style cap so its file size stays bounded.
-    if for_seek_cache:
-        return [
-            "-c:v", DEFAULT_VIDEO_CODEC,
-            "-preset", DEFAULT_PRESET,
-            "-tune", "fastdecode",
-            "-pix_fmt", "yuv420p",
-            "-profile:v", "high",
-            "-crf", "21",
-            "-g", "48",
-            "-keyint_min", "48",
-            "-sc_threshold", "0",
-            "-b:v", str(bitrate),
-            "-maxrate", str(maxrate),
-            "-bufsize", str(bufsize),
-        ]
+    # libx264: pure CRF rate control (no -b:v) so quality is not starved on
+    # complex scenes; -maxrate/-bufsize only cap peaks.
     return [
         "-c:v", DEFAULT_VIDEO_CODEC,
         "-preset", preset_profile["preset"],
@@ -736,192 +639,10 @@ def build_video_encoder_args(probe: dict, video_stream: Optional[dict], audio_st
         "-profile:v", "high",
         "-level:v", level,
         "-crf", preset_profile["crf"],
-        "-g", "48",
-        "-keyint_min", "48",
         "-sc_threshold", "0",
         "-maxrate", str(int(maxrate * float(preset_profile["maxrate_mult"]))),
         "-bufsize", str(int(bufsize * float(preset_profile["maxrate_mult"]))),
     ]
-
-
-def ffmpeg_cmd_audio_only(filepath: Path, probe: dict, seek_time: Optional[float] = None, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
-    subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
-    force_software = subtitle_filter is not None
-    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index, accurate_seek=subtitle_filter is not None)
-    video_stream = get_first_stream(probe, "video")
-    audio_streams = get_audio_streams(probe)
-    selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-
-    cmd.extend([
-        *build_video_encoder_args(probe, video_stream, selected_audio_stream, force_software=force_software),
-        "-c:a", DEFAULT_AUDIO_CODEC,
-        "-ac", "2",
-        "-b:a", "128k",
-    ])
-
-    cmd.extend(["-vf", build_video_vf_chain(subtitle_filter)])
-
-    cmd.extend(ffmpeg_output_mp4_pipe_args())
-    return cmd
-
-
-def ffmpeg_cmd_hls_transcode(filepath: Path, probe: dict, out_dir: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, quality: str = DEFAULT_HLS_QUALITY) -> list[str]:
-    subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
-    force_software = subtitle_filter is not None
-    video_stream = get_first_stream(probe, "video")
-    audio_streams = get_audio_streams(probe)
-    selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-    bitrate, maxrate, bufsize = resolve_delivery_bitrates(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software, quality=quality)
-    playlist_path = out_dir / "index.m3u8"
-    segment_pattern = str(out_dir / "seg_%06d.ts")
-
-    cmd = ffmpeg_base_input_args(filepath, float(start_time), audio_stream_index, accurate_seek=subtitle_filter is not None)
-    cmd.extend([
-        *build_video_encoder_args(probe, video_stream, selected_audio_stream, for_seek_cache=False, force_software=force_software, quality=quality),
-        "-c:a", DEFAULT_AUDIO_CODEC,
-        "-ac", "2",
-        "-b:a", "192k",
-        "-f", "hls",
-        "-hls_time", str(HLS_SEGMENT_TIME_SECONDS),
-        "-hls_list_size", "0",
-        "-hls_allow_cache", "1",
-        "-hls_playlist_type", "event",
-        "-hls_flags", "independent_segments",
-        "-hls_segment_filename", segment_pattern,
-    ])
-
-    cmd.extend(["-vf", build_video_vf_chain(subtitle_filter)])
-
-    cmd.append(str(playlist_path))
-    return cmd
-
-
-def get_segment_cache_key(filepath: Path, seek_time: float) -> str:
-    file_hash = hashlib.md5(str(filepath).encode()).hexdigest()[:8]
-    segment_bucket = int(max(0, seek_time) // SEEK_CACHE_BUCKET_SECONDS)
-    return f"{file_hash}_{segment_bucket}.mp4"
-
-
-def get_segment_bucket_start(seek_time: float) -> float:
-    return float(int(max(0, seek_time) // SEEK_CACHE_BUCKET_SECONDS) * SEEK_CACHE_BUCKET_SECONDS)
-
-
-def _build_seek_segment(filepath: Path, segment_path: Path, segment_start_time: float) -> Optional[Path]:
-    probe = run_ffprobe(filepath)
-    video_stream = get_first_stream(probe, "video")
-    audio_stream = get_first_stream(probe, "audio")
-    temp_segment_path = segment_path.with_suffix(segment_path.suffix + f".{uuid.uuid4().hex}.tmp")
-    cmd = [
-        FFMPEG_BIN,
-        "-hide_banner",
-        "-loglevel", "warning",
-        "-ss", str(segment_start_time),
-        "-i", str(filepath),
-        "-t", str(SEEK_CACHE_SEGMENT_SECONDS),
-        *build_video_encoder_args(probe, video_stream, audio_stream, for_seek_cache=True),
-        "-c:a", DEFAULT_AUDIO_CODEC,
-        "-ac", "2",
-        "-b:a", "96k",
-        "-movflags", "+faststart",
-        "-vf", build_video_vf_chain(None),
-        "-f", "mp4",
-        str(temp_segment_path),
-    ]
-
-    try:
-        subprocess.run(cmd, check=True, capture_output=True, text=True)
-        temp_segment_path.replace(segment_path)
-    except subprocess.CalledProcessError:
-        try:
-            if temp_segment_path.exists():
-                temp_segment_path.unlink()
-        except Exception:
-            pass
-        return None
-    except Exception:
-        try:
-            if temp_segment_path.exists():
-                temp_segment_path.unlink()
-        except Exception:
-            pass
-        return None
-
-    return segment_path
-
-
-def create_instant_seek_segment(filepath: Path, seek_time: float) -> Optional[Path]:
-    cache_key = get_segment_cache_key(filepath, seek_time)
-    segment_path = SEGMENT_CACHE_DIR / cache_key
-    segment_start_time = get_segment_bucket_start(seek_time)
-
-    if segment_path.exists():
-        return segment_path
-
-    with _SEGMENT_BUILD_LOCK:
-        if cache_key in _SEGMENT_BUILDS_IN_PROGRESS:
-            deadline = time.time() + 10.0
-            while time.time() < deadline:
-                if segment_path.exists():
-                    return segment_path
-                time.sleep(0.05)
-            return segment_path if segment_path.exists() else None
-
-        _SEGMENT_BUILDS_IN_PROGRESS.add(cache_key)
-
-    try:
-        return _build_seek_segment(filepath, segment_path, segment_start_time)
-    finally:
-        with _SEGMENT_BUILD_LOCK:
-            _SEGMENT_BUILDS_IN_PROGRESS.discard(cache_key)
-
-
-def prewarm_seek_segments(filepath: Path, seek_time: float) -> None:
-    current_bucket = int(max(0, seek_time) // SEEK_CACHE_BUCKET_SECONDS)
-
-    def worker() -> None:
-        for bucket in (current_bucket + 1, current_bucket - 1):
-            if bucket < 0:
-                continue
-
-            bucket_seek_time = float(bucket * SEEK_CACHE_BUCKET_SECONDS)
-            cache_key = get_segment_cache_key(filepath, bucket_seek_time)
-            segment_path = SEGMENT_CACHE_DIR / cache_key
-            if segment_path.exists():
-                continue
-
-            with _SEGMENT_BUILD_LOCK:
-                if cache_key in _SEGMENT_BUILDS_IN_PROGRESS:
-                    continue
-                _SEGMENT_BUILDS_IN_PROGRESS.add(cache_key)
-
-            try:
-                _build_seek_segment(filepath, segment_path, bucket_seek_time)
-            finally:
-                with _SEGMENT_BUILD_LOCK:
-                    _SEGMENT_BUILDS_IN_PROGRESS.discard(cache_key)
-
-    threading.Thread(target=worker, daemon=True).start()
-
-
-def ffmpeg_cmd_full_transcode(filepath: Path, probe: dict, seek_time: Optional[float] = None, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None) -> list[str]:
-    subtitle_filter = build_external_subtitle_filter(subtitle_file) or build_subtitle_filter(filepath, subtitle_stream_index)
-    force_software = subtitle_filter is not None
-    cmd = ffmpeg_base_input_args(filepath, seek_time, audio_stream_index, accurate_seek=subtitle_filter is not None)
-    video_stream = get_first_stream(probe, "video")
-    audio_streams = get_audio_streams(probe)
-    selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-
-    cmd.extend([
-        *build_video_encoder_args(probe, video_stream, selected_audio_stream, force_software=force_software),
-        "-c:a", DEFAULT_AUDIO_CODEC,
-        "-ac", "2",
-        "-b:a", "128k",
-    ])
-
-    cmd.extend(["-vf", build_video_vf_chain(subtitle_filter)])
-
-    cmd.extend(ffmpeg_output_mp4_pipe_args())
-    return cmd
 
 
 def _clamp_non_negative_float(value: Optional[str], default: float = 0.0) -> float:
@@ -955,10 +676,9 @@ def build_still_filter(width: Optional[int], height: Optional[int]) -> str:
     DVD rips with SAR != 1:1) are rendered at their intended display
     aspect rather than as squished coded pixels. When no target size is
     requested, the output is simply the un-anamorphic'd frame."""
-    desar = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
     if width is None and height is None:
-        return desar
-    return f"{desar},scale={width or -1}:{height or -1}:force_original_aspect_ratio=decrease"
+        return DESAR_FILTER
+    return f"{DESAR_FILTER},scale={width or -1}:{height or -1}:force_original_aspect_ratio=decrease"
 
 
 def create_still_image(filepath: Path, seek_time: float, width: Optional[int], height: Optional[int]) -> Optional[Path]:
@@ -1018,263 +738,294 @@ def create_still_image(filepath: Path, seek_time: float, width: Optional[int], h
         return None
 
 
- # -----------------------------------------------------------------------------
- # Helpers: process streaming
- # -----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# HLS streams
+# -----------------------------------------------------------------------------
+
+def cleanup_stale_stills() -> None:
+    now = time.time()
+    for item in STILL_CACHE_DIR.glob("*"):
+        try:
+            if now - item.stat().st_mtime > STILL_CACHE_TTL_SECONDS:
+                item.unlink()
+        except OSError:
+            pass
 
 
-def start_ffmpeg_process(cmd: list[str]) -> subprocess.Popen:
-    print("FFMPEG CMD:")
-    print(" ".join(cmd))
+def load_keyframes(filepath: Path) -> list[float]:
+    """Video keyframe times of a file (one packet scan, cached on disk)."""
+    st = filepath.stat()
+    key = f"{st.st_size}:{st.st_mtime_ns}"
+    cache_file = KEYFRAME_CACHE_DIR / f"{hashlib.md5(str(filepath).encode()).hexdigest()}.json"
     try:
-        return subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            bufsize=0,
-        )
-    except OSError as e:
-        if e.errno == errno.EMFILE:
-            raise RuntimeError("Transcode server is temporarily out of file descriptors") from e
-        raise
+        cached = json.loads(cache_file.read_text())
+        if cached.get("key") == key:
+            return cached["keyframes"]
+    except (OSError, ValueError):
+        pass
+
+    result = subprocess.run(
+        [FFPROBE_BIN, "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(filepath)],
+        capture_output=True, text=True,
+    )
+    keyframes = []
+    for line in result.stdout.splitlines():
+        pts, _, flags = line.partition(",")
+        if "K" in flags:
+            try:
+                keyframes.append(float(pts))
+            except ValueError:
+                pass
+    keyframes.sort()
+    KEYFRAME_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(json.dumps({"key": key, "keyframes": keyframes}))
+    return keyframes
 
 
-class HlsJob:
-    def __init__(self, job_id: str, out_dir: Path, process: subprocess.Popen, probe: dict, file_start_time: int):
-        self.job_id = job_id
-        self.out_dir = out_dir
-        self.process = process
+def segment_bounds(duration: float, keyframes: Optional[list[float]]) -> list[float]:
+    """Segment start times followed by the end time.
+
+    Transcodes use a fixed grid; copied video cuts on the first keyframe at
+    least HLS_SEGMENT_SECONDS after the previous cut."""
+    if keyframes is None:
+        bounds = [float(t) for t in range(0, math.ceil(duration), HLS_SEGMENT_SECONDS)]
+    else:
+        bounds = [0.0]
+        for k in keyframes:
+            if k < duration and k - bounds[-1] >= HLS_SEGMENT_SECONDS:
+                bounds.append(k)
+    if len(bounds) > 1 and duration - bounds[-1] < 0.5:
+        bounds.pop()  # no sliver segment at the end
+    bounds.append(duration)
+    return bounds
+
+
+class HlsStream:
+    """One rendition (file, audio track, quality) on a fixed segment grid.
+
+    ffmpeg is (re)started at whichever segment the player asks for and each
+    run stops at the next segment that already exists. Finished segments stay
+    on disk, so seeking back into them is instant. The encoder is paused
+    (SIGSTOP) once it is far ahead of the viewer.
+    """
+
+    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str):
+        self.id = stream_id
+        self.filepath = filepath
         self.probe = probe
-        self.file_start_time = file_start_time
-        self.started_at = time.time()
-        self.last_accessed_at = self.started_at
+        self.audio_index = audio_index
+        self.quality = quality
+        self.keyframes = load_keyframes(filepath) if can_copy_video(probe, quality) else None
+        self.bounds = segment_bounds(float(probe["format"]["duration"]), self.keyframes)
+        self.out_dir = HLS_CACHE_DIR / stream_id
+        self.out_dir.mkdir(parents=True, exist_ok=True)
+        self.list_path = self.out_dir / "run.csv"
+        self.done: set[int] = set()
+        self.process: Optional[subprocess.Popen] = None
+        self.run_start = 0
+        self.run_end = 0  # first segment the current run will not produce
+        self.paused = False
+        self.last_request = 0
+        self.last_access = time.time()
+        self.lock = threading.Lock()
 
+    @property
+    def segment_count(self) -> int:
+        return len(self.bounds) - 1
 
-def cleanup_path_tree(path: Path) -> None:
-    if not path.exists():
-        return
-    for child in sorted(path.glob("**/*"), reverse=True):
-        try:
-            if child.is_file() or child.is_symlink():
-                child.unlink()
-            elif child.is_dir():
-                child.rmdir()
-        except Exception:
-            pass
-    try:
-        path.rmdir()
-    except Exception:
-        pass
+    def playlist(self) -> str:
+        durations = [b - a for a, b in zip(self.bounds, self.bounds[1:])]
+        lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:6",
+            f"#EXT-X-TARGETDURATION:{math.ceil(max(durations))}",
+            "#EXT-X-MEDIA-SEQUENCE:0",
+            "#EXT-X-PLAYLIST-TYPE:VOD",
+            "#EXT-X-INDEPENDENT-SEGMENTS",
+        ]
+        for i, duration in enumerate(durations):
+            lines += [f"#EXTINF:{duration:.6f},", f"/hls-seg/{self.id}/seg_{i:06d}.ts"]
+        lines.append("#EXT-X-ENDLIST")
+        return "\n".join(lines) + "\n"
 
+    def get_segment(self, n: int) -> Optional[Path]:
+        """Path of finished segment n, starting or resuming ffmpeg as needed.
+        None if it is not ready within HLS_SEGMENT_WAIT_SECONDS."""
+        with self.lock:
+            self.last_access = time.time()
+            self.last_request = n
+            self._harvest()
+            if n not in self.done:
+                position = self._next_missing(self.run_start)  # segment the encoder is on
+                if (not self._running() or n < self.run_start or n >= self.run_end
+                        or n > position + HLS_RESTART_GAP_SEGMENTS):
+                    self._start(n)
+                elif self.paused:
+                    self._resume()
 
-def cleanup_stale_caches() -> None:
-    now = time.time()
-    with _CACHE_CLEANUP_LOCK:
-        for cache_dir, ttl in ((SEGMENT_CACHE_DIR, SEGMENT_CACHE_TTL_SECONDS), (STILL_CACHE_DIR, STILL_CACHE_TTL_SECONDS)):
-            for item in cache_dir.glob("*"):
-                try:
-                    if not item.exists() or now - item.stat().st_mtime <= ttl:
-                        continue
-                    if item.is_file() or item.is_symlink():
-                        item.unlink()
-                    elif item.is_dir():
-                        cleanup_path_tree(item)
-                except Exception:
-                    pass
-
-
-def cleanup_hls_jobs(force: bool = False) -> None:
-    now = time.time()
-    stale_jobs: list[HlsJob] = []
-    with _HLS_JOBS_LOCK:
-        for job_id, job in list(_HLS_JOBS.items()):
-            process_done = job.process.poll() is not None
-            expired = (now - job.last_accessed_at) > HLS_JOB_TTL_SECONDS
-            if force or process_done or expired:
-                _HLS_JOBS.pop(job_id, None)
-                stale_jobs.append(job)
-    for job in stale_jobs:
-        try:
-            if job.process.poll() is None:
-                job.process.kill()
-        except Exception:
-            pass
-        cleanup_path_tree(job.out_dir)
-
-
-def maintenance_tick() -> None:
-    cleanup_hls_jobs()
-    cleanup_stale_caches()
-
-
-def _hls_bucket_start(t: float) -> int:
-    if t < 0:
-        return 0
-    return int(t // HLS_START_BUCKET_SECONDS) * HLS_START_BUCKET_SECONDS
-
-
-def _hls_job_id(filepath: Path, start_time: int) -> str:
-    file_hash = hashlib.md5(str(filepath).encode()).hexdigest()[:12]
-    return f"{file_hash}_{start_time}"
-
-
-def _hls_out_dir(job_id: str) -> Path:
-    return (HLS_CACHE_DIR / job_id).resolve()
-
-
-def _start_hls_job_if_needed(filepath: Path, start_time: int, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, quality: str = DEFAULT_HLS_QUALITY) -> HlsJob:
-    maintenance_tick()
-    quality = normalize_hls_quality(quality)
-    subtitle_key = str(subtitle_file) if subtitle_file is not None else f"stream:{subtitle_stream_index}" if subtitle_stream_index is not None else "none"
-    job_hash = hashlib.md5(f"{filepath}|{start_time}|{audio_stream_index}|{subtitle_key}|{quality}".encode()).hexdigest()[:12]
-    job_id = f"{job_hash}_{start_time}"
-    out_dir = _hls_out_dir(job_id)
-
-    # Always persist params so the segment endpoint can auto-restart evicted jobs.
-    _HLS_JOB_PARAMS[job_id] = {
-        "filepath": filepath,
-        "start_time": start_time,
-        "audio_stream_index": audio_stream_index,
-        "subtitle_stream_index": subtitle_stream_index,
-        "subtitle_file": subtitle_file,
-        "quality": quality,
-    }
-
-    with _HLS_JOBS_LOCK:
-        existing = _HLS_JOBS.get(job_id)
-        if existing is not None and existing.process.poll() is None:
-            existing.last_accessed_at = time.time()
-            return existing
-
-        # Clean up any dead job record
-        if existing is not None and existing.process.poll() is not None:
-            _HLS_JOBS.pop(job_id, None)
-
-        if out_dir.exists():
-            cleanup_path_tree(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        # Evict oldest job when at capacity, but protect recently-active jobs.
-        if len(_HLS_JOBS) >= MAX_HLS_JOBS:
-            try:
-                now_t = time.time()
-                inactive = [j for j in _HLS_JOBS.values() if now_t - j.last_accessed_at > ACTIVE_JOB_PROTECT_SECONDS]
-                candidates = inactive if inactive else list(_HLS_JOBS.values())
-                oldest = min(candidates, key=lambda j: j.last_accessed_at)
-                if oldest.job_id != job_id:
-                    _HLS_JOBS.pop(oldest.job_id, None)
-                    try:
-                        if oldest.process.poll() is None:
-                            oldest.process.kill()
-                    except Exception:
-                        pass
-                    cleanup_path_tree(oldest.out_dir)
-            except Exception:
-                pass
-
-        probe = run_ffprobe(filepath)
-        cmd = ffmpeg_cmd_hls_transcode(filepath, probe, out_dir, start_time, audio_stream_index, subtitle_stream_index, subtitle_file, quality=quality)
-
-        try:
-            process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError as exc:
-            cleanup_path_tree(out_dir)
-            if exc.errno == errno.EMFILE:
-                raise RuntimeError("Transcoder temporarily busy (too many open files). Please try again shortly.") from exc
-            raise
-
-        job = HlsJob(job_id=job_id, out_dir=out_dir, process=process, probe=probe, file_start_time=start_time)
-        _HLS_JOBS[job_id] = job
-        return job
-
-
-def _wait_for_playlist(out_dir: Path, timeout_seconds: float = 15.0) -> Path:
-    playlist_path = out_dir / "index.m3u8"
-    deadline = time.time() + timeout_seconds
-    while time.time() < deadline:
-        if playlist_path.exists() and playlist_path.stat().st_size > 0:
-            return playlist_path
-        time.sleep(0.05)
-    return playlist_path
-
-
-def _segment_is_complete(seg_path: Path) -> bool:
-    """A segment is complete once ffmpeg has written the next segment or
-    updated the playlist to include this segment's filename."""
-    if not seg_path.exists() or seg_path.stat().st_size == 0:
-        return False
-    # Check via ffmpeg's own playlist: segment listed there means fully written.
-    playlist_path = seg_path.parent / "index.m3u8"
-    if playlist_path.exists():
-        try:
-            with open(playlist_path, "r", encoding="utf-8", errors="replace") as f:
-                if seg_path.name in f.read():
-                    return True
-        except Exception:
-            pass
-    # Fallback: next segment has real data → this one is complete.
-    # ffmpeg creates/opens the next file before finishing the current one,
-    # so existence alone is not enough — require at least one TS packet (188 B).
-    name = seg_path.name  # seg_000007.ts
-    try:
-        num = int(name.replace("seg_", "").replace(".ts", ""))
-        next_path = seg_path.parent / f"seg_{num + 1:06d}.ts"
-        if next_path.exists() and next_path.stat().st_size >= 188:
-            return True
-    except (ValueError, OSError):
-        pass
-    return False
-
-
-def _wait_for_segment(seg_path: Path, timeout_seconds: float = 8.0) -> bool:
-    deadline = time.time() + timeout_seconds
-    while time.time() < deadline:
-        if _segment_is_complete(seg_path):
-            return True
-        time.sleep(0.1)
-    return _segment_is_complete(seg_path)
-
-
-def stream_process_stdout(process: subprocess.Popen) -> Iterator[bytes]:
-    stderr_chunks: list[bytes] = []
-    try:
-        assert process.stdout is not None
+        deadline = time.time() + HLS_SEGMENT_WAIT_SECONDS
         while True:
-            chunk = process.stdout.read(CHUNK_SIZE)
-            if not chunk:
-                break
-            yield chunk
-    finally:
-        return_code = process.poll()
-        if process.stderr:
-            try:
-                stderr_chunks.append(process.stderr.read() or b"")
-            except Exception:
-                pass
+            with self.lock:
+                self._harvest()
+                if n in self.done:
+                    return self.out_dir / f"seg_{n:06d}.ts"
+                if not self._running() or time.time() > deadline:
+                    return None
+            time.sleep(0.05)
 
-        if return_code not in (None, 0):
-            stderr_output = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()
-            if stderr_output:
-                print("FFMPEG STDERR:")
-                print(stderr_output)
+    def maintain(self) -> None:
+        """Pause/resume the encoder by its lead and drop segments far behind the viewer."""
+        with self.lock:
+            if self._running():
+                self._harvest()
+                lead = self._next_missing(self.run_start) - self.last_request
+                if not self.paused and lead > HLS_AHEAD_PAUSE_SEGMENTS:
+                    os.kill(self.process.pid, signal.SIGSTOP)
+                    self.paused = True
+                elif self.paused and lead < HLS_AHEAD_PAUSE_SEGMENTS // 2:
+                    self._resume()
+            for seg in [s for s in self.done if s < self.last_request - HLS_KEEP_BEHIND_SEGMENTS]:
+                self.done.discard(seg)
+                (self.out_dir / f"seg_{seg:06d}.ts").unlink(missing_ok=True)
 
+    def close(self) -> None:
+        with self.lock:
+            self._stop()
+            shutil.rmtree(self.out_dir, ignore_errors=True)
+
+    def _running(self) -> bool:
+        return self.process is not None and self.process.poll() is None
+
+    def _resume(self) -> None:
+        os.kill(self.process.pid, signal.SIGCONT)
+        self.paused = False
+
+    def _next_missing(self, n: int) -> int:
+        while n in self.done:
+            n += 1
+        return n
+
+    def _harvest(self) -> None:
+        """Mark segments ffmpeg has closed; it lists each one in run.csv when done."""
         try:
-            if process.stdout:
-                process.stdout.close()
-        except Exception:
-            pass
+            lines = self.list_path.read_text().splitlines()
+        except FileNotFoundError:
+            return
+        for line in lines:
+            name = line.split(",", 1)[0]
+            if name.startswith("seg_") and name.endswith(".ts") and (self.out_dir / name).exists():
+                self.done.add(int(name[4:-3]))
 
-        try:
-            if process.stderr:
-                process.stderr.close()
-        except Exception:
-            pass
+    def _stop(self) -> None:
+        if self._running():
+            self.process.kill()
+            self.process.wait()
+        self._harvest()
+        self.process = None
+        self.paused = False
+        # Drop the segment a killed run was still writing
+        for seg in self.out_dir.glob("seg_*.ts"):
+            if int(seg.name[4:-3]) not in self.done:
+                seg.unlink(missing_ok=True)
+        self.list_path.unlink(missing_ok=True)
 
+    def _start(self, n: int) -> None:
+        self._stop()
+        end = n + 1
+        while end < self.segment_count and end not in self.done:
+            end += 1
+        self.run_start = n
+        self.run_end = end
+        with open(self.out_dir / "ffmpeg.log", "ab") as log:
+            self.process = subprocess.Popen(self._ffmpeg_cmd(n, end), stdout=subprocess.DEVNULL, stderr=log)
+
+    def _ffmpeg_cmd(self, n: int, end: int) -> list[str]:
+        """ffmpeg run producing segments n .. end-1."""
+        start = self.bounds[n]
+        if self.keyframes is not None:
+            # Trim a little before the keyframe (B-frame DTS precede its PTS);
+            # stream copy then drops leading non-keyframes and starts exactly on it.
+            i = bisect.bisect_left(self.keyframes, start - 1e-3)
+            previous = self.keyframes[i - 1] if i > 0 else 0.0
+            pre = max(0.0, start - min(0.5, (start - previous) / 2))
+            if pre > 0:
+                input_args = ["-ss", f"{pre:.6f}", "-copyts", "-fflags", "+genpts", "-i", str(self.filepath), "-ss", f"{pre:.6f}"]
+            else:  # from the top a trim would drop the first keyframe (negative DTS)
+                input_args = ["-fflags", "+genpts", "-i", str(self.filepath)]
+            video_args = ["-c:v", "copy"]
+        else:
+            pre = start
+            input_args = ["-ss", f"{pre:.6f}", "-fflags", "+genpts", "-i", str(self.filepath)]
+            audio_streams = get_audio_streams(self.probe)
+            audio_stream = audio_streams[self.audio_index] if self.audio_index < len(audio_streams) else None
+            video_args = [
+                *build_video_encoder_args(self.probe, get_first_stream(self.probe, "video"), audio_stream, self.quality),
+                "-force_key_frames", f"expr:gte(t,n_forced*{HLS_SEGMENT_SECONDS})",
+                "-vf", DESAR_FILTER,
+            ]
+
+        cmd = [
+            FFMPEG_BIN, "-hide_banner", "-loglevel", "warning", *input_args,
+            "-map", "0:v:0", "-map", f"0:a:{self.audio_index}?", "-sn", "-dn",
+            *video_args,
+            "-c:a", DEFAULT_AUDIO_CODEC, "-ac", "2", "-b:a", "192k",
+        ]
+        if end < self.segment_count:
+            cmd += ["-t", f"{self.bounds[end] - pre:.6f}"]
+        # Cut times count from the first video frame (= start); the offset puts
+        # timestamps back on the file timeline so separate runs line up seamlessly.
+        cuts = ",".join(f"{b - start:.6f}" for b in self.bounds[n + 1:end])
+        # Every segment gets a fresh TS muxer; flag its first packets as an
+        # intentional discontinuity so players accept the restarted counters.
+        cmd += [
+            "-output_ts_offset", f"{pre:.6f}", "-f", "segment", "-segment_format", "mpegts",
+            "-segment_format_options", "mpegts_flags=+initial_discontinuity",
+        ]
+        cmd += ["-segment_times", cuts, "-segment_time_delta", "0.05"] if cuts else ["-segment_time", "86400"]
+        cmd += [
+            "-segment_start_number", str(n),
+            "-segment_list", str(self.list_path), "-segment_list_type", "csv",
+            str(self.out_dir / "seg_%06d.ts"),
+        ]
+        return cmd
+
+
+def get_hls_stream(filepath: Path, audio_index: int, quality: str) -> HlsStream:
+    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}".encode()).hexdigest()[:16]
+    with _HLS_LOCK:
+        stream = _HLS_STREAMS.get(stream_id)
+        if stream is None:
+            if len(_HLS_STREAMS) >= HLS_MAX_STREAMS:
+                oldest = min(_HLS_STREAMS.values(), key=lambda s: s.last_access)
+                del _HLS_STREAMS[oldest.id]
+                oldest.close()
+            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality)
+            _HLS_STREAMS[stream_id] = stream
+        stream.last_access = time.time()
+        return stream
+
+
+def hls_maintenance_loop() -> None:
+    last_still_cleanup = 0.0
+    while True:
+        time.sleep(2)
         try:
-            if process.poll() is None:
-                process.kill()
-        except Exception:
-            pass
+            now = time.time()
+            with _HLS_LOCK:
+                idle = [s for s in _HLS_STREAMS.values() if now - s.last_access > HLS_IDLE_TTL_SECONDS]
+                for stream in idle:
+                    del _HLS_STREAMS[stream.id]
+                active = list(_HLS_STREAMS.values())
+            for stream in idle:
+                stream.close()
+            for stream in active:
+                stream.maintain()
+            if now - last_still_cleanup > 60:
+                cleanup_stale_stills()
+                last_still_cleanup = now
+        except Exception as exc:
+            print(f"HLS maintenance error: {exc}")
 
 
 # -----------------------------------------------------------------------------
@@ -1508,6 +1259,7 @@ def delete_still_endpoint(relative_path: str):
 
 @app.route("/hls/<path:relative_path>", methods=["GET", "OPTIONS"])
 def hls_playlist(relative_path: str):
+    """Full-length VOD playlist; seeking is plain currentTime on the client."""
     if request.method == "OPTIONS":
         return ("", 204, build_cors_headers())
 
@@ -1521,117 +1273,41 @@ def hls_playlist(relative_path: str):
 
     try:
         audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
-        subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
-        subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
     except ValueError:
         abort(400, "Invalid stream selection")
 
-    t = request.args.get("t")
-    start_time = 0
-    if t is not None:
-        try:
-            start_time = _hls_bucket_start(float(t))
-        except ValueError:
-            start_time = 0
-
-    quality = normalize_hls_quality(request.args.get("q"))
-
     try:
-        job = _start_hls_job_if_needed(filepath, start_time, audio_stream_index, subtitle_stream_index, subtitle_file, quality=quality)
-    except RuntimeError as exc:
-        return _cors_text_response(str(exc), "text/plain", status=503)
-    job.last_accessed_at = time.time()
+        stream = get_hls_stream(filepath, audio_stream_index, normalize_hls_quality(request.args.get("q")))
+    except (RuntimeError, KeyError, ValueError) as exc:  # ffprobe failed or no duration
+        abort(415, f"Cannot stream this file: {exc}")
 
-    body = _build_vod_playlist(job)
-    resp = _cors_text_response(body, "application/vnd.apple.mpegurl")
-    resp.headers["Cache-Control"] = "no-store, no-cache"
-    resp.headers["Pragma"] = "no-cache"
+    resp = _cors_text_response(stream.playlist(), "application/vnd.apple.mpegurl")
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
-def _build_vod_playlist(job: "HlsJob") -> str:
-    """Build a complete VOD playlist with #EXT-X-ENDLIST so HLS.js treats it
-    as on-demand (not live), guaranteeing playback starts from position 0.
-    Segments that ffmpeg hasn't produced yet return 503 and HLS.js retries.
-    """
-    seg_duration = HLS_SEGMENT_TIME_SECONDS
-    job_id = job.job_id
-    file_start_time = job.file_start_time
-
-    total_duration: Optional[float] = None
-    try:
-        raw = (job.probe.get("format", {}) or {}).get("duration")
-        if raw is not None:
-            total_duration = float(raw)
-    except (TypeError, ValueError):
-        pass
-
-    lines = [
-        "#EXTM3U",
-        "#EXT-X-VERSION:6",
-        f"#EXT-X-TARGETDURATION:{seg_duration}",
-        "#EXT-X-MEDIA-SEQUENCE:0",
-        "#EXT-X-INDEPENDENT-SEGMENTS",
-    ]
-
-    if total_duration is not None and total_duration > file_start_time:
-        content_duration = total_duration - file_start_time
-        total_segs = math.ceil(content_duration / seg_duration)
-        for i in range(total_segs):
-            if i < total_segs - 1:
-                seg_dur = float(seg_duration)
-            else:
-                seg_dur = max(0.001, content_duration - i * seg_duration)
-            lines.append(f"#EXTINF:{seg_dur:.6f},")
-            lines.append(f"/hls-seg/{job_id}/seg_{i:06d}.ts")
-        lines.append("#EXT-X-ENDLIST")
-    else:
-        # Duration unknown: fall back to EVENT stream (ffmpeg-generated playlist).
-        lines.insert(4, "#EXT-X-PLAYLIST-TYPE:EVENT")
-        playlist_path = job.out_dir / "index.m3u8"
-        if playlist_path.exists():
-            with open(playlist_path, "r", encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    line = line.rstrip("\n")
-                    if line.startswith("#") or not line:
-                        continue
-                    lines.append(f"#EXTINF:{float(seg_duration):.6f},")
-                    lines.append(f"/hls-seg/{job_id}/{line}")
-
-    return "\n".join(lines) + "\n"
-
-
-@app.route("/hls-seg/<job_id>/<path:segment_name>", methods=["GET", "OPTIONS"])
-def hls_segment(job_id: str, segment_name: str):
+@app.route("/hls-seg/<stream_id>/<segment_name>", methods=["GET", "OPTIONS"])
+def hls_segment(stream_id: str, segment_name: str):
     if request.method == "OPTIONS":
         return ("", 204, build_cors_headers())
 
-    seg_path = (_hls_out_dir(job_id) / segment_name).resolve()
-    out_dir = _hls_out_dir(job_id)
-    if not str(seg_path).startswith(str(out_dir)):
-        abort(403, "Invalid segment path")
+    stream = _HLS_STREAMS.get(stream_id)
+    if stream is None:
+        abort(404, "Unknown stream")
+    try:
+        n = int(segment_name.removeprefix("seg_").removesuffix(".ts"))
+    except ValueError:
+        abort(404, "Invalid segment")
+    if not 0 <= n < stream.segment_count:
+        abort(404, "Invalid segment")
 
-    with _HLS_JOBS_LOCK:
-        job = _HLS_JOBS.get(job_id)
-        if job is not None:
-            job.last_accessed_at = time.time()
-
-    if not _segment_is_complete(seg_path):
-        if job is not None and job.process.poll() is None:
-            # Job is running — wait for ffmpeg to finish this segment.
-            if _wait_for_segment(seg_path):
-                pass
-            else:
-                return _cors_text_response("Segment still encoding", "text/plain", status=503)
-        else:
-            # Job is gone or dead — try to restart it from stored params.
-            params = _HLS_JOB_PARAMS.get(job_id)
-            if params:
-                try:
-                    _start_hls_job_if_needed(**params)
-                except Exception:
-                    pass
-            return _cors_text_response("Job restarted, retry shortly", "text/plain", status=503)
+    try:
+        seg_path = stream.get_segment(n)
+    except OSError as exc:
+        print(f"HLS segment {stream_id}/{n} failed: {exc}")
+        seg_path = None
+    if seg_path is None:
+        return _cors_text_response("Segment not ready", "text/plain", status=503)
 
     resp = send_file(seg_path, mimetype="video/MP2T", conditional=True)
     resp.headers["Cache-Control"] = "no-store"
@@ -1667,10 +1343,8 @@ def subtitles_endpoint(relative_path: str):
 
     try:
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    except OSError as exc:
-        if exc.errno == errno.EMFILE:
-            abort(503, "Server busy")
-        raise
+    except OSError:
+        abort(503, "Server busy")
 
     def generate():
         try:
@@ -1706,15 +1380,6 @@ def movie_stream(relative_path: str):
     if not is_allowed_video_file(filepath):
         abort(404, "Video file not found")
 
-    # Parse seek time from URL parameter
-    seek_time = None
-    if 't' in request.args:
-        try:
-            seek_time = float(request.args['t'])
-            print("SEEK TIME:", seek_time)
-        except ValueError:
-            pass  # Invalid seek time, ignore
-
     try:
         audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
         subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
@@ -1728,30 +1393,9 @@ def movie_stream(relative_path: str):
     except Exception as e:
         abort(415, f"Invalid or unsupported media file: {e}")
 
-    maintenance_tick()
+    if mode != "direct":
+        abort(415, "Not directly playable; use /hls")
 
-    print("PLAYBACK MODE:", mode)
-    print("FILE:", filepath)
-
-    # -------------------------------------------------------------------------
-    # Direct play - use range requests for instant seeking
-    # -------------------------------------------------------------------------
-    if mode == "direct":
-        if request.method == "HEAD":
-            headers = {
-                "Content-Type": "video/mp4",
-                "Cache-Control": "no-store",
-                **build_cors_headers(),
-            }
-            return ("", 200, headers)
-
-        response = send_file(filepath, mimetype="video/mp4", conditional=True)
-        response.headers["Cache-Control"] = "no-store"
-        return apply_cors_headers(response)
-
-    # -------------------------------------------------------------------------
-    # Transcoded modes
-    # -------------------------------------------------------------------------
     if request.method == "HEAD":
         headers = {
             "Content-Type": "video/mp4",
@@ -1760,28 +1404,9 @@ def movie_stream(relative_path: str):
         }
         return ("", 200, headers)
 
-    if mode == "transcode_audio":
-        cmd = ffmpeg_cmd_audio_only(filepath, probe, seek_time, audio_stream_index, subtitle_stream_index, subtitle_file)
-    else:
-        cmd = ffmpeg_cmd_full_transcode(filepath, probe, seek_time, audio_stream_index, subtitle_stream_index, subtitle_file)
-
-    try:
-        process = start_ffmpeg_process(cmd)
-    except RuntimeError as e:
-        abort(503, str(e))
-
-    headers = {
-        "Content-Type": "video/mp4",
-        "Cache-Control": "no-store",
-        **build_cors_headers(),
-    }
-
-    return Response(
-        stream_process_stdout(process),
-        status=200,
-        headers=headers,
-        direct_passthrough=True,
-    )
+    response = send_file(filepath, mimetype="video/mp4", conditional=True)
+    response.headers["Cache-Control"] = "no-store"
+    return apply_cors_headers(response)
 
 
 # -----------------------------------------------------------------------------
@@ -1853,8 +1478,13 @@ def import_user_data(username: str):
 if __name__ == "__main__":
     # Stop any existing running server on port 9090
     os.system("lsof -ti:9090 | xargs kill -9 || true")
+    # Streams do not survive a restart: kill their encoders (-9, paused ones
+    # ignore SIGTERM) and start with an empty segment cache.
+    os.system('pkill -9 -f "ffmpeg.*/tmp/transcode_hls/" || true')
+    shutil.rmtree(HLS_CACHE_DIR, ignore_errors=True)
+    HLS_CACHE_DIR.mkdir()
 
     print("BASE_DIR:", BASE_DIR)
     print("MEDIA_ROOT:", MEDIA_ROOT)
-    maintenance_tick()
+    threading.Thread(target=hls_maintenance_loop, daemon=True).start()
     app.run(host="0.0.0.0", port=9090, threaded=True)

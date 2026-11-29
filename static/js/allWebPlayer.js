@@ -3,7 +3,6 @@
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
   const subtitleCueOffsetState = new WeakMap();
-  const HLS_BUCKET_SECONDS = 10;
   const HLS_QUALITY_STORAGE_KEY = 'nerdflix:hls-quality';
   const HLS_QUALITY_OPTIONS = [
     { value: 'auto',   label: 'Auto (recommended)' },
@@ -340,24 +339,18 @@
     return `${TRANSCODE_BASE}/probe/${videoPath}${query ? `?${query}` : ''}`;
   }
 
-  function buildPlaybackUrl(video, seekTime = null) {
+  function buildPlaybackUrl(video) {
     const state = playerStates.get(video);
     const videoPath = video.dataset.videoPath || getVideoPath(video);
     const params = getSelectedStreamParams(state);
-    if (Number.isFinite(seekTime) && seekTime >= 0) {
-      params.set('t', String(seekTime));
-    }
     const query = params.toString();
     return `${TRANSCODE_BASE}/${videoPath}${query ? `?${query}` : ''}`;
   }
 
-  function buildHlsPlaybackUrl(video, seekTime = null) {
+  function buildHlsPlaybackUrl(video) {
     const state = playerStates.get(video);
     const videoPath = video.dataset.videoPath || getVideoPath(video);
     const params = getSelectedStreamParams(state, { excludeSubtitles: true });
-    if (Number.isFinite(seekTime) && seekTime >= 0) {
-      params.set('t', String(seekTime));
-    }
     const quality = state && HLS_QUALITY_VALUES.has(state.hlsQuality) ? state.hlsQuality : 'auto';
     if (quality !== 'auto') {
       params.set('q', quality);
@@ -371,13 +364,6 @@
     return `${TRANSCODE_BASE}/subtitles/${videoPath}?stream=${streamIndex}`;
   }
 
-  function getTranscodeBucketStart(targetTime) {
-    const numericTarget = Number(targetTime);
-    if (!Number.isFinite(numericTarget) || numericTarget <= 0) {
-      return 0;
-    }
-    return Math.floor(numericTarget / HLS_BUCKET_SECONDS) * HLS_BUCKET_SECONDS;
-  }
 
   function shouldUseSegmentedPlayback(video) {
     const mode = String(video.dataset.playbackMode || '').trim().toLowerCase();
@@ -469,7 +455,7 @@
     }
 
     if (state.hlsNativeSubtitleUrl === vttUrl) {
-      updateHlsSubtitleOffset(video);
+      applySubtitleOffset(video);
       return;
     }
 
@@ -515,24 +501,12 @@
         trackEl.src = state.hlsNativeSubtitleBlobUrl;
         trackEl.track.mode = 'showing';
         trackEl.addEventListener('load', () => {
-          updateHlsSubtitleOffset(video);
+          applySubtitleOffset(video);
         }, { once: true });
       })
       .catch(() => {});
   }
 
-  function updateHlsSubtitleOffset(video) {
-    const state = playerStates.get(video);
-    if (!state) {
-      return;
-    }
-    if (shouldUseSegmentedPlayback(video)) {
-      state.seekSubtitleOffset = -(Number.isFinite(state.segmentStartTime) ? state.segmentStartTime : 0);
-    } else {
-      state.seekSubtitleOffset = 0;
-    }
-    applySubtitleOffset(video);
-  }
 
   function markPlaybackReady(video) {
     const state = playerStates.get(video);
@@ -549,34 +523,20 @@
     state.container.classList.toggle('loading', isLoading);
   }
 
-  function resolveLocalPlaybackTarget(absoluteSeekTime, segmentStartTime, preservePlayState) {
-    if (Number.isFinite(absoluteSeekTime)) {
-      return Math.max(0, absoluteSeekTime - segmentStartTime);
-    }
-    if (!preservePlayState) {
-      return 0;
-    }
-    return null;
-  }
-
-  async function attachPlaybackSource(video, sourceUrl, preservePlayState = false, absoluteSeekTime = null) {
+  async function attachPlaybackSource(video, sourceUrl, preservePlayState = false, startTime = null) {
     const state = playerStates.get(video);
     if (!state) {
       return;
     }
 
-    const currentAbsoluteSeekTime = Number.isFinite(absoluteSeekTime) ? absoluteSeekTime : null;
-    const currentBucketStart = Number.isFinite(currentAbsoluteSeekTime) ? getTranscodeBucketStart(currentAbsoluteSeekTime) : getTranscodeBucketStart(state.segmentStartTime ?? 0);
-    const currentAttachKey = `${sourceUrl}|${currentBucketStart}|${preservePlayState ? 'play' : 'pause'}`;
-    if (state.attachInFlightPromise && state.attachRequestKey === currentAttachKey) {
+    const attachKey = `${sourceUrl}|${preservePlayState ? 'play' : 'pause'}`;
+    if (state.attachInFlightPromise && state.attachRequestKey === attachKey) {
       return state.attachInFlightPromise;
     }
-    if (!state.isAttachingPlayback && state.currentPlaybackUrl === sourceUrl && shouldUseSegmentedPlayback(video) && state.segmentStartTime === currentBucketStart) {
-      if (Number.isFinite(currentAbsoluteSeekTime)) {
-        const localTarget = Math.max(0, currentAbsoluteSeekTime - currentBucketStart);
-        if (Math.abs((video.currentTime || 0) - localTarget) > 0.35) {
-          video.currentTime = localTarget;
-        }
+    // Same source already attached: just move the playhead.
+    if (!state.isAttachingPlayback && state.currentPlaybackUrl === sourceUrl) {
+      if (Number.isFinite(startTime) && Math.abs((video.currentTime || 0) - startTime) > 0.35) {
+        video.currentTime = startTime;
       }
       if (preservePlayState && video.paused) {
         video.play().catch(() => {});
@@ -586,9 +546,11 @@
 
     state.container.classList.add('loading');
     state.isAttachingPlayback = true;
-    state.attachRequestKey = currentAttachKey;
+    state.attachRequestKey = attachKey;
     state.attachGeneration = (state.attachGeneration || 0) + 1;
     const attachGeneration = state.attachGeneration;
+    // Where to start: the requested time, else the top (keep position when preserving play state)
+    const target = Number.isFinite(startTime) ? Math.max(0, startTime) : (preservePlayState ? null : 0);
 
     const finishAttach = async () => {
       state.attachInFlightPromise = null;
@@ -600,58 +562,25 @@
     state.attachInFlightPromise = (async () => {
       clearError(video);
 
-      const shouldSegment = shouldUseSegmentedPlayback(video);
-      if (!shouldSegment) {
-        destroyHlsInstance(state);
-        state.segmentStartTime = 0;
-        state.currentPlaybackUrl = sourceUrl;
-        if ((video.currentSrc || video.src || video.getAttribute('src') || '') !== sourceUrl) {
-          if (!preservePlayState) {
-            try {
-              video.currentTime = 0;
-            } catch (error) {
-            }
-          }
-          video.src = sourceUrl;
-          video.load();
-        }
-        if (preservePlayState) {
-          video.addEventListener('loadedmetadata', () => video.play().catch(() => {}), { once: true });
-        }
-        return;
-      }
-
-      const segmentStartTime = currentBucketStart;
-      state.segmentStartTime = segmentStartTime;
-      state.pendingSeekTime = segmentStartTime;
-      state.loadedSeekWindows = [];
-
-      const canUseNativeHls = video.canPlayType('application/vnd.apple.mpegurl');
-      if (canUseNativeHls) {
+      // Direct play and native HLS (Safari, TVs): the element loads the URL itself.
+      if (!shouldUseSegmentedPlayback(video) || video.canPlayType('application/vnd.apple.mpegurl')) {
         destroyHlsInstance(state);
         state.currentPlaybackUrl = sourceUrl;
         if ((video.currentSrc || video.src || video.getAttribute('src') || '') !== sourceUrl) {
-          if (!preservePlayState) {
-            try {
-              video.currentTime = 0;
-            } catch (error) {
-            }
-          }
           video.src = sourceUrl;
           video.load();
         }
-        const localTarget = resolveLocalPlaybackTarget(currentAbsoluteSeekTime, segmentStartTime, preservePlayState);
         video.addEventListener('loadedmetadata', () => {
           if (state.attachGeneration !== attachGeneration) {
             return;
           }
-          if (Number.isFinite(localTarget)) {
-            video.currentTime = localTarget;
+          if (Number.isFinite(target)) {
+            video.currentTime = target;
           }
           if (preservePlayState) {
             video.play().catch(() => {});
           }
-          updateHlsSubtitleOffset(video);
+          applySubtitleOffset(video);
         }, { once: true });
         return;
       }
@@ -711,6 +640,12 @@
           return;
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          if (data.response?.code === 404) {
+            // Stream is gone (server restart or long idle): a fresh playlist recreates it.
+            state.currentPlaybackUrl = '';
+            attachPlaybackSource(video, sourceUrl, !video.paused, video.currentTime).catch(() => {});
+            return;
+          }
           try {
             hls.startLoad();
             return;
@@ -738,13 +673,6 @@
         await showServerOrMediaError(video, 'Segmented playback failed. Try seeking to a different position.', new Error(data.details || 'HLS playback failed'));
       });
 
-      const localTarget = resolveLocalPlaybackTarget(currentAbsoluteSeekTime, segmentStartTime, preservePlayState);
-      if (Number.isFinite(localTarget) && !preservePlayState) {
-        try {
-          video.currentTime = localTarget;
-        } catch (error) {
-        }
-      }
       hls.attachMedia(video);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
         if (state.attachGeneration !== attachGeneration) {
@@ -756,15 +684,13 @@
         if (state.attachGeneration !== attachGeneration) {
           return;
         }
-        const startAt = Number.isFinite(localTarget) ? localTarget : 0;
+        const startAt = Number.isFinite(target) ? target : (video.currentTime || 0);
         hls.startLoad(startAt);
-        if (Number.isFinite(localTarget)) {
-          video.currentTime = localTarget;
-        }
+        video.currentTime = startAt;
         if (preservePlayState) {
           video.play().catch(() => {});
         }
-        updateHlsSubtitleOffset(video);
+        applySubtitleOffset(video);
       });
     })();
 
@@ -773,59 +699,6 @@
     } finally {
       await finishAttach();
     }
-  }
-
-  function getLoadedRangeEnd(video) {
-    try {
-      if (!video.buffered || video.buffered.length <= 0) {
-        return Number.isFinite(video.duration) ? video.duration : 0;
-      }
-      return video.buffered.end(video.buffered.length - 1);
-    } catch (error) {
-      return Number.isFinite(video.duration) ? video.duration : 0;
-    }
-  }
-
-  function rememberLoadedSeekWindow(video) {
-    const state = playerStates.get(video);
-    if (!state || video.dataset.playbackMode === 'direct' || !Number.isFinite(state.pendingSeekTime)) {
-      return;
-    }
-
-    const rangeEnd = getLoadedRangeEnd(video);
-    if (!Number.isFinite(rangeEnd) || rangeEnd <= 0) {
-      return;
-    }
-
-    const start = Math.max(0, state.pendingSeekTime);
-    const end = start + rangeEnd;
-    if (!Number.isFinite(end) || end <= start) {
-      return;
-    }
-
-    state.loadedSeekWindows = (state.loadedSeekWindows || [])
-      .filter((windowEntry) => windowEntry && Number.isFinite(windowEntry.start) && Number.isFinite(windowEntry.end) && windowEntry.end > windowEntry.start)
-      .filter((windowEntry) => windowEntry.url !== (video.currentSrc || video.src || ''));
-    state.loadedSeekWindows.unshift({
-      start,
-      end,
-      url: video.currentSrc || video.src || '',
-    });
-    state.loadedSeekWindows = state.loadedSeekWindows.slice(0, 8);
-  }
-
-  function findReusableSeekWindow(video, targetTime) {
-    const state = playerStates.get(video);
-    if (!state || !Array.isArray(state.loadedSeekWindows)) {
-      return null;
-    }
-
-    return state.loadedSeekWindows.find((windowEntry) => {
-      if (!windowEntry || !windowEntry.url) {
-        return false;
-      }
-      return targetTime >= windowEntry.start && targetTime <= windowEntry.end;
-    }) || null;
   }
 
   function formatBitrate(bitrate) {
@@ -940,7 +813,7 @@
     const source = debug.source || {};
     const delivery = debug.delivery || {};
     const comparison = debug.comparison || {};
-    const currentDisplayTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
+    const currentDisplayTime = getDisplayCurrentTime(video);
 
     const numericCompressionPercent = Number(comparison.compression_percent);
     const hasCompressionPercent = Number.isFinite(numericCompressionPercent);
@@ -1336,7 +1209,7 @@
       return;
     }
 
-    const offset = (Number(state.seekSubtitleOffset) || 0) + (Number(state.subtitleOffsetSeconds) || 0);
+    const offset = Number(state.subtitleOffsetSeconds) || 0;
     const nativeTracks = Array.from(video.textTracks || []);
     nativeTracks.forEach((track) => {
       const cues = Array.from(track?.cues || []);
@@ -1402,10 +1275,10 @@
     syncQualitySelect(video);
     renderDebugInfo(video);
 
-    const targetTime = preserveTime ? getDisplayCurrentTime(video, state.totalDuration || video.duration) : null;
-    const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, targetTime) : buildPlaybackUrl(video, targetTime);
+    const targetTime = preserveTime ? getDisplayCurrentTime(video) : null;
+    const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video) : buildPlaybackUrl(video);
     const currentUrl = state.currentPlaybackUrl || video.currentSrc || video.src || video.getAttribute('src') || '';
-    if (currentUrl !== nextUrl || shouldUseSegmentedPlayback(video)) {
+    if (currentUrl !== nextUrl) {
       const wasPlaying = preserveTime ? !video.paused : false;
       await attachPlaybackSource(video, nextUrl, wasPlaying, targetTime);
       state.currentPlaybackUrl = nextUrl;
@@ -1437,7 +1310,7 @@
 
     const state = playerStates.get(video) || null;
     const totalDuration = state ? (state.totalDuration || video.duration) : video.duration;
-    const currentTime = getDisplayCurrentTime(video, totalDuration);
+    const currentTime = getDisplayCurrentTime(video);
 
     handler({
       video,
@@ -1589,10 +1462,11 @@
     }
 
     clearError(video);
-    const targetTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
+    const targetTime = getDisplayCurrentTime(video);
     try {
       await refreshPlaybackState(video, false);
-      const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, targetTime) : buildPlaybackUrl(video, targetTime);
+      const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video) : buildPlaybackUrl(video);
+      state.currentPlaybackUrl = '';  // force a fresh attach
       await attachPlaybackSource(video, nextUrl, !video.paused, targetTime);
     } catch (error) {
       await showServerOrMediaError(video, 'Failed to recover playback', error);
@@ -1741,9 +1615,6 @@
     video.dataset.playbackMode = '';
     state.currentPlaybackUrl = '';
     state.totalDuration = null;
-    state.segmentStartTime = 0;
-    state.loadedSeekWindows = [];
-    state.pendingSeekTime = null;
     state.selectedAudioStream = null;
     state.selectedSubtitleStream = null;
     state.selectedSubtitleFile = '';
@@ -1819,24 +1690,16 @@
     state.muteButton.classList.toggle('muted', video.muted || effectiveVolume === 0);
   }
 
-  function getDisplayCurrentTime(video, totalDuration) {
-    const state = playerStates.get(video);
-    if (!state) {
-      return Number.isFinite(video.currentTime) ? video.currentTime : 0;
+  function getDisplayCurrentTime(video) {
+    // A debounced seek-bar seek is not applied yet: show where it is going.
+    const pendingTarget = playerStates.get(video)?.pendingSeekTarget;
+    if (Number.isFinite(pendingTarget)) {
+      return pendingTarget;
     }
-
-    if (video.dataset.playbackMode !== 'direct' && Number.isFinite(state.pendingSeekTime)) {
-      const localCurrent = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const baseTime = Number.isFinite(state.segmentStartTime) ? state.segmentStartTime : state.pendingSeekTime;
-      const displayCurrent = baseTime + localCurrent;
-      return Number.isFinite(totalDuration) ? Math.min(displayCurrent, totalDuration) : displayCurrent;
-    }
-
     return Number.isFinite(video.currentTime) ? video.currentTime : 0;
   }
 
-  function updateTimeDisplay(video, totalDuration, timeDisplay, current = getDisplayCurrentTime(video, totalDuration)) {
-    // const current = getDisplayCurrentTime(video, totalDuration);
+  function updateTimeDisplay(video, totalDuration, timeDisplay, current = getDisplayCurrentTime(video)) {
     timeDisplay.current.textContent = formatDuration(current);
     timeDisplay.total.textContent = formatDuration(totalDuration);
 
@@ -1856,7 +1719,7 @@
     }
 
     if (!seekBar.matches(':active')) {
-      seekBar.value = String(getDisplayCurrentTime(video, totalDuration));
+      seekBar.value = String(getDisplayCurrentTime(video));
     }
   }
 
@@ -1970,116 +1833,37 @@
       return;
     }
 
-    const pendingSeekContext = state.pendingSeekContext;
+    const { wasPlaying } = state.pendingSeekContext;
     state.pendingSeekContext = null;
-
-    state.pendingSeekTime = pendingSeekContext.targetTime;
-    if (shouldUseSegmentedPlayback(video)) {
-      state.segmentStartTime = getTranscodeBucketStart(pendingSeekContext.targetTime);
-    }
-    rememberLoadedSeekWindow(video);
-    updateHlsSubtitleOffset(video);
-
-    if (!pendingSeekContext.wasPlaying && video.paused) {
+    if (!wasPlaying && video.paused) {
       renderPausedFrame(video);
     }
   }
 
+  // Every source (direct file or full-length HLS playlist) shares the file
+  // timeline, so a seek is a plain currentTime change.
   function seekVideo(video, value) {
     const wasPlaying = !video.paused;
-    const playbackMode = video.dataset.playbackMode;
     const state = playerStates.get(video);
     const targetTime = parseFloat(value);
 
-    if (playbackMode === 'direct') {
-      if (state) {
-        state.pendingSeekTime = null;
-        state.pendingSeekContext = { wasPlaying, targetTime };
-      }
-      prepareSeekPoster(video);
-      updateSeekPoster(video, targetTime);
-      video.currentTime = targetTime;
-      if (wasPlaying) {
-        video.play();
-      }
-      return;
-    }
-
-    if (shouldUseSegmentedPlayback(video)) {
-      const currentBucketStart = Number.isFinite(state?.segmentStartTime) ? state.segmentStartTime : getTranscodeBucketStart(getDisplayCurrentTime(video, state?.totalDuration || video.duration));
-      const targetBucketStart = getTranscodeBucketStart(targetTime);
-      if (currentBucketStart === targetBucketStart) {
-        if (state) {
-          state.pendingSeekTime = currentBucketStart;
-          state.segmentStartTime = currentBucketStart;
-          state.pendingSeekContext = { wasPlaying, targetTime };
-        }
-        video.currentTime = Math.max(0, targetTime - currentBucketStart);
-        if (wasPlaying) {
-          video.play().catch(() => {});
-        }
-        return;
-      }
-      if (state) {
-        state.pendingSeekTime = targetBucketStart;
-        state.segmentStartTime = targetBucketStart;
-        state.pendingSeekContext = { wasPlaying, targetTime };
-        updateTimeDisplay(video, state.totalDuration || video.duration, state.timeDisplay);
-        updateSeekBar(video, state.seekBar, state.totalDuration || video.duration);
-      }
-      prepareSeekPoster(video);
-      updateSeekPoster(video, targetTime);
-      const nextUrl = buildHlsPlaybackUrl(video, targetTime);
-      attachPlaybackSource(video, nextUrl, wasPlaying, targetTime).catch(async (error) => {
-        restorePoster(video);
-        await showServerOrMediaError(video, 'Segmented seek failed', error);
-      });
-      return;
-    }
-
-    const reusableWindow = findReusableSeekWindow(video, targetTime);
-    if (reusableWindow) {
-      if (state) {
-        state.pendingSeekTime = reusableWindow.start;
-        state.pendingSeekContext = { wasPlaying, targetTime };
-      }
-      const localTarget = Math.max(0, targetTime - reusableWindow.start);
-      if ((video.currentSrc || video.src || '') !== reusableWindow.url) {
-        video.src = reusableWindow.url;
-        video.load();
-        video.addEventListener('loadedmetadata', () => {
-          video.currentTime = localTarget;
-          if (wasPlaying) {
-            video.play();
-          }
-        }, { once: true });
-      } else {
-        video.currentTime = localTarget;
-        if (wasPlaying) {
-          video.play();
-        }
-      }
-      return;
-    }
-
     if (state) {
-      state.pendingSeekTime = targetTime;
       state.pendingSeekContext = { wasPlaying, targetTime };
-      updateTimeDisplay(video, state.totalDuration || video.duration, state.timeDisplay);
-      updateSeekBar(video, state.seekBar, state.totalDuration || video.duration);
+      state.pendingSeekTarget = null;
     }
-
     prepareSeekPoster(video);
     updateSeekPoster(video, targetTime);
-
-    video.src = buildPlaybackUrl(video, targetTime);
-    video.load();
+    video.currentTime = targetTime;
     if (wasPlaying) {
-      video.addEventListener('loadedmetadata', () => video.play(), { once: true });
+      video.play().catch(() => {});
     }
   }
 
   function scheduleSeek(video, value) {
+    const state = playerStates.get(video);
+    if (state) {
+      state.pendingSeekTarget = parseFloat(value);
+    }
     const existing = seekDebounceTimers.get(video);
     if (existing) {
       clearTimeout(existing);
@@ -2096,7 +1880,7 @@
   function skipBy(video, deltaSeconds) {
     const state = playerStates.get(video);
     const totalDuration = state ? (state.totalDuration || video.duration) : video.duration;
-    const current = getDisplayCurrentTime(video, totalDuration);
+    const current = getDisplayCurrentTime(video);
     const target = clampSeekTarget(current + deltaSeconds, totalDuration);
 
     if (state) {
@@ -2682,8 +2466,8 @@
       retryButton,
       options: resolvedOptions,
       totalDuration: null,
-      pendingSeekTime: null,
       pendingSeekContext: null,
+      pendingSeekTarget: null,
       hideControlsTimer: null,
       controlsHovered: false,
       lastVolume: getSafeVolume(video) > 0 ? getSafeVolume(video) : 1,
@@ -2714,9 +2498,6 @@
       attachRequestKey: '',
       attachGeneration: 0,
       lastAttachErrorAt: 0,
-      segmentStartTime: 0,
-      loadedSeekWindows: [],
-      seekSubtitleOffset: 0,
       subtitleOffsetSlider,
       subtitleOffsetValue,
       hlsNativeSubtitleTrack: null,
@@ -2884,10 +2665,10 @@
         // will take effect the next time HLS is used.
         return;
       }
-      const targetTime = getDisplayCurrentTime(video, state.totalDuration || video.duration);
+      const targetTime = getDisplayCurrentTime(video);
       const wasPlaying = !video.paused;
       try {
-        const nextUrl = buildHlsPlaybackUrl(video, targetTime);
+        const nextUrl = buildHlsPlaybackUrl(video);
         await attachPlaybackSource(video, nextUrl, wasPlaying, targetTime);
       } catch (error) {
         console.error('Failed to switch quality:', error);
@@ -2976,9 +2757,7 @@
       applySubtitleOffset(video);
     });
     video.addEventListener('seeked', () => {
-      if (video.dataset.playbackMode === 'direct') {
-        handleSeekLoadedFrame(video);
-      }
+      handleSeekLoadedFrame(video);
     });
     video.addEventListener('error', async () => {
       const currentState = playerStates.get(video);
@@ -3018,7 +2797,6 @@
       setLoading(video, false);
     });
     video.addEventListener('progress', () => {
-      rememberLoadedSeekWindow(video);
       // Safety net: once enough data is buffered to render a frame, drop
       // the loading overlay even if neither `canplay` nor `loadeddata`
       // fired (observed on some TV browsers).
@@ -3082,7 +2860,7 @@
       syncAspectRatioSelect(video);
       renderDebugInfo(video);
       if (!state.currentPlaybackUrl) {
-        const initialUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video, resolvedOptions.startTime) : buildPlaybackUrl(video, resolvedOptions.startTime);
+        const initialUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video) : buildPlaybackUrl(video);
         await attachPlaybackSource(video, initialUrl, false, resolvedOptions.startTime);
         state.currentPlaybackUrl = initialUrl;
       }

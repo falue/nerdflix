@@ -36,9 +36,9 @@ pkill -f "python.*http.server" 2>/dev/null && echo "✅ HTTP server stopped" || 
 lsof -ti:5001 | xargs kill -9 2>/dev/null && echo "✅ Port 5001 killed" || echo "ℹ️  Port 5001 not in use"
 
 # Stop lingering ffmpeg workers started by the transcode server
-pkill -f "ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof" 2>/dev/null && echo "✅ Live MP4 transcodes stopped" || echo "ℹ️  No live MP4 ffmpeg transcodes running"
-pkill -f "ffmpeg.*/tmp/transcode_hls/" 2>/dev/null && echo "✅ HLS ffmpeg jobs stopped" || echo "ℹ️  No HLS ffmpeg jobs running"
-pkill -f "ffmpeg.*/tmp/transcode_segments/" 2>/dev/null && echo "✅ Seek-cache ffmpeg jobs stopped" || echo "ℹ️  No seek-cache ffmpeg jobs running"
+# -9: encoders paused with SIGSTOP would not act on SIGTERM
+pkill -9 -f "ffmpeg.*/tmp/transcode_hls/" 2>/dev/null && echo "✅ HLS ffmpeg jobs stopped" || echo "ℹ️  No HLS ffmpeg jobs running"
+rm -rf /tmp/transcode_hls
 pkill -f "ffmpeg.*/tmp/transcode_stills/" 2>/dev/null && echo "✅ Still-image ffmpeg jobs stopped" || echo "ℹ️  No still-image ffmpeg jobs running"
 
 # Stop Caddy
@@ -63,12 +63,12 @@ find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null && echo "✅ Py
 sleep 2
 
 # Check if any processes are still running
-REMAINING=$(pgrep -f "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_segments/\|ffmpeg.*/tmp/transcode_stills/" | wc -l)
+REMAINING=$(pgrep -f "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_stills/" | wc -l)
 if [ "$REMAINING" -eq 0 ]; then
     echo "✅ All processes stopped successfully"
 else
     echo "⚠️  Some processes may still be running:"
-    pgrep -fal "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*frag_keyframe\+empty_moov\+default_base_moof\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_segments/\|ffmpeg.*/tmp/transcode_stills/" | head -5
+    pgrep -fal "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_stills/" | head -5
 fi
 
 echo ""
