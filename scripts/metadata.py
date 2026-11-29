@@ -1397,100 +1397,59 @@ class MetadataManager:
         return self._discover('tv', {'with_origin_country': iso_3166_1},
                               f"country_series_{iso_3166_1}")
 
+    def _get_related(self, kind: str, tmdb_id: int) -> List[Dict]:
+        """Up to 20 titles related to a TMDB movie or tv show (kind 'movie'/'tv'), cached.
+
+        Uses TMDB recommendations (what viewers watch alongside it); falls back
+        to /similar (loose keyword/genre overlap) only when there are none."""
+        if not self.tmdb:
+            return []
+        cache_key = f"related_{kind}_{tmdb_id}"
+        cached = self.load_from_cache('tmdb', cache_key)
+        if isinstance(cached, list):
+            return cached
+        if self._is_recent_miss(cache_key):
+            return []
+
+        name_field, date_field = ('title', 'release_date') if kind == 'movie' else ('name', 'first_air_date')
+        results = []
+        for endpoint in ('recommendations', 'similar'):
+            try:
+                response = requests.get(
+                    f'https://api.themoviedb.org/3/{kind}/{tmdb_id}/{endpoint}',
+                    params={'api_key': self.tmdb.api_key, 'language': 'en-US', 'page': 1},
+                    timeout=15,
+                )
+            except requests.RequestException as e:
+                print(f"TMDB {endpoint} error for {kind}/{tmdb_id}: {e}")
+                return []
+            if response.status_code == 404:  # unknown id: remember, like an empty result
+                break
+            if response.status_code != 200:
+                print(f"TMDB {endpoint} API error for {kind}/{tmdb_id}: {response.status_code}")
+                return []
+            results = response.json().get('results', [])
+            if results:
+                break
+
+        related = [{
+            'id': r.get('id'),
+            name_field: r.get(name_field, ''),
+            date_field: r.get(date_field, ''),
+            'overview': r.get('overview', ''),
+            'vote_average': r.get('vote_average', 0),
+            'vote_count': r.get('vote_count', 0),
+            'poster_path': r.get('poster_path'),
+            'backdrop_path': r.get('backdrop_path'),
+        } for r in results[:20]]
+        if related:
+            self.save_to_cache('tmdb', cache_key, related)
+        else:
+            self._save_miss(cache_key)
+        return related
+
     def get_similar_movies(self, tmdb_id: int) -> List[Dict]:
-        """Get similar movies from TMDB API with caching"""
-        if not self.tmdb:
-            return []
-        
-        cache_key = f"similar_movies_{tmdb_id}"
-        cached = self.load_from_cache('tmdb', cache_key)
-        if cached:
-            return cached
-        
-        try:
-            import requests
-            url = f'https://api.themoviedb.org/3/movie/{tmdb_id}/similar'
-            params = {
-                'api_key': self.tmdb.api_key,
-                'language': 'en-US',
-                'page': 1
-            }
-            
-            response = requests.get(url, params=params)
-            if response.status_code == 200:
-                data = response.json()
-                results = data.get('results', [])
-                
-                # Parse and simplify the results
-                similar_movies = []
-                for movie in results[:20]:  # Limit to 20 results
-                    movie_data = {
-                        'id': movie.get('id'),
-                        'title': movie.get('title', ''),
-                        'release_date': movie.get('release_date', ''),
-                        'overview': movie.get('overview', ''),
-                        'vote_average': movie.get('vote_average', 0),
-                        'vote_count': movie.get('vote_count', 0),
-                        'poster_path': movie.get('poster_path'),
-                        'backdrop_path': movie.get('backdrop_path')
-                    }
-                    similar_movies.append(movie_data)
-                
-                self.save_to_cache('tmdb', cache_key, similar_movies)
-                return similar_movies
-            else:
-                print(f"TMDB similar movies API error for {tmdb_id}: {response.status_code}")
-                
-        except Exception as e:
-            print(f"TMDB similar movies error for {tmdb_id}: {e}")
-        
-        return []
-    
+        return self._get_related('movie', tmdb_id)
+
     def get_similar_series(self, tmdb_id: int) -> List[Dict]:
-        """Get similar TV series from TMDB API with caching"""
-        if not self.tmdb:
-            return []
-        
-        cache_key = f"similar_series_{tmdb_id}"
-        cached = self.load_from_cache('tmdb', cache_key)
-        if cached:
-            return cached
-        
-        try:
-            import requests
-            url = f'https://api.themoviedb.org/3/tv/{tmdb_id}/similar'
-            params = {
-                'api_key': self.tmdb.api_key,
-                'language': 'en-US',
-                'page': 1
-            }
-            
-            response = requests.get(url, params=params)
-            if response.status_code == 200:
-                data = response.json()
-                results = data.get('results', [])
-                
-                # Parse and simplify the results
-                similar_series = []
-                for series in results[:20]:  # Limit to 20 results
-                    series_data = {
-                        'id': series.get('id'),
-                        'name': series.get('name', ''),
-                        'first_air_date': series.get('first_air_date', ''),
-                        'overview': series.get('overview', ''),
-                        'vote_average': series.get('vote_average', 0),
-                        'vote_count': series.get('vote_count', 0),
-                        'poster_path': series.get('poster_path'),
-                        'backdrop_path': series.get('backdrop_path')
-                    }
-                    similar_series.append(series_data)
-                
-                self.save_to_cache('tmdb', cache_key, similar_series)
-                return similar_series
-            else:
-                print(f"TMDB similar series API error for {tmdb_id}: {response.status_code}")
-                
-        except Exception as e:
-            print(f"TMDB similar series error for {tmdb_id}: {e}")
-        
-        return []
+        return self._get_related('tv', tmdb_id)
