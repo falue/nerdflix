@@ -12,7 +12,7 @@
 
 	# main.py (port 5001) renders the pages and serves the files of all media
 	# sources under /media/<source id>/..., wherever those folders live.
-	@app path / /index.html /movies.html /series.html /search-index.json /media/*
+	@app path / /index.html /movies.html /series.html /settings.html /search-index.json /media/*
 	handle @app {
 		reverse_proxy localhost:5001
 	}
@@ -57,7 +57,7 @@
 
 	# Only these files are public. Everything else in the project folder
 	# (config.yaml with API keys, cache, logs, source, user settings) is not.
-	@files path /static/* /cache/library/* /settings.html /transcode.html /favicon.ico
+	@files path /static/* /cache/library/* /transcode.html /favicon.ico
 	handle @files {
 		file_server
 	}

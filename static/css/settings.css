@@ -11,25 +11,6 @@
     align-items: start;
 }
 
-.settings-topbar {
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    gap: 28px;
-    padding: 22px 0;
-    margin-bottom: 40px;
-    border-bottom: 1px solid var(--line);
-}
-
-.back-nav a {
-    font-size: 15px;
-    color: var(--text-3);
-}
-
-.back-nav a:hover {
-    color: #fff;
-}
-
 .settings-nav {
     position: sticky;
     top: 24px;

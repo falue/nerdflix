@@ -1371,6 +1371,8 @@ class HTMLGenerator:
         version = library['version']
         if path in ('/', '/index.html', '/movies.html', '/series.html'):
             return self._index_page_html(library['data'], path, version)
+        if path == '/settings.html':
+            return self.jinja_env.get_template('settings.html').render(title='Settings', version=version)
 
         parts = path.strip('/').split('/')
         if len(parts) not in (3, 4) or parts[0] != 'media' or parts[1] not in ('movies', 'series'):

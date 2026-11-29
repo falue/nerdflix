@@ -47,7 +47,7 @@ from scripts import sources
 from scripts.store import get_store
 
 # Page URLs; everything else under /media/ is a file in a media source
-PAGE_PATH = re.compile(r'(index|movies|series)\.html|media/(movies|series)/[^/]+/(index\.html|s\d+e\d+\.html)?')
+PAGE_PATH = re.compile(r'(index|movies|series|settings)\.html|media/(movies|series)/[^/]+/(index\.html|s\d+e\d+\.html)?')
 
 class MediaLibraryApp:
     """Main application class"""

@@ -1,30 +1,11 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Settings - Media Library</title>
-    <link rel="stylesheet" href="/static/css/core.css">
-    <link rel="stylesheet" href="/static/css/settings.css">
-    <link rel="stylesheet" href="/static/css/stills.css">
+{% extends "base.html" %}
 
-    <script src="/static/js/userSettings.js"></script>
-    <script src="/static/js/spatial_navigation-core.js"></script>
-    <script src="/static/js/spatial-nav.js"></script>
-    <script src="/static/js/keyboard.js"></script>
-    <script src="/static/js/screensaver.js"></script>
-</head>
-<body>
-    <div class="status-indicator" id="status-indicator">
-        <span class="status-dot" id="status-dot"></span>
-        <span class="" id="status-text"></span>
-    </div>
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/settings.css?v={{version}}">
+{% endblock %}
+
+{% block content %}
     <div class="settings-container">
-        <header class="settings-topbar">
-            <a href="/index.html" class="logo_img focusable" aria-label="Back to library"></a>
-            <div class="back-nav"><a href="/index.html" class="focusable">← Back to library</a></div>
-        </header>
-
         <nav class="settings-nav" aria-label="Settings sections">
             <a href="#general">General</a>
             <a href="#screensaver-player">Screensaver &amp; player</a>
@@ -35,7 +16,7 @@
             <a href="#library">Library &amp; system</a>
         </nav>
 
-        <main class="settings-main">
+        <div class="settings-main">
             <div class="settings-title">
                 <h1>Settings</h1>
                 <p>Changes save as you make them.</p>
@@ -241,12 +222,12 @@
                     <button onclick="shutdownSystem()" class="btn focusable">Shut down</button>
                 </div>
             </section>
-        </main>
+        </div>
     </div>
+{% endblock %}
 
-    <script src="/static/js/qrcode-generator.js"></script>
-    <script src="/static/vendor/socket.io/socket.io.min.js"></script>
-    <script src="/static/js/websocket-client.js"></script>
+{% block extra_js %}
+    <script src="/static/js/qrcode-generator.js?v={{version}}"></script>
     <script>
         // Get all user settings data from server
         function getMediaLibraryData() {
@@ -849,11 +830,6 @@
             setupSourceInput();
             loadRoleSettings();
             generateKeyboardFields();
-            
-            // Initialize WebSocket client
-            if (typeof initializeWebSocketClient === 'function') {
-                initializeWebSocketClient();
-            }
         });
         
         // ===== WEBSOCKET COMMAND FUNCTIONS =====
@@ -1159,5 +1135,4 @@
             }, 3000);
         }
     </script>
-</body>
-</html>
+{% endblock %}
