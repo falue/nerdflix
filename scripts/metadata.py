@@ -906,7 +906,7 @@ class MetadataManager:
             votes=data.get('vote_count', 0),
             air_date=data.get('air_date', ''),
             poster_url=None,  # Episodes usually don't have posters
-            still_url=f"https://image.tmdb.org/t/p/w500{data.get('still_path', '')}" if data.get('still_path') else None,
+            still_url=f"https://image.tmdb.org/t/p/w1280{data.get('still_path', '')}" if data.get('still_path') else None,
             tmdb_id=data.get('id')
         )
     
