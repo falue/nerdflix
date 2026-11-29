@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 sys.path.append(os.path.join(os.path.dirname(__file__), 'scripts'))
 
 # WebSocket imports
-from flask import Flask, render_template, send_from_directory, jsonify
+from flask import Flask, Response, abort, jsonify
 from flask_socketio import SocketIO, emit
 
 # Import all components
@@ -74,7 +74,6 @@ class MediaLibraryApp:
         # site_root must match Caddy's document root so generated URLs resolve.
         site_root = (self.config.get('server') or {}).get('site_root') or '.'
         self.generator = HTMLGenerator(config_path, site_root)
-        self.generator.set_status_callback(self.emit_status)  # Set status callback
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
         
@@ -206,6 +205,23 @@ print("✅ Reboot process completed")
                     'status': 'error',
                     'message': f'Shutdown failed: {str(e)}'
                 }), 500
+
+        # Pages are rendered on request from the in-memory library; Caddy
+        # forwards page URLs here and serves everything else as files.
+        @self.app.route('/search-index.json')
+        def search_index():
+            library = self.generator.library
+            if library is None:
+                abort(503)
+            return Response(library['search_index'], mimetype='application/json')
+
+        @self.app.route('/')
+        @self.app.route('/<path:page>')
+        def page(page='index.html'):
+            html = self.generator.render_page('/' + page)
+            if html is None:
+                abort(404)
+            return Response(html, mimetype='text/html')
 
         @self.app.route('/health')
         def health():
@@ -430,11 +446,11 @@ print("✅ Reboot process completed")
             self.emit_status('error', {'message': f'Role settings save failed: {e}'})
 
     def regenerate_all(self):
-        """Regenerate all HTML pages"""
+        """Rescan the library; pages render from the new data right away"""
         try:
-            self.emit_status('generating', {'message': 'Regenerating HTML pages...'})
-            self.generator.generate_all()
-            self.emit_status('generating', {'message': 'HTML generation complete - refresh to see updates', 'showNotification': True})
+            self.emit_status('generating', {'message': 'Updating library...'})
+            self.generator.build_library()
+            self.emit_status('generating', {'message': 'Library updated - refresh to see changes', 'showNotification': True})
         except Exception as e:
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
@@ -507,21 +523,6 @@ print("✅ Reboot process completed")
         self.stop()
         sys.exit(0)
     
-    def initial_scan(self):
-        """Perform initial scan and return media items"""
-        print("Performing initial media scan...")
-        
-        # Scan media
-        media_items = self.crawler.get_media_library()
-        print(f"Found {len(media_items)} media items")
-        
-        if not media_items:
-            print("No media items found. Make sure your media directory contains video files.")
-            return []
-        
-        print("Initial scan completed!")
-        return media_items
-    
     def start_server_mode(self):
         """Start in server mode with watching"""
         print("Starting server mode...")
@@ -531,19 +532,7 @@ print("✅ Reboot process completed")
         import threading
         
         def media_processing():
-            # Initial scan and generation
-            media_items = self.initial_scan()
-            
-            if media_items:
-                # Start transcoding if needed
-                if self.transcoder.enabled:
-                    print("Starting transcoding manager...")
-                    self.transcoder.start()
-                    self.transcoder.process_media_library(media_items)
-                
-                print("Generating HTML pages...")
-                self.generator.generate_all()
-            
+            self.build_once()
             # Start watcher
             print("Starting filesystem watcher...")
             self.watcher.start()
@@ -586,29 +575,14 @@ print("✅ Reboot process completed")
             print("  Or download from: https://caddyserver.com/download")
             return None
     
-    def generate_once(self, specific_folder: Optional[str] = None, index_only: bool = False):
-        """Generate HTML pages once and exit"""
-        print("Generating HTML pages...")
-        media_items = self.initial_scan()
-        
-        if not media_items:
-            print("No media items found. Exiting.")
-            return
-        
-        # Start transcoding if needed
-        if self.transcoder.enabled:
+    def build_once(self):
+        """Build the library (scan, fetch metadata and images); start transcoding if enabled"""
+        print("Building library...")
+        media_data = self.generator.build_library()
+        if self.transcoder.enabled and media_data['media_items']:
             print("Starting transcoding manager...")
             self.transcoder.start()
-            self.transcoder.process_media_library(media_items)
-        
-        if index_only:
-            print("Generating index pages only...")
-            self.generator.update_index_only()
-        else:
-            print("Generating HTML...")
-            self.generator.generate_all(specific_folder)
-        
-        print("Generation completed!")
+            self.transcoder.process_media_library(self.crawler.get_media_library())
     
     def scan_only(self):
         """Scan media library without generating HTML"""
@@ -713,7 +687,7 @@ print("✅ Reboot process completed")
         print("=" * 40)
         print("Available commands:")
         print("  scan     - Scan media library")
-        print("  generate - Generate HTML pages")
+        print("  generate - Build the library")
         print("  status   - Show system status")
         print("  transcode- Start transcoding")
         print("  quit     - Exit")
@@ -728,7 +702,7 @@ print("✅ Reboot process completed")
                 elif command == "scan":
                     self.scan_only()
                 elif command == "generate":
-                    self.generate_once()
+                    self.build_once()
                 elif command == "status":
                     self.show_status()
                 elif command == "transcode":
@@ -759,9 +733,7 @@ def main():
     server_parser.add_argument("--no-caddy", action="store_true", help="Don't start Caddy server")
     
     # Generate mode
-    generate_parser = subparsers.add_parser("generate", help="Generate HTML pages once")
-    generate_parser.add_argument("-f", "--folder", help="Generate only specific folder (e.g., 'movies/Eyes Wide Shut (1999)')")
-    generate_parser.add_argument("--index-only", action="store_true", help="Generate only main index pages (movies, series, api), not individual media pages")
+    subparsers.add_parser("generate", help="Build the library once (fetch metadata and images)")
     
     # Scan mode
     subparsers.add_parser("scan", help="Scan media library")
@@ -793,10 +765,7 @@ def main():
         app.start_server_mode()
         
     elif args.command == "generate":
-        app.generate_once(
-            args.folder if hasattr(args, 'folder') else None,
-            args.index_only if hasattr(args, 'index_only') else False
-        )
+        app.build_once()
         
     elif args.command == "scan":
         app.scan_only()

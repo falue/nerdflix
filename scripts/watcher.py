@@ -233,24 +233,11 @@ class MediaManager:
         print(f"Updating {names}")
         self._status('generating', f'Updating {names}...')
         try:
-            media_data = self.generator.generate_all()
-            present = {item['id'] for item in media_data['media_items']}
-            for f in folders:
-                if f.name not in present:
-                    self._remove_pages(f)
-                elif self.transcoder and self.transcoder.enabled:
-                    item = self.crawler.scan_media_directory(f)
-                    if item:
-                        self.transcoder.process_media_library([item])
+            self.generator.build_library()
+            if self.transcoder and self.transcoder.enabled:
+                items = [self.crawler.scan_media_directory(f) for f in folders if f.is_dir()]
+                self.transcoder.process_media_library([i for i in items if i])
             self._status('idling', f'Updated {names} - reload to see changes')
         except Exception as e:
             print(f"Error updating {names}: {e}")
             self._status('error', f'Error updating {names}: {e}')
-
-    @staticmethod
-    def _remove_pages(folder: Path):
-        """Delete generated pages left in a folder that no longer holds videos."""
-        if not folder.is_dir():
-            return
-        for page in [folder / 'index.html', *folder.glob('s[0-9][0-9]e[0-9][0-9].html')]:
-            page.unlink(missing_ok=True)

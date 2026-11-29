@@ -417,7 +417,8 @@ class MetadataManager:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         
         try:
-            tmp_file = cache_file.with_suffix(cache_file.suffix + ".tmp")
+            # Per-process temp name: server and CLI may write the same entry at once
+            tmp_file = cache_file.with_suffix(f"{cache_file.suffix}.{os.getpid()}.tmp")
             with open(tmp_file, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=2, default=str)
             tmp_file.replace(cache_file)

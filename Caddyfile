@@ -10,16 +10,11 @@
 	root * ./
 	encode gzip zstd
 
-	# Serve media files directly
-	handle /media/* {
-		root * ./
-		file_server
-	}
-
-	# Serve static files
-	handle /static/* {
-		root * ./
-		file_server
+	# Pages are rendered on request by main.py (port 5001); every other
+	# path (static assets, posters, subtitles, videos) is a file.
+	@pages path_regexp ^/(index\.html|movies\.html|series\.html|search-index\.json)?$|^/media/(movies|series)/[^/]+/(index\.html|s\d+e\d+\.html)?$
+	handle @pages {
+		reverse_proxy localhost:5001
 	}
 
 	# Enable range requests for video streaming
