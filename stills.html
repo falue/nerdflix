@@ -39,7 +39,7 @@
 
     <div class="stills-empty" id="empty" style="display: none;">
         <h2>No captured stills yet</h2>
-        <p>Open a movie or episode and press <kbd>s</kbd> while watching to capture a still.</p>
+        <p>Open a movie or episode and press <kbd id="empty-save-still-key">…</kbd> while watching to capture a still.</p>
         <p><a class="focusable" href="#" onclick="event.preventDefault(); history.back();">← Back</a></p>
     </div>
 
@@ -81,6 +81,17 @@
             const overlay = document.querySelector('.stills-overlay');
 
             if (!stills.length) {
+                // Show the key the user actually has bound to `save_still`
+                // (keyboard.js defaults + this profile's custom keymap).
+                const keyEl = document.getElementById('empty-save-still-key');
+                if (keyEl && typeof getKeymap === 'function') {
+                    const binding = getKeymap().save_still;
+                    if (binding) {
+                        const key = binding.value === ' ' ? 'Space' : String(binding.value).replace('Arrow', '');
+                        const mods = (binding.modifiers || []).join('+');
+                        keyEl.textContent = mods ? `${mods}+${key}` : key;
+                    }
+                }
                 gallery.style.display = 'none';
                 overlay.style.display = 'none';
                 empty.style.display = 'flex';
