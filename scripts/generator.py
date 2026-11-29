@@ -561,6 +561,18 @@ class HTMLGenerator:
         self._probe_dirty = True
         return data
 
+    def _is_direct_playable(self, video_path: str) -> bool:
+        """Browser plays the file without transcoding (mirrors media_api.decide_playback_mode)."""
+        probe = self._probe(video_path)
+        video = next(iter(self._streams(video_path, 'video')), {})
+        audio = next(iter(self._streams(video_path, 'audio')), None)
+        return (
+            Path(video_path).suffix.lower() in {'.mp4', '.m4v'}
+            and 'mp4' in (probe.get('format') or {}).get('format_name', '')
+            and video.get('codec_name') in {'h264', 'avc1'}
+            and (audio is None or audio.get('codec_name') in {'aac', 'mp4a'})
+        )
+
     def _streams(self, video_path: str, codec_type: str) -> List[Dict[str, Any]]:
         return [s for s in self._probe(video_path).get('streams', []) if s.get('codec_type') == codec_type]
 
@@ -972,11 +984,17 @@ class HTMLGenerator:
                     except Exception as e:
                         print(f"Error updating .added_at: {e}")
 
-            # Extract embedded text subtitles (movies + series)
+            # Copy embedded text subtitles to .vtt only for directly playable files:
+            # for transcoded (HLS) files the player reads embedded streams live.
             video_paths = [vf.path for vf in item.video_files]
+            embedded_languages = set()
             for vp in video_paths:
                 sub_streams = self._streams(vp, 'subtitle')
-                if sub_streams:
+                embedded_languages.update(
+                    self.subtitle_manager.normalize_language_code((s.get('tags') or {}).get('language', 'und'))
+                    for s in sub_streams if s.get('codec_name') in self.subtitle_manager.TEXT_SUBTITLE_CODECS
+                )
+                if sub_streams and self._is_direct_playable(vp):
                     self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, Path(item.path), sub_streams)
             self._refresh_subtitle_files(item)
 
@@ -997,7 +1015,8 @@ class HTMLGenerator:
                             year=item.year,
                             tmdb_id=getattr(metadata, 'tmdb_id', None) if metadata else None,
                             original_language=getattr(metadata, 'original_language', None) if metadata else None,
-                            preferred_languages=preferred_langs
+                            preferred_languages=preferred_langs,
+                            embedded_languages=embedded_languages,
                         )
                         self._refresh_subtitle_files(item)
                     except Exception:
@@ -1024,6 +1043,22 @@ class HTMLGenerator:
         """Load user progress data from localStorage (frontend-only)"""
         return {}
     
+    def _subtitle_tracks(self, subtitle_files: List[str], video_stem: Optional[str] = None) -> List[Dict[str, str]]:
+        """Player tracks for subtitle files; with video_stem only that video's `<stem>.*` files."""
+        tracks = []
+        for sub in subtitle_files:
+            name = os.path.basename(sub)
+            if video_stem is not None and not name.startswith(video_stem + "."):
+                continue
+            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', name)
+            lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower()) if m else 'undefined'
+            tracks.append({
+                'path': "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/"),
+                'lang': lang,
+                'label': self.subtitle_manager.create_subtitle_label(lang, False),
+            })
+        return tracks
+
     def process_media_item(self, item: MediaItem, metadata, progress_data: Dict, tmdb_to_local: Dict = None) -> Dict[str, Any]:
         """Process a media item into template data"""
         item_id = os.path.basename(item.path)
@@ -1265,6 +1300,7 @@ class HTMLGenerator:
                     'year': vf.year,
                     'is_series': vf.is_series,
                     'file_path': vf.path,
+                    'subtitle_tracks': self._subtitle_tracks(item.subtitle_files, Path(vf.path).stem),
                     **self._extract_video_details(vf.path)
                 }
                 for vf in item.video_files
@@ -1277,20 +1313,7 @@ class HTMLGenerator:
             'original_language': getattr(metadata, 'original_language', '') if metadata else ''
         }
         
-        # Subtitle tracks with language detection
-        tracks = []
-        for sub in item.subtitle_files:
-            filename = os.path.basename(sub)
-            # Try strict .<lang>.<ext> pattern first (e.g. movie.en.srt)
-            m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', filename)
-            if m:
-                lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower())
-            else:
-                lang = 'undefined'
-            track_path = "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
-            label = self.subtitle_manager.create_subtitle_label(lang, False)
-            tracks.append({'path': track_path, 'lang': lang, 'label': label})
-        processed['subtitle_tracks'] = tracks
+        processed['subtitle_tracks'] = self._subtitle_tracks(item.subtitle_files)
 
         # Add subtitle languages
         processed['subtitle_languages'] = self._get_subtitle_languages(item.subtitle_files)
@@ -1298,43 +1321,8 @@ class HTMLGenerator:
         
         # Add series-specific info
         if item.is_series:
-            processed['episodes'] = []
-            for video_file in item.video_files:
-                if video_file.season is not None and video_file.episode is not None:
-                    ep_stem = Path(video_file.path).stem
-                    ep_tracks = []
-                    for sub in item.subtitle_files:
-                        sub_name = os.path.basename(sub)
-                        if not sub_name.startswith(ep_stem + "."):
-                            continue
-                        m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', sub_name)
-                        if m:
-                            lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower())
-                        else:
-                            lang = 'undefined'
-                        track_path = "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
-                        label = self.subtitle_manager.create_subtitle_label(lang, False)
-                        ep_tracks.append({'path': track_path, 'lang': lang, 'label': label})
-
-                    if video_file.season == 0:
-                        ep_title = re.sub(r'[._]+', ' ', Path(video_file.filename).stem).strip()
-                    else:
-                        ep_title = f"S{video_file.season:02d}E{video_file.episode:02d}"
-                    episode_data = {
-                        'season': video_file.season,
-                        'episode': video_file.episode,
-                        'title': ep_title,
-                        'path': "/" + quote(os.path.relpath(video_file.path, self.site_root / "media").replace(os.sep, "/"), safe="/"),
-                        'filename': video_file.filename,
-                        'format': video_file.format,
-                        'subtitle_tracks': ep_tracks,
-                        'file_path': video_file.path  # Add actual file path for video details extraction
-                    }
-                    processed['episodes'].append(episode_data)
             # Count local episodes (exclude extras / season 0)
-            processed['episodes_local'] = sum(
-                1 for ep in processed['episodes'] if ep.get('season', 0) != 0
-            )
+            processed['episodes_local'] = sum(1 for vf in item.video_files if vf.season)
             # Official total from TMDB metadata
             tmdb_data = getattr(metadata, '_raw', None) or (metadata.__dict__ if metadata else {})
             if hasattr(metadata, 'number_of_episodes'):
@@ -1576,7 +1564,6 @@ class HTMLGenerator:
             original_language=item.get('original_language', ''),
             preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
             fanart_url=item.get('fanart_url'),
-            episodes=item.get('episodes', []),
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
             # Additional movie metadata
@@ -1747,7 +1734,6 @@ class HTMLGenerator:
             original_language=item.get('original_language', ''),
             preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
             fanart_url=item.get('fanart_url'),
-            episodes=item.get('episodes', []),
             episodes_local=item.get('episodes_local', 0),
             episodes_total=item.get('episodes_total'),
             episodes_by_season=episodes_by_season,
@@ -1832,8 +1818,7 @@ class HTMLGenerator:
                 imdb_id=item.get('imdb_id'),
                 preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
                 fanart_url=item.get('fanart_url'),
-                episodes=item.get('episodes', []),
-                current_season=season,
+                    current_season=season,
                 current_episode=episode.get('episode', 1),
                 current_episode_title=episode.get('title'),
                 current_episode_description=episode.get('plot'),

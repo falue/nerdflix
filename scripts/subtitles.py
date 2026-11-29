@@ -17,6 +17,9 @@ import requests
 
 class SubtitleManager:
     """Manages subtitle files and conversion"""
+
+    # Subtitle codecs convertible to WebVTT (image-based ones like PGS are not)
+    TEXT_SUBTITLE_CODECS = {'subrip', 'srt', 'webvtt', 'ass', 'ssa', 'mov_text'}
     
     def __init__(self, config_path: str = "config.yaml"):
         with open(config_path, 'r') as f:
@@ -423,20 +426,9 @@ class SubtitleManager:
         extracted: List[Path] = []
         try:
             video_name = Path(video_path).stem
-            # Only text-based subtitle codecs can be reliably converted to WebVTT.
-            # (Image-based subtitles like BluRay PGS will fail.)
-            text_codecs = {
-                'subrip',
-                'srt',
-                'webvtt',
-                'ass',
-                'ssa',
-                'mov_text'
-            }
-
             for s_idx, stream in enumerate(streams):
                 codec = (stream.get('codec_name') or '').lower()
-                if codec and codec not in text_codecs:
+                if codec and codec not in self.TEXT_SUBTITLE_CODECS:
                     continue
 
                 language = (stream.get('tags', {}) or {}).get('language', 'und')
@@ -475,7 +467,8 @@ class SubtitleManager:
                                   year: Optional[int],
                                   tmdb_id: Optional[int],
                                   original_language: Optional[str],
-                                  preferred_languages: List[str]) -> None:
+                                  preferred_languages: List[str],
+                                  embedded_languages: set) -> None:
         """Download missing subtitle languages from OpenSubtitles.
 
         Saves them into the media directory as WebVTT files named:
@@ -503,7 +496,7 @@ class SubtitleManager:
             if m:
                 existing_langs.add(m.group('lang').lower())
 
-        missing = [l for l in languages if l and l not in existing_langs]
+        missing = [l for l in languages if l and l not in existing_langs | embedded_languages]
         if not missing:
             return
 
