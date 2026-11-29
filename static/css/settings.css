@@ -270,6 +270,27 @@ input[type="number"].setting-input {
     color: var(--text);
 }
 
+/* ===== Media sources (rows rendered by script) ===== */
+.sources-list {
+    flex: 1 1 100%;
+}
+
+.sources-list .media-path-item {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--surface);
+    font-size: 15px;
+}
+
+.source-add {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 8px;
+}
+
+.source-add .path-input {
+    flex: 1;
+}
+
 /* ===== Crew roles (rendered by script) ===== */
 #role-settings-grid {
     display: flex;

@@ -2,9 +2,9 @@
 server:
   host: "0.0.0.0"
   port: 8080
-  media_root: "./media"
-  site_root: "."          # generated HTML + /api live here; must match Caddy's root
-  cache_root: "./cache"   # tmdb metadata cache, transcoded output
+  # Media folders are set in the settings page (Media Sources, user/sources.json)
+  site_root: "."          # base for page and image URLs; must match Caddy's root
+  cache_root: "./cache"   # tmdb metadata cache, per-title store (library/), transcoded output
   user_root: "./user"
 
 # TMDB API Configuration
@@ -127,5 +127,9 @@ metadata:
   download_fanart: true
   download_cast_images: true
   download_subtitles: true
+  # Also write Kodi/Jellyfin files (movie.nfo/tvshow.nfo, poster.jpg, fanart.jpg,
+  # <video>-thumb.jpg, subtitles) into the media folders. Nerdflix itself keeps
+  # its copies in <cache_root>/library either way.
+  kodi_compatible: true
   preferred_subtitle_languages:
     - de

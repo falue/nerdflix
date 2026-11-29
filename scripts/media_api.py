@@ -38,6 +38,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
+import sources
 import user
 
 app = Flask(__name__)
@@ -69,8 +70,8 @@ def _json_http_exception(exc: HTTPException):
 # -----------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-MEDIA_ROOT = (BASE_DIR / "media").resolve()
 OUTPUT_ROOT = (BASE_DIR / "output").resolve()
+STORE_ROOT = (BASE_DIR / "cache" / "library").resolve()  # Nerdflix's per-title files (scripts/store.py)
 USER_ROOT = user.USER_ROOT
 
 FFMPEG_BIN = "ffmpeg"
@@ -97,8 +98,18 @@ BROWSER_FRIENDLY_VIDEO_CODECS = {"h264", "avc1"}
 BROWSER_FRIENDLY_AUDIO_CODECS = {"aac", "mp4a", "mp4a.40.2"}
 SUPPORTED_BURNABLE_SUBTITLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text"}
 
-# Undo anamorphic SAR so the output has square pixels
-DESAR_FILTER = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
+# Undo anamorphic SAR so the output has square pixels; stretches the short
+# side up (never down) and keeps both dimensions even
+DESAR_FILTER = "scale='trunc(iw*max(sar,1)/2)*2':'trunc(ih*max(1/sar,1)/2)*2',setsar=1"
+# Deinterlaces only frames flagged interlaced; keeps the frame rate
+DEINTERLACE_FILTER = "bwdif=mode=send_frame:deint=interlaced"
+INTERLACED_FIELD_ORDERS = {"tt", "bb", "tb", "bt"}
+HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
+
+# Audio codecs every HLS client plays from MPEG-TS; clients announce more via ?ac=
+HLS_COPY_AUDIO_CODECS = frozenset({"aac", "mp3"})
+CLIENT_COPY_AUDIO_CODECS = frozenset({"ac3", "eac3"})
+AAC_BITRATE_PER_CHANNEL = 96000
 
 HLS_CACHE_DIR = Path("/tmp/transcode_hls")
 HLS_CACHE_DIR.mkdir(exist_ok=True)
@@ -122,9 +133,9 @@ MIN_DELIVERED_VIDEO_BITRATE = 3500000
 # Encoder presets for the HLS path. `auto` and `source` copy the video
 # untouched when can_copy_video() allows it; otherwise these apply.
 HLS_QUALITY_PRESETS = {
-    "auto":   {"crf": "17", "preset": "superfast", "bitrate_mult": 1.35, "maxrate_mult": 1.8, "vt_q": "70"},
+    "auto":   {"crf": "17", "preset": "veryfast",  "bitrate_mult": 1.35, "maxrate_mult": 1.8, "vt_q": "70"},
     "low":    {"crf": "23", "preset": "superfast", "bitrate_mult": 0.7,  "maxrate_mult": 1.2, "vt_q": "55"},
-    "high":   {"crf": "14", "preset": "superfast", "bitrate_mult": 2.0,  "maxrate_mult": 2.4, "vt_q": "80"},
+    "high":   {"crf": "14", "preset": "veryfast",  "bitrate_mult": 2.0,  "maxrate_mult": 2.4, "vt_q": "80"},
     "source": {"crf": "11", "preset": "veryfast",  "bitrate_mult": 3.0,  "maxrate_mult": 3.5, "vt_q": "90"},
 }
 DEFAULT_HLS_QUALITY = "auto"
@@ -145,10 +156,8 @@ _SUBTITLES_FILTER_SUPPORTED: Optional[bool] = None
 # -----------------------------------------------------------------------------
 
 def safe_media_path(relative_path: str) -> Path:
-    candidate = (MEDIA_ROOT / relative_path).resolve()
-    if not str(candidate).startswith(str(MEDIA_ROOT)):
-        raise ValueError("Path escapes MEDIA_ROOT")
-    return candidate
+    # "<source id>/<path inside the source>", see scripts/sources.py
+    return sources.resolve(relative_path)
 
 
 def safe_subtitle_path(relative_path: str) -> Path:
@@ -158,12 +167,13 @@ def safe_subtitle_path(relative_path: str) -> Path:
         normalized_path = parsed_url.path
 
     normalized_path = normalized_path.lstrip("/")
-    # Subtitle files may live in the media tree or the output tree.
-    candidate = (BASE_DIR / normalized_path).resolve()
-    allowed_roots = (str(MEDIA_ROOT), str(OUTPUT_ROOT))
-
-    if not any(str(candidate).startswith(r) for r in allowed_roots):
-        raise ValueError("Path escapes subtitle roots")
+    # Subtitle files live in a media source (/media/<source id>/...), the store or the output tree.
+    if normalized_path.startswith("media/"):
+        candidate = sources.resolve(normalized_path[len("media/"):])
+    else:
+        candidate = (BASE_DIR / normalized_path).resolve()
+        if not any(str(candidate).startswith(str(r)) for r in (OUTPUT_ROOT, STORE_ROOT)):
+            raise ValueError("Path escapes subtitle roots")
     if candidate.suffix.lower() not in ALLOWED_SUBTITLE_EXTENSIONS:
         raise ValueError("Unsupported subtitle file")
     if not candidate.is_file():
@@ -365,7 +375,7 @@ def get_video_dimensions(video_stream: Optional[dict]) -> tuple[Optional[int], O
 
 def parse_sar(sar: Optional[str]) -> Optional[tuple[int, int]]:
     """Parse an ffprobe sample_aspect_ratio string (e.g. "64:45"). Returns
-    (num, den) when the SAR is defined and non-trivial, otherwise None."""
+    (num, den) when the SAR is defined and off square by 1% or more, otherwise None."""
     if not sar or not isinstance(sar, str) or ":" not in sar:
         return None
     try:
@@ -373,7 +383,7 @@ def parse_sar(sar: Optional[str]) -> Optional[tuple[int, int]]:
         num, den = int(num_s), int(den_s)
     except (ValueError, TypeError):
         return None
-    if num <= 0 or den <= 0 or num == den:
+    if num <= 0 or den <= 0 or abs(num / den - 1) < 0.01:
         return None
     return num, den
 
@@ -433,25 +443,59 @@ def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_s
 
 
 def can_copy_video(probe: dict, quality: str) -> bool:
-    """True when HLS can pass the video through untouched: 8-bit H.264 with
-    square pixels, a file timeline starting at 0 (keyframe times are used as
-    seek targets), and the user did not pick a re-encoding quality."""
+    """True when HLS can pass the video through untouched: progressive 8-bit
+    H.264 with square pixels, a file timeline starting at 0 (keyframe times
+    are used as seek targets), and the user did not pick a re-encoding quality."""
     video_stream = get_first_stream(probe, "video") or {}
     start_time = parse_optional_float((probe.get("format") or {}).get("start_time")) or 0.0
     return (
         normalize_hls_quality(quality) in {"auto", "source"}
         and normalize_codec_name(video_stream.get("codec_name")) == "h264"
         and video_stream.get("pix_fmt") in {"yuv420p", "yuvj420p"}
+        and video_stream.get("field_order") not in INTERLACED_FIELD_ORDERS
         and parse_sar(video_stream.get("sample_aspect_ratio")) is None
         and start_time < 0.05
     )
 
 
-def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path]) -> dict:
+def build_video_filter(video_stream: Optional[dict]) -> str:
+    """Transcode -vf: deinterlace, tone-map HDR to SDR BT.709, square pixels."""
+    filters = [DEINTERLACE_FILTER]
+    transfer = (video_stream or {}).get("color_transfer")
+    if transfer in HDR_TRANSFERS:
+        filters.append(
+            f"zscale=tin={transfer}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,"
+            "zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+        )
+    filters.append(DESAR_FILTER)
+    return ",".join(filters)
+
+
+def parse_copy_audio_codecs(value: Optional[str]) -> frozenset:
+    """Audio codecs HLS may pass through: the universal ones plus those the client announced."""
+    announced = {c.strip() for c in (value or "").lower().split(",")}
+    return HLS_COPY_AUDIO_CODECS | (CLIENT_COPY_AUDIO_CODECS & announced)
+
+
+def build_audio_args(audio_stream: Optional[dict], copy_codecs: frozenset) -> list[str]:
+    """Copy the track when the client plays its codec, else AAC in the nearest standard layout."""
+    if normalize_codec_name((audio_stream or {}).get("codec_name")) in copy_codecs:
+        return ["-c:a", "copy"]
+    channels = parse_optional_int((audio_stream or {}).get("channels")) or 2
+    if channels <= 2:
+        layout, count = ("mono", 1) if channels == 1 else ("stereo", 2)
+    else:
+        layout, count = ("5.1", 6) if channels <= 6 else ("7.1", 8)
+    return ["-c:a", DEFAULT_AUDIO_CODEC, "-ch_layout", layout, "-b:a", str(count * AAC_BITRATE_PER_CHANNEL)]
+
+
+def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset) -> dict:
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
     copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY)
+    audio_args = build_audio_args(selected_audio_stream, copy_audio_codecs)
+    audio_untouched = mode == "direct" or audio_args[1] == "copy"
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, selected_audio_stream)
     delivered_video_bitrate = None if mode == "direct" or copy_video else estimate_target_video_bitrate(probe, video_stream, selected_audio_stream)
     compression_ratio = None
@@ -477,13 +521,16 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
     if mode == "direct":
         delivery_label = "Direct play"
         delivery_reason = "Browser can play the original container and codecs without transcoding."
+    elif copy_video and audio_untouched:
+        delivery_label = "Remuxed to HLS"
+        delivery_reason = "Video and audio are passed through untouched; only the container is converted for HLS."
     elif copy_video:
         delivery_label = "Video copied, live audio transcode"
         delivery_reason = "The H.264 video is passed through untouched; only the container and audio are converted for HLS."
     else:
         if ext not in {".mp4", ".m4v"} or not is_mp4_container(probe):
             delivery_label = "Full live transcode for container compatibility"
-            delivery_reason = "The original container is not directly browser-friendly, so Nerdflix transcodes it to MP4/H.264/AAC."
+            delivery_reason = "The original container is not directly browser-friendly, so Nerdflix transcodes the video to H.264 for HLS."
         else:
             delivery_label = "Full live transcode"
             delivery_reason = "The original codecs are not directly browser-friendly for this playback path."
@@ -512,12 +559,13 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
             "reason": delivery_reason,
             "output_container": source_container if mode == "direct" else "mpegts",
             "video_codec": normalize_codec_name((video_stream or {}).get("codec_name")) if mode == "direct" or copy_video else get_active_video_codec(),
-            "audio_codec": normalize_codec_name((selected_audio_stream or {}).get("codec_name")) if mode == "direct" else DEFAULT_AUDIO_CODEC,
+            "audio_codec": normalize_codec_name((selected_audio_stream or {}).get("codec_name")) if audio_untouched else DEFAULT_AUDIO_CODEC,
             "video_encoder": None if mode == "direct" or copy_video else get_active_video_codec(),
             "video_copied": copy_video,
             "video_bitrate": delivered_video_bitrate,
             "video_maxrate": int(delivered_video_bitrate * 1.18) if delivered_video_bitrate else None,
-            "audio_bitrate": parse_optional_float((selected_audio_stream or {}).get("bit_rate")) if mode == "direct" else 192000,
+            "audio_copied": audio_untouched,
+            "audio_bitrate": parse_optional_float((selected_audio_stream or {}).get("bit_rate")) if audio_untouched else int(audio_args[-1]),
             "pixel_format": (video_stream or {}).get("pix_fmt") if mode == "direct" or copy_video else "yuv420p",
             "subtitle_burned": False,
             "selected_audio_stream": audio_stream_index,
@@ -802,7 +850,7 @@ def segment_bounds(duration: float, keyframes: Optional[list[float]]) -> list[fl
 
 
 class HlsStream:
-    """One rendition (file, audio track, quality) on a fixed segment grid.
+    """One rendition (file, audio track, quality, copyable audio codecs) on a fixed segment grid.
 
     ffmpeg is (re)started at whichever segment the player asks for and each
     run stops at the next segment that already exists. Finished segments stay
@@ -810,12 +858,15 @@ class HlsStream:
     (SIGSTOP) once it is far ahead of the viewer.
     """
 
-    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str):
+    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, copy_audio_codecs: frozenset):
         self.id = stream_id
         self.filepath = filepath
         self.probe = probe
         self.audio_index = audio_index
         self.quality = quality
+        audio_streams = get_audio_streams(probe)
+        self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
+        self.audio_args = build_audio_args(self.audio_stream, copy_audio_codecs)
         self.keyframes = load_keyframes(filepath) if can_copy_video(probe, quality) else None
         self.bounds = segment_bounds(float(probe["format"]["duration"]), self.keyframes)
         self.out_dir = HLS_CACHE_DIR / stream_id
@@ -957,19 +1008,17 @@ class HlsStream:
         else:
             pre = start
             input_args = ["-ss", f"{pre:.6f}", "-fflags", "+genpts", "-i", str(self.filepath)]
-            audio_streams = get_audio_streams(self.probe)
-            audio_stream = audio_streams[self.audio_index] if self.audio_index < len(audio_streams) else None
+            video_stream = get_first_stream(self.probe, "video")
             video_args = [
-                *build_video_encoder_args(self.probe, get_first_stream(self.probe, "video"), audio_stream, self.quality),
+                *build_video_encoder_args(self.probe, video_stream, self.audio_stream, self.quality),
                 "-force_key_frames", f"expr:gte(t,n_forced*{HLS_SEGMENT_SECONDS})",
-                "-vf", DESAR_FILTER,
+                "-vf", build_video_filter(video_stream),
             ]
 
         cmd = [
             FFMPEG_BIN, "-hide_banner", "-loglevel", "warning", *input_args,
             "-map", "0:v:0", "-map", f"0:a:{self.audio_index}?", "-sn", "-dn",
-            *video_args,
-            "-c:a", DEFAULT_AUDIO_CODEC, "-ac", "2", "-b:a", "192k",
+            *video_args, *self.audio_args,
         ]
         if end < self.segment_count:
             cmd += ["-t", f"{self.bounds[end] - pre:.6f}"]
@@ -991,8 +1040,8 @@ class HlsStream:
         return cmd
 
 
-def get_hls_stream(filepath: Path, audio_index: int, quality: str) -> HlsStream:
-    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}".encode()).hexdigest()[:16]
+def get_hls_stream(filepath: Path, audio_index: int, quality: str, copy_audio_codecs: frozenset) -> HlsStream:
+    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
     with _HLS_LOCK:
         stream = _HLS_STREAMS.get(stream_id)
         if stream is None:
@@ -1000,7 +1049,7 @@ def get_hls_stream(filepath: Path, audio_index: int, quality: str) -> HlsStream:
                 oldest = min(_HLS_STREAMS.values(), key=lambda s: s.last_access)
                 del _HLS_STREAMS[oldest.id]
                 oldest.close()
-            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality)
+            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, copy_audio_codecs)
             _HLS_STREAMS[stream_id] = stream
         stream.last_access = time.time()
         return stream
@@ -1039,7 +1088,7 @@ def health():
 
     response = jsonify({
         "ok": True,
-        "media_root": str(MEDIA_ROOT),
+        "sources": [s.id for s in sources.all_sources()],
     })
     return apply_cors_headers(response)
 
@@ -1142,7 +1191,7 @@ def probe_endpoint(relative_path: str):
         subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
         probe = run_ffprobe(filepath)
         mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file)
-        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file)
+        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, parse_copy_audio_codecs(request.args.get("ac")))
     except ValueError:
         abort(400, "Invalid stream selection")
     except Exception as e:
@@ -1277,7 +1326,7 @@ def hls_playlist(relative_path: str):
         abort(400, "Invalid stream selection")
 
     try:
-        stream = get_hls_stream(filepath, audio_stream_index, normalize_hls_quality(request.args.get("q")))
+        stream = get_hls_stream(filepath, audio_stream_index, normalize_hls_quality(request.args.get("q")), parse_copy_audio_codecs(request.args.get("ac")))
     except (RuntimeError, KeyError, ValueError) as exc:  # ffprobe failed or no duration
         abort(415, f"Cannot stream this file: {exc}")
 
@@ -1485,6 +1534,6 @@ if __name__ == "__main__":
     HLS_CACHE_DIR.mkdir()
 
     print("BASE_DIR:", BASE_DIR)
-    print("MEDIA_ROOT:", MEDIA_ROOT)
+    print("Sources:", ", ".join(f"{s.id}={s.path}" for s in sources.all_sources()))
     threading.Thread(target=hls_maintenance_loop, daemon=True).start()
     app.run(host="0.0.0.0", port=9090, threaded=True)

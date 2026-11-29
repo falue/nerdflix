@@ -10,16 +10,11 @@
 	root * ./
 	encode gzip zstd
 
-	# Serve media files directly
-	handle /media/* {
-		root * ./
-		file_server
-	}
-
-	# Serve static files
-	handle /static/* {
-		root * ./
-		file_server
+	# main.py (port 5001) renders the pages and serves the files of all media
+	# sources under /media/<source id>/..., wherever those folders live.
+	@app path / /index.html /movies.html /series.html /search-index.json /media/*
+	handle @app {
+		reverse_proxy localhost:5001
 	}
 
 	# Enable range requests for video streaming
@@ -60,8 +55,20 @@
 		reverse_proxy localhost:5001
 	}
 
-	# File server
-	file_server
+	# Only these files are public. Everything else in the project folder
+	# (config.yaml with API keys, cache, logs, source, user settings) is not.
+	@files path /static/* /cache/library/* /settings.html /transcode.html /favicon.ico
+	handle @files {
+		file_server
+	}
+	# Captured stills and avatars only, not the per-user settings files
+	@userfiles path_regexp ^/user/[^/]+/(avatar\.svg|stills/[^/]+)$
+	handle @userfiles {
+		file_server
+	}
+	handle {
+		respond "Not Found" 404
+	}
 
 	# Handle 404s
 	handle_errors {

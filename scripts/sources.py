@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""
+Media sources: folders that hold movies or series (one title per subfolder).
+
+Defined in user/sources.json; without it the two folders next to the script,
+./media/movies and ./media/series. More can live anywhere (home folder, USB
+drive, NAS). A source whose folder is unreachable is skipped until it is back.
+
+Every media file has a virtual path "<source id>/<path inside the source>".
+URLs (/media/<virtual path>) and the media API use it, so only this module
+knows where a source lives on disk. The default sources have the ids
+"movies" and "series", which keeps their virtual paths identical to the old
+media/<kind>/... layout.
+"""
+
+import json
+import os
+import re
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SOURCES_FILE = BASE_DIR / 'user' / 'sources.json'
+KINDS = ('movies', 'series')
+DEFAULT_SOURCES = [
+    {'id': 'movies', 'name': 'Movies', 'path': './media/movies', 'kind': 'movies'},
+    {'id': 'series', 'name': 'Series', 'path': './media/series', 'kind': 'series'},
+]
+AVAILABILITY_TIMEOUT = 3  # seconds before an unresponsive (network) folder counts as offline
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    name: str
+    path: Path   # as configured; relative paths are relative to the project folder
+    kind: str    # 'movies' or 'series'
+
+    @property
+    def real(self) -> str:
+        return os.path.realpath(self.path)
+
+
+_lock = threading.Lock()
+_cache = {'mtime': None, 'sources': []}
+
+
+def all_sources() -> List[Source]:
+    """Configured sources (re-read when user/sources.json changes)."""
+    try:
+        mtime = SOURCES_FILE.stat().st_mtime
+    except FileNotFoundError:
+        mtime = None
+    with _lock:
+        if _cache['mtime'] != mtime or not _cache['sources']:
+            entries = DEFAULT_SOURCES
+            if mtime is not None:
+                try:
+                    entries = json.loads(SOURCES_FILE.read_text(encoding='utf-8'))
+                except ValueError as e:
+                    print(f"Invalid {SOURCES_FILE}, using the default sources: {e}")
+            _cache['sources'] = [_to_source(e) for e in entries]
+            _cache['mtime'] = mtime
+        return list(_cache['sources'])
+
+
+def _to_source(entry: dict) -> Source:
+    path = Path(os.path.expanduser(entry['path']))
+    if not path.is_absolute():
+        # Relative to the project folder, kept relative (media/movies/...) so cache keys stay stable
+        path = Path(os.path.relpath(BASE_DIR / path))
+    return Source(entry['id'], entry.get('name') or entry['id'], path, entry['kind'])
+
+
+def save(entries: List[dict]) -> List[Source]:
+    """Validate and store a new source list ({name, path, kind}; id optional)."""
+    cleaned, ids = [], set()
+    for entry in entries:
+        path = str(entry.get('path') or '').strip()
+        kind = entry.get('kind')
+        if not path or kind not in KINDS:
+            raise ValueError(f'each source needs a path and a kind ({" or ".join(KINDS)})')
+        folder = Path(os.path.expanduser(path))
+        # A default folder keeps its default id (its URLs and store data use it)
+        default = next((d for d in DEFAULT_SOURCES if _is_default(d['id'], path)), None)
+        # Default name from the last two folder names: /Volumes/USB/Movies -> "USB Movies"
+        name = (str(entry.get('name') or '').strip() or (default and default['name'])
+                or f'{folder.parent.name} {folder.name}'.strip())
+        source_id = (default and default['id']) or entry.get('id') or _slug(name)
+        # The default ids belong to the default folders (page URLs use them too)
+        reserved = set() if source_id in KINDS and _is_default(source_id, path) else set(KINDS)
+        base, n = source_id, 2
+        while source_id in ids or source_id in reserved:
+            source_id, n = f'{base}-{n}', n + 1
+        ids.add(source_id)
+        cleaned.append({'id': source_id, 'name': name, 'path': path, 'kind': kind})
+    SOURCES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SOURCES_FILE.with_suffix(f'.{os.getpid()}.tmp')
+    tmp.write_text(json.dumps(cleaned, indent=2), encoding='utf-8')
+    tmp.replace(SOURCES_FILE)
+    return all_sources()
+
+
+def _is_default(source_id: str, path: str) -> bool:
+    default = next(d for d in DEFAULT_SOURCES if d['id'] == source_id)
+    return os.path.realpath(BASE_DIR / default['path']) == os.path.realpath(BASE_DIR / os.path.expanduser(path))
+
+
+def _slug(text: str) -> str:
+    return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-') or 'source'
+
+
+_checks = {}  # source id -> check thread still waiting on a dead mount
+
+
+def is_available(source: Source) -> bool:
+    """True if the folder can be listed. Runs in a thread with a timeout, since
+    listing a dead network mount can block for a minute; while such a check is
+    still stuck, the source counts as offline without starting another."""
+    stuck = _checks.get(source.id)
+    if stuck is not None and stuck.is_alive():
+        return False
+    result = []
+    worker = threading.Thread(target=lambda: result.append(os.path.isdir(source.path) and os.access(source.path, os.R_OK)), daemon=True)
+    worker.start()
+    worker.join(AVAILABILITY_TIMEOUT)
+    _checks[source.id] = worker
+    return bool(result and result[0])
+
+
+def locate(path) -> Optional[Tuple[Source, Path]]:
+    """(source, path inside it) for a file or folder in a source."""
+    real = os.path.realpath(path)
+    for source in all_sources():
+        root = source.real
+        if real == root or real.startswith(root + os.sep):
+            return source, Path(os.path.relpath(real, root))
+    return None
+
+
+def virtual(path) -> str:
+    """Virtual path "<source id>/<path inside>" of a file in a source."""
+    found = locate(path)
+    if found is None:
+        raise ValueError(f'not in a media source: {path}')
+    source, rel = found
+    return f'{source.id}/{rel.as_posix()}'
+
+
+def resolve(virtual_path: str) -> Path:
+    """Real file for a virtual path; ValueError for unknown sources or paths
+    escaping their source."""
+    source_id, _, rest = virtual_path.strip('/').partition('/')
+    source = next((s for s in all_sources() if s.id == source_id), None)
+    if source is None:
+        raise ValueError(f'unknown source: {source_id}')
+    candidate = os.path.realpath(os.path.join(source.path, rest))
+    if candidate != source.real and not candidate.startswith(source.real + os.sep):
+        raise ValueError('path escapes its source')
+    return Path(candidate)
+
+
+def kind_of(media_dir) -> Optional[str]:
+    """'movies' or 'series' for a title folder (or anything inside a source)."""
+    found = locate(media_dir)
+    return found[0].kind if found else None

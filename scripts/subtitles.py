@@ -26,7 +26,6 @@ class SubtitleManager:
             self.config = yaml.safe_load(f)
         
         self.subtitle_formats = self.config['subtitle_formats']
-        self.media_root = Path(self.config['server']['media_root'])
         self.site_root = Path(self.config['server'].get('site_root', '.'))
 
         cfg_os = self.config.get('opensubtitles', {}) if isinstance(self.config, dict) else {}
@@ -462,6 +461,7 @@ class SubtitleManager:
 
     def ensure_subtitles_for_movie(self,
                                   media_directory: Path,
+                                  store_directory: Path,
                                   video_files: List[str],
                                   title: str,
                                   year: Optional[int],
@@ -471,8 +471,9 @@ class SubtitleManager:
                                   embedded_languages: set) -> None:
         """Download missing subtitle languages from OpenSubtitles.
 
-        Saves them into the media directory as WebVTT files named:
-        <video_basename>.<lang>.vtt
+        Saves them into `store_directory` (Nerdflix's store) as WebVTT files
+        named <video_basename>.<lang>.vtt; languages already present in the
+        media folder, the store or embedded in the video are skipped.
         A search for the same missing languages is repeated at most once per
         `metadata.cache_duration`.
         """
@@ -489,7 +490,7 @@ class SubtitleManager:
 
         # Determine which languages already exist
         existing_langs = set()
-        for file_path in media_directory.iterdir():
+        for file_path in [*media_directory.iterdir(), *store_directory.iterdir()]:
             if not file_path.is_file():
                 continue
             m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(vtt|srt|ass|ssa|sub)$', file_path.name)
@@ -526,8 +527,8 @@ class SubtitleManager:
                 print(f"OpenSubtitles: no file_id for {title} ({year}) lang={lang}")
                 continue
 
-            srt_tmp = media_directory / f".{video_base}.{lang}.download.srt"
-            vtt_out = media_directory / f"{video_base}.{lang}.vtt"
+            srt_tmp = store_directory / f".{video_base}.{lang}.download.srt"
+            vtt_out = store_directory / f"{video_base}.{lang}.vtt"
             if vtt_out.exists():
                 continue
 

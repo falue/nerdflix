@@ -11,6 +11,7 @@ The media API (probe/still/HLS/stream/users) is a separate process:
 """
 
 import os
+import re
 import json
 import logging
 import sys
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 sys.path.append(os.path.join(os.path.dirname(__file__), 'scripts'))
 
 # WebSocket imports
-from flask import Flask, render_template, send_from_directory, jsonify
+from flask import Flask, Response, abort, jsonify, request, send_file
 from flask_socketio import SocketIO, emit
 
 # Import all components
@@ -42,6 +43,11 @@ from scripts.subtitles import SubtitleManager
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts import user
+from scripts import sources
+from scripts.store import get_store
+
+# Page URLs; everything else under /media/ is a file in a media source
+PAGE_PATH = re.compile(r'(index|movies|series)\.html|media/(movies|series)/[^/]+/(index\.html|s\d+e\d+\.html)?')
 
 class MediaLibraryApp:
     """Main application class"""
@@ -74,7 +80,6 @@ class MediaLibraryApp:
         # site_root must match Caddy's document root so generated URLs resolve.
         site_root = (self.config.get('server') or {}).get('site_root') or '.'
         self.generator = HTMLGenerator(config_path, site_root)
-        self.generator.set_status_callback(self.emit_status)  # Set status callback
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
         
@@ -206,6 +211,52 @@ print("✅ Reboot process completed")
                     'status': 'error',
                     'message': f'Shutdown failed: {str(e)}'
                 }), 500
+
+        # Pages are rendered on request from the in-memory library; Caddy
+        # forwards page URLs here and serves everything else as files.
+        @self.app.route('/search-index.json')
+        def search_index():
+            library = self.generator.library
+            if library is None:
+                abort(503)
+            return Response(library['search_index'], mimetype='application/json')
+
+        @self.app.route('/')
+        @self.app.route('/<path:page>')
+        def page(page='index.html'):
+            if PAGE_PATH.fullmatch(page):
+                html = self.generator.render_page('/' + page)
+                if html is None:
+                    abort(404)
+                return Response(html, mimetype='text/html')
+            # Any other /media/<source id>/... path is a file in that source
+            if page.startswith('media/'):
+                try:
+                    path = sources.resolve(page[len('media/'):])
+                except ValueError:
+                    abort(404)
+                if path.is_file():
+                    return send_file(path, conditional=True)
+            abort(404)
+
+        @self.app.route('/api/sources', methods=['GET'])
+        def get_sources():
+            return jsonify([
+                {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind,
+                 'available': sources.is_available(src)}
+                for src in sources.all_sources()
+            ])
+
+        @self.app.route('/api/sources', methods=['PUT'])
+        def put_sources():
+            """Replace the source list ([{id?, name, path, kind}]) and rebuild."""
+            try:
+                sources.save(request.get_json(force=True))
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                return jsonify({'error': str(e)}), 400
+            self.watcher.refresh_sources()
+            threading.Thread(target=self.regenerate_all, daemon=True).start()
+            return get_sources()
 
         @self.app.route('/health')
         def health():
@@ -430,97 +481,42 @@ print("✅ Reboot process completed")
             self.emit_status('error', {'message': f'Role settings save failed: {e}'})
 
     def regenerate_all(self):
-        """Regenerate all HTML pages"""
+        """Rescan the library; pages render from the new data right away"""
         try:
-            self.emit_status('generating', {'message': 'Regenerating HTML pages...'})
-            self.generator.generate_all()
-            self.emit_status('generating', {'message': 'HTML generation complete - refresh to see updates', 'showNotification': True})
+            self.emit_status('generating', {'message': 'Updating library...'})
+            self.generator.build_library()
+            self.emit_status('generating', {'message': 'Library updated - refresh to see changes', 'showNotification': True})
         except Exception as e:
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
     def set_tmdb_id(self, media_path, tmdb_id):
-        """Set TMDB ID for media and regenerate"""
+        """Use a user-chosen TMDB id for a title, refresh its images and rebuild"""
         try:
-            # Decode URL-encoded path and extract folder name
-            decoded_path = unquote(media_path)
-            
-            # Extract folder name from path and construct relative media path
-            if decoded_path.startswith('/media/'):
-                # Remove '/media/' prefix to get relative path
-                relative_path = decoded_path[7:]  # Remove '/media/'
-                
-                # Remove /index.html suffix if present
-                if relative_path.endswith('/index.html'):
-                    relative_path = relative_path[:-len('/index.html')]
-            else:
-                # Fallback: extract folder name
-                folder_name = decoded_path.split('/')[-1] if decoded_path else ''
-                # Remove /index.html suffix if present
-                if folder_name.endswith('/index.html'):
-                    folder_name = folder_name[:-len('/index.html')]
-                relative_path = f"movies/{folder_name}" if 'movies' in decoded_path else f"series/{folder_name}"
-            
-            # Construct full path to media directory
-            media_dir = Path(self.config['server']['media_root']) / relative_path
-            tmdb_file = media_dir / '.tmdbId'
-            
-            self.emit_status('generating', {'message': f'Setting TMDB ID for {media_dir.name}...'})
-            
-            # Create directory if it doesn't exist
-            media_dir.mkdir(parents=True, exist_ok=True)
-            
-            # Store TMDB ID as plain number (simple approach)
-            with open(tmdb_file, 'w') as f:
-                f.write(str(tmdb_id))
-            
-            self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}'})
-            
-            # Load metadata and download images
-            print(f"DEBUG: Loading metadata for {media_dir}...")
+            # Any page of the title: /media/<movies|series>/<folder>/[index.html|sXXeYY.html]
+            parts = unquote(media_path).strip('/').split('/')
+            if len(parts) < 3 or parts[0] != 'media' or parts[1] not in ('movies', 'series'):
+                raise ValueError(f'not a title page: {media_path}')
+            library = self.generator.library or {'items': {}}
+            item = library['items'].get(('movie' if parts[1] == 'movies' else 'series', parts[2]))
+            if item is None:
+                raise ValueError(f'no such title: {parts[2]}')
+            media_dir = Path(item['dir'])
+
+            get_store().update_state(media_dir, tmdb_id=int(tmdb_id), fallback=None)
+            self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}, downloading images...'})
             metadata = self.metadata_manager.load_metadata(str(media_dir))
             if metadata:
-                self.emit_status('generating', {'message': f'Downloading images for {media_dir.name}...'})
-                success = self.metadata_manager.save_metadata(metadata, str(media_dir))
-                if success:
-                    self.emit_status('generating', {'message': f'Images downloaded for {media_dir.name}'})
-                else:
-                    self.emit_status('generating', {'message': f'Failed to download images for {media_dir.name}'})
-            
+                self.metadata_manager.save_metadata(metadata, str(media_dir), replace_images=True)
             self.regenerate_all()
-            
         except Exception as e:
-            print(f"DEBUG: Exception in set_tmdb_id: {type(e).__name__}: {e}")
-            import traceback
-            print(f"DEBUG: Traceback: {traceback.format_exc()}")
-            
-            # Specific handling for File exists error
-            if "File exists" in str(e) and "index.html" in str(e):
-                print("DEBUG: File exists error detected - this is expected and will be ignored")
-                # Don't emit error for this specific case, just continue
-                return
-            
-            self.emit_status('error', {'message': f'Setting TMDB ID failed: {str(e)}'})
+            print(f"Setting TMDB ID failed: {e}")
+            self.emit_status('error', {'message': f'Setting TMDB ID failed: {e}', 'showNotification': True})
     
     def signal_handler(self, signum, frame):
         """Handle shutdown signals"""
         print(f"\nReceived signal {signum}, shutting down...")
         self.stop()
         sys.exit(0)
-    
-    def initial_scan(self):
-        """Perform initial scan and return media items"""
-        print("Performing initial media scan...")
-        
-        # Scan media
-        media_items = self.crawler.get_media_library()
-        print(f"Found {len(media_items)} media items")
-        
-        if not media_items:
-            print("No media items found. Make sure your media directory contains video files.")
-            return []
-        
-        print("Initial scan completed!")
-        return media_items
     
     def start_server_mode(self):
         """Start in server mode with watching"""
@@ -531,19 +527,7 @@ print("✅ Reboot process completed")
         import threading
         
         def media_processing():
-            # Initial scan and generation
-            media_items = self.initial_scan()
-            
-            if media_items:
-                # Start transcoding if needed
-                if self.transcoder.enabled:
-                    print("Starting transcoding manager...")
-                    self.transcoder.start()
-                    self.transcoder.process_media_library(media_items)
-                
-                print("Generating HTML pages...")
-                self.generator.generate_all()
-            
+            self.build_once()
             # Start watcher
             print("Starting filesystem watcher...")
             self.watcher.start()
@@ -586,29 +570,14 @@ print("✅ Reboot process completed")
             print("  Or download from: https://caddyserver.com/download")
             return None
     
-    def generate_once(self, specific_folder: Optional[str] = None, index_only: bool = False):
-        """Generate HTML pages once and exit"""
-        print("Generating HTML pages...")
-        media_items = self.initial_scan()
-        
-        if not media_items:
-            print("No media items found. Exiting.")
-            return
-        
-        # Start transcoding if needed
-        if self.transcoder.enabled:
+    def build_once(self):
+        """Build the library (scan, fetch metadata and images); start transcoding if enabled"""
+        print("Building library...")
+        media_data = self.generator.build_library()
+        if self.transcoder.enabled and media_data['media_items']:
             print("Starting transcoding manager...")
             self.transcoder.start()
-            self.transcoder.process_media_library(media_items)
-        
-        if index_only:
-            print("Generating index pages only...")
-            self.generator.update_index_only()
-        else:
-            print("Generating HTML...")
-            self.generator.generate_all(specific_folder)
-        
-        print("Generation completed!")
+            self.transcoder.process_media_library(self.crawler.get_media_library())
     
     def scan_only(self):
         """Scan media library without generating HTML"""
@@ -713,7 +682,7 @@ print("✅ Reboot process completed")
         print("=" * 40)
         print("Available commands:")
         print("  scan     - Scan media library")
-        print("  generate - Generate HTML pages")
+        print("  generate - Build the library")
         print("  status   - Show system status")
         print("  transcode- Start transcoding")
         print("  quit     - Exit")
@@ -728,7 +697,7 @@ print("✅ Reboot process completed")
                 elif command == "scan":
                     self.scan_only()
                 elif command == "generate":
-                    self.generate_once()
+                    self.build_once()
                 elif command == "status":
                     self.show_status()
                 elif command == "transcode":
@@ -759,9 +728,7 @@ def main():
     server_parser.add_argument("--no-caddy", action="store_true", help="Don't start Caddy server")
     
     # Generate mode
-    generate_parser = subparsers.add_parser("generate", help="Generate HTML pages once")
-    generate_parser.add_argument("-f", "--folder", help="Generate only specific folder (e.g., 'movies/Eyes Wide Shut (1999)')")
-    generate_parser.add_argument("--index-only", action="store_true", help="Generate only main index pages (movies, series, api), not individual media pages")
+    subparsers.add_parser("generate", help="Build the library once (fetch metadata and images)")
     
     # Scan mode
     subparsers.add_parser("scan", help="Scan media library")
@@ -793,10 +760,7 @@ def main():
         app.start_server_mode()
         
     elif args.command == "generate":
-        app.generate_once(
-            args.folder if hasattr(args, 'folder') else None,
-            args.index_only if hasattr(args, 'index_only') else False
-        )
+        app.build_once()
         
     elif args.command == "scan":
         app.scan_only()

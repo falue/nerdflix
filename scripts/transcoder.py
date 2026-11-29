@@ -16,6 +16,8 @@ from datetime import datetime
 import yaml
 import time
 
+from scripts import sources
+
 @dataclass
 class TranscodeJob:
     """Represents a transcoding job"""
@@ -74,7 +76,6 @@ class TranscodeManager:
         self.job_counter = 0
         
         # Directories
-        self.media_root = Path(self.config['server']['media_root'])
         self.transcode_root = Path(self.config['server'].get('cache_root', './cache')) / "transcoded"
         self.transcode_root.mkdir(parents=True, exist_ok=True)
     
@@ -392,7 +393,7 @@ class TranscodeManager:
         
         # Generate output path
         video_name = Path(video_path).stem
-        output_dir = self.transcode_root / Path(video_path).parent.relative_to(self.media_root)
+        output_dir = self.transcode_root / sources.virtual(Path(video_path).parent)
         output_path = output_dir / f"{video_name}_transcoded.mp4"
         
         # Create job

@@ -220,23 +220,22 @@
 
             <section class="settings-section" id="library">
                 <h2>Library &amp; system</h2>
-                <div class="setting-row">
+                <div class="setting-row setting-row-stack">
                     <div class="setting-text">
-                        <label for="seriesPath">Series folder</label>
-                        <small class="setting-help">Full path, e.g. /Users/name/media/series</small>
+                        <span class="setting-label">Media sources</span>
+                        <small class="setting-help">Folders with one subfolder per movie or series. Unreachable ones (unplugged drive, offline NAS) are hidden until they are back.</small>
                     </div>
-                    <input type="text" id="seriesPath" value="./media/series" class="setting-input text-input path-input focusable" placeholder="./media/series" onchange="saveMediaPaths()">
-                </div>
-                <div class="setting-row">
-                    <div class="setting-text">
-                        <label for="moviesPath">Movies folder</label>
-                        <small class="setting-help">Full path, e.g. /Users/name/media/movies</small>
+                    <div id="sources-list" class="sources-list"></div>
+                    <div class="source-add">
+                        <select id="newSourceKind" class="setting-input focusable" aria-label="Source type">
+                            <option value="movies">Movies</option>
+                            <option value="series">Series</option>
+                        </select>
+                        <input type="text" id="newSourcePath" class="setting-input text-input path-input focusable" placeholder="/Volumes/USB/Movies — Enter to add" aria-label="New source folder">
                     </div>
-                    <input type="text" id="moviesPath" value="./media/movies" class="setting-input text-input path-input focusable" placeholder="./media/movies" onchange="saveMediaPaths()">
                 </div>
                 <div class="btn-group">
                     <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-primary focusable">Regenerate all pages</button>
-                    <button onclick="resetMediaPaths()" class="btn focusable">Reset paths</button>
                     <span class="btn-group-spacer"></span>
                     <button onclick="rebootSystem()" class="btn focusable">Reboot</button>
                     <button onclick="shutdownSystem()" class="btn focusable">Shut down</button>
@@ -846,7 +845,8 @@
             updateStorageInfo();
             updateNetworkInfo();
             loadPlayerSettings();
-            loadMediaPaths();
+            loadSources();
+            setupSourceInput();
             loadRoleSettings();
             generateKeyboardFields();
             
@@ -1013,59 +1013,65 @@
             showNotification('Role settings saved; library regeneration initiated', 'success');
         }
 
-        // ===== MEDIA PATHS FUNCTIONS =====
-        
-        function getMediaPaths() {
-            const defaults = {
-                seriesPath: './media/series',
-                moviesPath: './media/movies'
-            };
-            
-            const saved = localStorage.getItem('media_paths');
-            if (saved) {
-                try {
-                    return { ...defaults, ...JSON.parse(saved) };
-                } catch (e) {
-                    console.warn('Invalid media paths settings, using defaults');
-                }
-            }
-            return defaults;
+        // ===== MEDIA SOURCES =====
+        // Stored on the server (user/sources.json, scripts/sources.py).
+        let mediaSources = [];
+
+        async function loadSources() {
+            const res = await fetch('/api/sources', { cache: 'no-store' });
+            mediaSources = await res.json();
+            renderSources();
         }
-        
-        function saveMediaPaths() {
-            const seriesPath = document.getElementById('seriesPath').value.trim() || './media/series';
-            const moviesPath = document.getElementById('moviesPath').value.trim() || './media/movies';
-            
-            const mediaPaths = {
-                seriesPath: seriesPath,
-                moviesPath: moviesPath
-            };
-            
-            // Save to localStorage
-            localStorage.setItem('media_paths', JSON.stringify(mediaPaths));
-            
-            // Send WebSocket message to backend
-            if (statusClient && statusClient.isConnected) {
-                statusClient.sendCommand('update_media_paths', mediaPaths);
-                showNotification('Media paths saved and sent to backend!', 'success');
-            } else {
-                showNotification('Media paths saved locally. WebSocket not connected.', 'warning');
-            }
+
+        function renderSources() {
+            const list = document.getElementById('sources-list');
+            list.innerHTML = '';
+            mediaSources.forEach((src, i) => {
+                const row = document.createElement('div');
+                row.className = 'media-path-item';
+                row.style.cssText = 'display: flex; align-items: center; gap: 0.5rem;';
+                const status = document.createElement('span');
+                status.textContent = src.available ? '●' : '○';
+                status.title = src.available ? 'Available' : 'Offline';
+                status.style.color = src.available ? '#4caf50' : '#888';
+                const label = document.createElement('span');
+                label.style.flex = '1';
+                label.textContent = `${src.name} (${src.kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
+                const remove = document.createElement('button');
+                remove.className = 'btn btn-secondary focusable';
+                remove.textContent = '✕';
+                remove.title = 'Remove source (its files are not touched)';
+                remove.addEventListener('click', () => saveSources(mediaSources.filter((_, j) => j !== i)));
+                row.append(status, label, remove);
+                list.appendChild(row);
+            });
         }
-        
-        function resetMediaPaths() {
-            if (!confirm('Reset media paths to default values?')) {
-                return;
+
+        async function saveSources(list) {
+            const res = await fetch('/api/sources', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(list),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showNotification(data.error || 'Saving sources failed', 'error');
+                return false;
             }
-            localStorage.removeItem('media_paths');
-            loadMediaPaths();
-            showNotification('Media paths reset to defaults', 'info');
+            mediaSources = data;
+            renderSources();
+            showNotification('Sources saved, library updating', 'success');
+            return true;
         }
-        
-        function loadMediaPaths() {
-            const mediaPaths = getMediaPaths();
-            document.getElementById('seriesPath').value = mediaPaths.seriesPath;
-            document.getElementById('moviesPath').value = mediaPaths.moviesPath;
+
+        function setupSourceInput() {
+            document.getElementById('newSourcePath').addEventListener('keydown', async (e) => {
+                if (e.key !== 'Enter') return;
+                const path = e.target.value.trim();
+                if (!path) return;
+                const kind = document.getElementById('newSourceKind').value;
+                if (await saveSources([...mediaSources, { path, kind }])) e.target.value = '';
+            });
         }
         
         // ===== SYSTEM FUNCTIONS =====

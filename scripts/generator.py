@@ -12,7 +12,6 @@ import time
 import threading
 import yaml
 import logging
-import shutil
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Union
 from datetime import datetime
@@ -29,6 +28,8 @@ logger = logging.getLogger(__name__)
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager
 from scripts.subtitles import SubtitleManager
+from scripts import sources
+from scripts.store import get_store
 from scripts import user
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
@@ -71,13 +72,12 @@ class HTMLGenerator:
         self.templates_dir = Path('templates')
         self.static_dir = Path('static')
         
-        # Status callback for WebSocket updates
-        self.status_callback = None
         
         # Initialize components
         self.metadata_manager = MetadataManager("config.yaml")
         self.crawler = MediaCrawler("config.yaml")
         self.subtitle_manager = SubtitleManager("config.yaml")
+        self.store = get_store()
 
         cache_dir = self.metadata_manager.cache_dir
         self._probe_cache_path = cache_dir / 'probe.json'
@@ -87,8 +87,9 @@ class HTMLGenerator:
         except (FileNotFoundError, json.JSONDecodeError):
             self._probe_cache = {}
         self._probe_dirty = False
-        # Serializes generation runs (watcher, websocket commands)
+        # Serializes library builds (watcher, websocket commands)
         self._lock = threading.Lock()
+        self.library = None  # set by build_library()
 
         try:
             with open(self.config_path, 'r') as f:
@@ -131,11 +132,6 @@ class HTMLGenerator:
             return title
         return re.sub(r'[^A-Za-z0-9]+', ' ', stem).strip()
 
-    def set_status_callback(self, callback):
-        """Set callback function for status updates"""
-        self.status_callback = callback
-
-    # ----- Role configuration ---------------------------------------------------
     def _get_role_settings(self):
         """Load + cache the role configuration combined with user overrides.
 
@@ -474,41 +470,27 @@ class HTMLGenerator:
         self._company_to_items = company_to_items
         self._country_to_items = country_to_items
 
-    def emit_status(self, status, details=None):
-        """Emit status update via callback if available"""
-        if self.status_callback:
-            if details:
-                # If details provided, create message with status and details
-                message = {'status': status, 'message': details.get('message', status) if isinstance(details, dict) else details}
-            else:
-                # No details, just use status as message
-                message = {'status': status, 'message': status}
-                
-            print(f'📡 Generator emitting status: {message}')
-            self.status_callback('generating', message)
-
-    def get_version(self) -> str:
-        """Generate a version string for cache busting"""
-        # Use current timestamp for simple versioning
-        return str(int(time.time()))
-
     def _refresh_subtitle_files(self, item: MediaItem) -> None:
-        try:
-            media_dir = Path(item.path)
-            subtitle_exts = set((self.config.get('subtitle_formats') or []))
-            if not subtitle_exts:
-                subtitle_exts = {'srt', 'vtt', 'ass', 'ssa', 'sub'}
-            files = []
-            for p in media_dir.iterdir():
-                if not p.is_file():
-                    continue
-                ext = p.suffix.lower().lstrip('.')
-                if ext in subtitle_exts:
-                    files.append(str(p))
-            item.subtitle_files = sorted(files)
-        except Exception:
-            return
-    
+        """Subtitle files of a title: its folder, then the store (same name: folder wins)."""
+        exts = set(self.config.get('subtitle_formats') or [])
+        files = {}
+        for folder in (self.store.dir(item.path), Path(item.path)):
+            if folder.is_dir():
+                for p in folder.iterdir():
+                    if p.is_file() and p.suffix.lower().lstrip('.') in exts:
+                        files[p.name] = str(p)
+        item.subtitle_files = sorted(files.values())
+
+    def _file_url(self, path) -> str:
+        """URL of a file in a media source (/media/<virtual path>) or in the store."""
+        found = sources.locate(path)
+        rel = f"media/{found[0].id}/{found[1].as_posix()}" if found else os.path.relpath(path, self.site_root).replace(os.sep, "/")
+        return "/" + quote(rel, safe="/")
+
+    def _image_url(self, path: Path) -> str:
+        """URL of a local image, versioned by its file time so a replaced image is refetched."""
+        return self._file_url(path) + f"?v={int(path.stat().st_mtime)}"
+
     def _format_audio_channels(self, channels: Any) -> Optional[str]:
         """Format audio channel count for display"""
         try:
@@ -583,7 +565,8 @@ class HTMLGenerator:
         self._probe_cache = pruned
         if self._probe_dirty:
             self._probe_cache_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._probe_cache_path.with_suffix('.tmp')
+            # Per-process temp name: server and CLI may write the cache at once
+            tmp = self._probe_cache_path.with_suffix(f'.{os.getpid()}.tmp')
             with open(tmp, 'w', encoding='utf-8') as f:
                 json.dump(self._probe_cache, f)
             tmp.replace(self._probe_cache_path)
@@ -764,37 +747,6 @@ class HTMLGenerator:
         else:
             return f"{minutes}m"
     
-    def copy_static_files(self):
-        """Copy static files to output directory"""
-        static_output = self.site_root / 'static'
-        
-        # Create static directory if it doesn't exist
-        if not static_output.exists():
-            print(f"Creating static directory: {static_output}")
-            static_output.mkdir(parents=True, exist_ok=True)
-        
-        # Create subdirectories if they don't exist
-        (static_output / 'css').mkdir(exist_ok=True)
-        (static_output / 'js').mkdir(exist_ok=True)
-        (static_output / 'images').mkdir(exist_ok=True)
-        
-        # Copy files only if they don't exist or are newer
-        if self.static_dir.exists():
-            for item in self.static_dir.rglob('*'):
-                if item.is_file():
-                    rel_path = item.relative_to(self.static_dir)
-                    dest_path = static_output / rel_path
-                    
-                    # Copy if destination doesn't exist or source is newer
-                    if not dest_path.exists() or item.stat().st_mtime > dest_path.stat().st_mtime:
-                        dest_path.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(item, dest_path)
-                        print(f"Copied static file: {rel_path}")
-        else:
-            print(f"Warning: Static directory {self.static_dir} does not exist")
-        
-        print(f"Static files ready in {static_output}")
-    
     def load_media_data(self) -> Dict[str, Any]:
         """Load and process all media data"""
         print("Loading media data...")
@@ -855,20 +807,14 @@ class HTMLGenerator:
         for item in all_media_items:
             print(f"Processing: {item.title}")
             
-            # Check for .fallback flag and retry metadata if present
+            # Placeholder metadata (no TMDB match yet): retry the match, unless the
+            # user set a TMDB id, which always wins
             media_dir = Path(item.path)
-            fallback_file = media_dir / ".fallback"
-            if fallback_file.exists():
-                print(f"Found fallback flag for {item.title}, retrying metadata fetch (blank slate)...")
-                # Blank slate: remove stale NFO + images so fresh ones are written
-                for stale in ('movie.nfo', 'tvshow.nfo', 'poster.jpg', 'fanart.jpg'):
-                    p = media_dir / stale
-                    if p.exists():
-                        try:
-                            p.unlink()
-                        except Exception:
-                            pass
-
+            state = self.store.state(media_dir)
+            if state.get('fallback') and state.get('tmdb_id'):
+                self.store.update_state(media_dir, fallback=None)
+            if state.get('fallback') and not state.get('tmdb_id'):
+                print(f"Retrying TMDB match for {item.title}...")
                 # Build candidate search titles: folder name first (usually cleaner),
                 # then the parsed item.title as fallback. Strip a trailing "(YYYY)".
                 folder_name = media_dir.name
@@ -901,14 +847,11 @@ class HTMLGenerator:
                         break
 
                 if retry_metadata:
-                    print(f"Successfully fetched real metadata for {item.title}")
+                    print(f"Found TMDB metadata for {item.title}")
                     self.metadata_manager.save_metadata(retry_metadata, item.path)
-                    fallback_file.unlink()
-                    print(f"Removed fallback flag for {item.title}")
                     metadata = retry_metadata
                 else:
-                    print(f"Still no metadata available for {item.title}, keeping fallback")
-                    metadata = self.metadata_manager.load_metadata(item.path)
+                    metadata = metadata_by_path[item.path]
             else:
                 metadata = metadata_by_path[item.path]
             
@@ -928,23 +871,6 @@ class HTMLGenerator:
                 if series_metadata and getattr(series_metadata, 'tmdb_id', None):
                     metadata = series_metadata
                     print(f"Found series TMDB ID {series_metadata.tmdb_id} for {item.title}")
-                else:
-                    # If TMDB fails but we already have fallback metadata, keep it
-                    if hasattr(metadata, 'poster_url') and metadata.poster_url == '/static/images/no_poster.jpg':
-                        print(f"Keeping fallback metadata for series: {item.title}")
-                    else:
-                        # Try to read TMDB ID from .tmdbId file directly
-                        tmdb_id_file = Path(item.path) / '.tmdbId'
-                        if tmdb_id_file.exists():
-                            try:
-                                with open(tmdb_id_file, 'r') as f:
-                                    tmdb_id = int(f.read().strip())
-                                # Create a minimal metadata object with the TMDB ID
-                                if hasattr(metadata, 'tmdb_id'):
-                                    metadata.tmdb_id = tmdb_id
-                                print(f"Read TMDB ID {tmdb_id} from .tmdbId file for {item.title}")
-                            except Exception as e:
-                                print(f"Error reading .tmdbId file: {e}")
             
             if not metadata:
                 # Create metadata based on type
@@ -964,29 +890,16 @@ class HTMLGenerator:
                 if metadata:
                     self.metadata_manager.save_metadata(metadata, item.path)
             else:
-                # Metadata was loaded (possibly from .tmdbId file), check if we need to download images
-                media_dir = Path(item.path)
-                poster_exists = (media_dir / "poster.jpg").exists()
-                fanart_exists = (media_dir / "fanart.jpg").exists()
-                
-                # Download missing images if metadata has URLs
-                if not poster_exists or not fanart_exists:
+                # Download missing images
+                if not (self.store.find(media_dir, 'poster.jpg') and self.store.find(media_dir, 'fanart.jpg')):
                     print(f"Downloading missing images for {item.title}...")
                     self.metadata_manager.save_metadata(metadata, item.path)
-                    
-                    # Update .added_at timestamp to reflect the update
-                    from datetime import datetime
-                    added_at_file = media_dir / ".added_at"
-                    added_at = datetime.now().isoformat()
-                    try:
-                        added_at_file.write_text(added_at, encoding='utf-8')
-                        print(f"Updated .added_at: {added_at}")
-                    except Exception as e:
-                        print(f"Error updating .added_at: {e}")
 
             # Copy embedded text subtitles to .vtt only for directly playable files:
             # for transcoded (HLS) files the player reads embedded streams live.
             video_paths = [vf.path for vf in item.video_files]
+            store_dir = self.store.dir(item.path)
+            store_dir.mkdir(parents=True, exist_ok=True)
             embedded_languages = set()
             for vp in video_paths:
                 sub_streams = self._streams(vp, 'subtitle')
@@ -995,7 +908,7 @@ class HTMLGenerator:
                     for s in sub_streams if s.get('codec_name') in self.subtitle_manager.TEXT_SUBTITLE_CODECS
                 )
                 if sub_streams and self._is_direct_playable(vp):
-                    self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, Path(item.path), sub_streams)
+                    self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, store_dir, sub_streams)
             self._refresh_subtitle_files(item)
 
             # Download missing subtitles from OpenSubtitles (movies only)
@@ -1010,6 +923,7 @@ class HTMLGenerator:
                     try:
                         self.subtitle_manager.ensure_subtitles_for_movie(
                             media_directory=Path(item.path),
+                            store_directory=store_dir,
                             video_files=video_paths,
                             title=item.title,
                             year=item.year,
@@ -1021,7 +935,12 @@ class HTMLGenerator:
                         self._refresh_subtitle_files(item)
                     except Exception:
                         pass
+            for sub in store_dir.glob('*.vtt'):
+                self.store.publish(item.path, sub.name)
             
+            if metadata:
+                self.metadata_manager.write_title_nfo(metadata, media_dir)
+
             # Process media item
             items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
 
@@ -1053,7 +972,7 @@ class HTMLGenerator:
             m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', name)
             lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower()) if m else 'undefined'
             tracks.append({
-                'path': "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/"),
+                'path': self._file_url(sub),
                 'lang': lang,
                 'label': self.subtitle_manager.create_subtitle_label(lang, False),
             })
@@ -1077,61 +996,19 @@ class HTMLGenerator:
         progress_percent = progress.get('percent', 0)
         resume_position = progress.get('position', 0)
         
-        # Determine poster URL
-        poster_url = None
-        # Check for downloaded poster in media folder first
-        media_poster = Path(item.path) / "poster.jpg"
-        if media_poster.exists():
-            rel_path = os.path.relpath(str(media_poster), self.site_root)
-            poster_url = "/" + rel_path.replace(os.sep, "/")
-        elif hasattr(metadata, 'poster_url') and metadata.poster_url:
-            if metadata.poster_url.startswith('/static/images/'):
-                # Use fallback poster URL directly
-                poster_url = metadata.poster_url
-            else:
-                # Use TMDB poster URL as fallback
-                poster_url = f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
+        # Poster/fanart: the media folder's (user/Kodi) first, then the store
+        poster = self.store.find(item.path, 'poster.jpg')
+        fanart = self.store.find(item.path, 'fanart.jpg')
+        if poster:
+            poster_url = self._image_url(poster)
+        elif getattr(metadata, 'poster_url', None):
+            # Placeholder (/static/images/...) or not downloaded yet (TMDB)
+            poster_url = metadata.poster_url if metadata.poster_url.startswith('/static/images/') else f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
         else:
-            # Use placeholder if no poster available
             poster_url = "/static/images/no-poster.jpg"
-
-        fanart_url = None
-        media_fanart = Path(item.path) / "fanart.jpg"
-        if media_fanart.exists():
-            rel_path = os.path.relpath(str(media_fanart), self.site_root)
-            fanart_url = "/" + rel_path.replace(os.sep, "/")
-
-        # Add cache-busting parameters to local images using .added_at timestamp
-        cache_param = ""
-        try:
-            added_at_file = Path(item.path) / ".added_at"
-            if added_at_file.exists():
-                added_at = added_at_file.read_text(encoding='utf-8').strip()
-                if added_at:
-                    # Convert to timestamp for cache-busting
-                    from datetime import datetime
-                    try:
-                        dt = datetime.fromisoformat(added_at.replace('Z', '+00:00'))
-                        timestamp = int(dt.timestamp())
-                        cache_param = f"?v={timestamp}"
-                    except Exception:
-                        # Fallback to simple hash if timestamp parsing fails
-                        cache_param = f"?v={hash(added_at)}"
-        except Exception:
-            pass
-
-        # Apply cache-busting to local images
-        if media_poster.exists() and cache_param:
-            poster_url += cache_param
-        if media_fanart.exists() and cache_param:
-            fanart_url += cache_param
-
-        # Video player poster should work offline: only use local fanart/poster.
-        video_poster_url = None
-        if media_fanart.exists():
-            video_poster_url = fanart_url
-        elif media_poster.exists():
-            video_poster_url = poster_url
+        fanart_url = self._image_url(fanart) if fanart else None
+        # Video player poster should work offline: only local fanart/poster
+        video_poster_url = fanart_url or (poster_url if poster else None)
 
         crew_list = getattr(metadata, 'crew', []) if metadata else []
         crew_by_job: Dict[str, List[Dict[str, str]]] = {}
@@ -1254,6 +1131,7 @@ class HTMLGenerator:
             
         processed = {
             'id': item_id,
+            'dir': item.path,  # title folder on disk (any source)
             'title': display_title,  # Use TMDB title when available
             'year': display_year,
             'type': 'series' if item.is_series else 'movie',
@@ -1291,7 +1169,7 @@ class HTMLGenerator:
             'video_files': [
                 {
                     'filename': vf.filename,
-                    'path': "/" + quote(os.path.relpath(vf.path, self.site_root / "media").replace(os.sep, "/"), safe="/"),
+                    'path': "/" + quote(sources.virtual(vf.path), safe="/"),  # media API path
                     'size': vf.size,
                     'format': vf.format,
                     'season': vf.season,
@@ -1306,7 +1184,7 @@ class HTMLGenerator:
                 for vf in item.video_files
             ],
             'subtitle_files': [
-                "/" + os.path.relpath(sub, self.site_root).replace(os.sep, "/")
+                self._file_url(sub)
                 for sub in item.subtitle_files
             ],
             'subtitle_tracks': [],
@@ -1391,150 +1269,156 @@ class HTMLGenerator:
 
         return processed
     
-    def generate_index_page(self, media_data: Dict[str, Any]):
-        """Generate main index page"""
-        template = self.jinja_env.get_template('index.html')
-        
-        # Get recent items (by added_at if present)
-        recent_items = sorted(
-            media_data['media_items'],
-            key=lambda x: x.get('added_at') or '',
-            reverse=True
-        )[:5]
-        
-        # Get continue watching items
-        continue_watching = [
-            item for item in media_data['media_items'] 
-            if item['progress_percent'] > 0 and not item['watched']
-        ][:5]
-        
-        html = template.render(
-            media_items=media_data['media_items'],
-            recent_items=recent_items,
-            continue_watching=continue_watching,
-            genres=media_data['genres'],
-            years=media_data['years'],
-            filters={'type': '', 'genre': '', 'year': ''},
-            query='',
-            page_title="Media Library",
-            version=self.get_version()
-        )
-        
-        # Write HTML file (overwrite if exists)
-        try:
-            with open(self.site_root / 'index.html', 'w', encoding='utf-8') as f:
-                f.write(html)
-            print("Generated: index.html")
-        except OSError as e:
-            print(f"Error writing index.html: {e}")
-            # Try to remove and recreate
-            index_path = self.site_root / 'index.html'
-            if index_path.exists():
-                index_path.unlink()
-            with open(index_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print("Generated: index.html (recreated)")
-    
-    def generate_movies_page(self, media_data: Dict[str, Any]):
-        """Generate movies page"""
-        template = self.jinja_env.get_template('index.html')
-        
-        movies = [item for item in media_data['media_items'] if item['type'] == 'movie']
-        
-        html = template.render(
-            media_items=movies,
-            genres=media_data['genres'],
-            years=media_data['years'],
-            filters={'type': 'movie', 'genre': '', 'year': ''},
-            query='',
-            page_title="Movies",
-            page_type="movies",
-            version=self.get_version()
-        )
-        
-        # Write HTML file (overwrite if exists)
-        try:
-            with open(self.site_root / 'movies.html', 'w', encoding='utf-8') as f:
-                f.write(html)
-            print("Generated: movies.html")
-        except OSError as e:
-            print(f"Error writing movies.html: {e}")
-            # Try to remove and recreate
-            movies_path = self.site_root / 'movies.html'
-            if movies_path.exists():
-                movies_path.unlink()
-            with open(movies_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print("Generated: movies.html (recreated)")
-    
-    def generate_series_page(self, media_data: Dict[str, Any]):
-        """Generate TV series page"""
-        template = self.jinja_env.get_template('index.html')
-        
-        series = [item for item in media_data['media_items'] if item['type'] == 'series']
-        
-        html = template.render(
-            media_items=series,
-            genres=media_data['genres'],
-            years=media_data['years'],
-            filters={'type': 'series', 'genre': '', 'year': ''},
-            query='',
-            page_title="TV Series",
-            page_type="series",
-            version=self.get_version()
-        )
-        
-        # Write HTML file (overwrite if exists)
-        try:
-            with open(self.site_root / 'series.html', 'w', encoding='utf-8') as f:
-                f.write(html)
-            print("Generated: series.html")
-        except OSError as e:
-            print(f"Error writing series.html: {e}")
-            # Try to remove and recreate
-            series_path = self.site_root / 'series.html'
-            if series_path.exists():
-                series_path.unlink()
-            with open(series_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print("Generated: series.html (recreated)")
-    
-    def _generate_item_pages(self, item: Dict):
-        """Generate the page(s) of one processed media item"""
-        item_type = "Series" if item['type'] == 'series' else "Movie"
-        self.emit_status('generating', f'Generating {item_type}: {item["title"]} ({item.get("year", "N/A")})')
-        if item['type'] == 'series':
-            self._generate_series_pages(item, self.jinja_env.get_template('series.html'))
+    # ----- Library in memory, pages rendered on request -------------------------
+
+    def build_library(self) -> Dict[str, Any]:
+        """(Re)scan the library and keep everything the pages need in memory.
+        Pages are rendered from it on request (render_page); nothing is written."""
+        with self._lock:
+            # Re-read roles + user role overrides so edits apply without a restart
+            self._role_settings_cache = None
+            media_data = self.load_media_data()
+            for item in media_data['media_items']:
+                if item['type'] == 'series':
+                    self._prepare_series(item)
+            # Swapped in one assignment, so requests see the old or the new library
+            self.library = {
+                'data': media_data,
+                'items': {(item['type'], item['id']): item for item in media_data['media_items']},
+                'search_index': json.dumps({item['id']: item['search_text'] for item in media_data['media_items']}),
+                'version': str(int(time.time())),  # cache-busting for static assets
+                'pages': {},                        # rendered HTML per path
+            }
+            print(f"Library ready: {len(media_data['media_items'])} items")
+            return media_data
+
+    def _prepare_series(self, item: Dict):
+        """Group a series' episodes by season with TMDB episode data and images."""
+        episodes_by_season = {}
+        for video_file in item.get('video_files', []):
+            episodes_by_season.setdefault(video_file.get('season', 1), []).append(video_file)
+        for episodes in episodes_by_season.values():
+            episodes.sort(key=lambda x: x.get('episode', 0))
+        # Seasons ascending, 0 (Extras) last
+        episodes_by_season = dict(sorted(episodes_by_season.items(), key=lambda x: (x[0] == 0, x[0])))
+
+        series_tmdb_id = item.get('tmdb_id')
+        series_metadata = None
+        if not series_tmdb_id or not item.get('cast') or not item.get('crew') or not item.get('year'):
+            series_metadata = self.metadata_manager.create_series_metadata(item['title'], item.get('year'))
+        if series_metadata:
+            series_tmdb_id = series_tmdb_id or series_metadata.tmdb_id
+            if not item.get('cast'):
+                item['cast'] = series_metadata.cast or []
+            if not item.get('crew'):
+                item['crew'] = series_metadata.crew or []
+            if not item.get('year') and (series_metadata.premiered or '')[:4].isdigit():
+                item['year'] = int(series_metadata.premiered[:4])
+
+        for season, episodes in episodes_by_season.items():
+            for episode in episodes:
+                if season == 0:
+                    # Extras: local files don't map to TMDB specials; use the cleaned filename
+                    episode['title'] = re.sub(r'[._]+', ' ', Path(episode.get('filename', '')).stem).strip()
+                elif series_tmdb_id:
+                    episode_data = self.metadata_manager.get_episode_details_tmdb(series_tmdb_id, season, episode.get('episode', 1))
+                    if episode_data:
+                        meta = self.metadata_manager._parse_tmdb_episode(episode_data)
+                        if self.store.kodi:
+                            nfo = Path(episode['file_path']).with_suffix('.nfo')
+                            self.metadata_manager.write_nfo(nfo, self.metadata_manager.generate_episode_nfo(meta))
+                        episode.update({
+                            'title': meta.title,
+                            'plot': meta.plot,
+                            'rating': meta.rating,
+                            'air_date': meta.air_date,
+                            'still_url': meta.still_url,
+                            'tmdb_id': meta.tmdb_id,
+                        })
+                episode['thumb_url'] = self._episode_thumb_url(episode)
+        item['episodes_by_season'] = episodes_by_season
+
+    def _episode_thumb_url(self, episode: Dict) -> Optional[str]:
+        """URL of the episode image: `<video>-thumb.*` (Kodi naming) from the video's
+        folder or the store, else the TMDB still downloaded into the store.
+        None when there is none."""
+        video = Path(episode['file_path'])
+        names = [f"{video.stem}-thumb{ext}" for ext in ('.jpg', '.jpeg', '.png', '.webp')]
+        thumb = next(filter(None, (self.store.find(video.parent, n) for n in names)), None)
+        if thumb is None:
+            if not episode.get('still_url'):
+                return None
+            thumb = self.store.path(video.parent, names[0])
+            if not self.metadata_manager.download_image(episode['still_url'], thumb):
+                return None
+            self.store.publish(video.parent, names[0])
+        return self._image_url(thumb)
+
+    def render_page(self, path: str) -> Optional[str]:
+        """HTML for a decoded URL path (/index.html, /media/series/<id>/s01e02.html, ...);
+        None if there is no such page. A placeholder while the first build runs."""
+        library = self.library
+        if library is None:
+            return LOADING_PAGE
+        html = library['pages'].get(path)
+        if html is None:
+            html = self._render(library, path)
+            if html is not None:
+                library['pages'][path] = html
+        return html
+
+    def _render(self, library: Dict, path: str) -> Optional[str]:
+        version = library['version']
+        if path in ('/', '/index.html', '/movies.html', '/series.html'):
+            return self._index_page_html(library['data'], path, version)
+
+        parts = path.strip('/').split('/')
+        if len(parts) not in (3, 4) or parts[0] != 'media' or parts[1] not in ('movies', 'series'):
+            return None
+        item = library['items'].get(('movie' if parts[1] == 'movies' else 'series', parts[2]))
+        page = parts[3] if len(parts) == 4 else 'index.html'
+        if item is None:
+            return None
+        if page == 'index.html':
+            if item['type'] == 'movie':
+                return self._movie_page_html(item, version)
+            return self._series_index_html(item, version)
+        m = re.fullmatch(r's(\d+)e(\d+)\.html', page)
+        if item['type'] != 'series' or not m:
+            return None
+        season, number = int(m.group(1)), int(m.group(2))
+        episodes = item['episodes_by_season'].get(season, [])
+        episode = next((ep for ep in episodes if ep.get('episode') == number), None)
+        if episode is None:
+            return None
+        return self._episode_page_html(item, season, episode, episodes, version)
+
+    def _index_page_html(self, media_data: Dict[str, Any], path: str, version: str) -> str:
+        """Library overview: all items, or only movies / series."""
+        items = media_data['media_items']
+        page_type = {'/movies.html': 'movie', '/series.html': 'series'}.get(path, '')
+        context = {}
+        if page_type:
+            items = [item for item in items if item['type'] == page_type]
+            context = {'page_type': 'movies' if page_type == 'movie' else 'series'}
         else:
-            self._generate_movie_page(item, self.jinja_env.get_template('movie.html'))
+            context = {
+                'recent_items': sorted(items, key=lambda x: x.get('added_at') or '', reverse=True)[:5],
+                'continue_watching': [i for i in items if i['progress_percent'] > 0 and not i['watched']][:5],
+            }
+        return self.jinja_env.get_template('index.html').render(
+            media_items=items,
+            genres=media_data['genres'],
+            years=media_data['years'],
+            filters={'type': page_type, 'genre': '', 'year': ''},
+            query='',
+            page_title={'movie': 'Movies', 'series': 'TV Series'}.get(page_type, 'Media Library'),
+            version=version,
+            **context,
+        )
 
-    def generate_media_pages(self, media_data: Dict[str, Any], specific_folder: Optional[str] = None):
-        """Generate individual media pages in their respective media folders.
-
-        With `specific_folder`, only the first exact (else partial) id match is generated.
-        """
-        if specific_folder:
-            needle = specific_folder.lower()
-            items = media_data['media_items']
-            match = (next((i for i in items if i['id'] == specific_folder), None)
-                     or next((i for i in items if needle in i['id'].lower() or i['id'].lower() in needle), None))
-            if match:
-                self._generate_item_pages(match)
-                return
-            logger.warning(f"Could not find matching folder for '{specific_folder}', generating all")
-
-        for item in media_data['media_items']:
-            self._generate_item_pages(item)
-        self.emit_status('generating', {'message': f'Generation complete.', 'showNotification': True})
-    
-    def _generate_movie_page(self, item: Dict, template):
-        """Generate movie page (existing structure)"""
-        # Create HTML in media/movies folder
-        media_dir = Path('media') / 'movies' / item['id']
-        media_dir.mkdir(parents=True, exist_ok=True)
-        page_path = media_dir / 'index.html'
-        
-        html = template.render(
+    def _movie_page_html(self, item: Dict, version: str) -> str:
+        return self.jinja_env.get_template('movie.html').render(
             media_id=item['id'],
             title=item['title'],
             year=item['year'],
@@ -1562,11 +1446,10 @@ class HTMLGenerator:
             subtitle_files=item['subtitle_files'],
             subtitle_tracks=item.get('subtitle_tracks', []),
             original_language=item.get('original_language', ''),
-            preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
+            preferred_subtitle_languages=self._preferred_subtitle_languages(),
             fanart_url=item.get('fanart_url'),
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
-            # Additional movie metadata
             budget=item.get('budget'),
             revenue=item.get('revenue'),
             tagline=item.get('tagline'),
@@ -1576,139 +1459,11 @@ class HTMLGenerator:
             spoken_languages=item.get('spoken_languages', []),
             production_companies=item.get('production_companies', []),
             production_countries=item.get('production_countries', []),
-            version=self.get_version()
+            version=version,
         )
-        
-        # Write HTML file (overwrite if exists)
-        try:
-            with open(page_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {page_path}")
-        except (OSError, IOError, PermissionError) as e:
-            print(f"Error writing {page_path}: {e}")
-            # Try to remove and recreate
-            if page_path.exists():
-                page_path.unlink()
-            with open(page_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {page_path} (recreated)")
-        except Exception as e:
-            print(f"Unexpected error writing {page_path}: {e}")
-            # Last resort: try to remove and recreate
-            if page_path.exists():
-                page_path.unlink()
-            with open(page_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {page_path} (recreated after unexpected error)")
-    
-    def _generate_series_pages(self, item: Dict, series_template):
-        """Generate series pages with proper season folders and episode metadata"""
-        series_dir = self.site_root / 'media' / 'series' / item['id']
-        series_dir.mkdir(parents=True, exist_ok=True)
-        
-        # Use the passed item (which should have cast/crew data) instead of creating new data
-        # Group episodes by season from the passed item
-        episodes_by_season = {}
-        for video_file in item.get('video_files', []):
-            season = video_file.get('season', 1)
-            if season not in episodes_by_season:
-                episodes_by_season[season] = []
-            episodes_by_season[season].append(video_file)
-        
-        # Sort episodes within each season
-        for season in episodes_by_season:
-            episodes_by_season[season].sort(key=lambda x: x.get('episode', 0))
-        
-        # Sort seasons with 0 (Extras) at the end
-        episodes_by_season = dict(
-            sorted(episodes_by_season.items(), key=lambda x: (x[0] == 0, x[0])))
-        
-        # Fetch episode metadata from TMDB
-        metadata_manager = self.metadata_manager
-        series_tmdb_id = item.get('tmdb_id')
-        
-        # If no series TMDB ID, try to find it by searching
-        if not series_tmdb_id:
-            series_metadata = metadata_manager.create_series_metadata(item['title'], item['year'])
-            if series_metadata and hasattr(series_metadata, 'tmdb_id') and series_metadata.tmdb_id:
-                series_tmdb_id = series_metadata.tmdb_id
-        
-        if series_tmdb_id:
-            for season, episodes in episodes_by_season.items():
-                if season == 0:
-                    # Use cleaned filename as title for extras
-                    for episode in episodes:
-                        episode['title'] = re.sub(r'[._]+', ' ', Path(episode.get('filename', '')).stem).strip()
-                    continue  # Skip TMDB fetch for Extras — local files don't map to TMDB specials
-                for episode in episodes:
-                    episode_num = episode.get('episode', 1)
-                    episode_data = metadata_manager.get_episode_details_tmdb(series_tmdb_id, season, episode_num)
-                    if episode_data:
-                        episode_metadata = metadata_manager._parse_tmdb_episode(episode_data)
-                        # Add metadata to episode dict
-                        episode.update({
-                            'title': episode_metadata.title,
-                            'plot': episode_metadata.plot,
-                            'rating': episode_metadata.rating,
-                            'air_date': episode_metadata.air_date,
-                            'still_url': episode_metadata.still_url,
-                            'tmdb_id': episode_metadata.tmdb_id
-                        })
-        
 
-        for episodes in episodes_by_season.values():
-            for episode in episodes:
-                episode['thumb_url'] = self._episode_thumb_url(episode)
-
-        # Generate main series index page (show info + episode list)
-        self._generate_series_index(item, series_dir, episodes_by_season, series_template)
-        
-        # Generate episode pages in series root
-        for season, episodes in episodes_by_season.items():
-            for episode in episodes:
-                episode_num = episode.get('episode', 1)
-                episode_file = series_dir / f"s{season:02d}e{episode_num:02d}.html"
-                self._generate_episode_page(item, season, episode, episodes, episode_file, series_template)
-
-    def _episode_thumb_url(self, episode: Dict) -> Optional[str]:
-        """URL of the episode image: a local `<video>-thumb.*` (Kodi naming), else the
-        TMDB still downloaded to `<video>-thumb.jpg`. None when neither exists."""
-        video = Path(episode['file_path'])
-        candidates = [video.with_name(f"{video.stem}-thumb{ext}") for ext in ('.jpg', '.jpeg', '.png', '.webp')]
-        thumb = next((c for c in candidates if c.exists()), None)
-        if thumb is None:
-            thumb = video.with_name(f"{video.stem}-thumb.jpg")
-            if not (episode.get('still_url') and self.metadata_manager.download_image(episode['still_url'], thumb)):
-                return None
-        return "/" + quote(os.path.relpath(thumb, self.site_root).replace(os.sep, "/"), safe="/")
-    
-    def _generate_series_index(self, item: Dict, series_dir: Path, episodes_by_season: Dict, series_template):
-        """Generate main series index page"""
-        # For now, use player template but could create a dedicated series template
-        page_path = series_dir / 'index.html'
-        
-        # Ensure we have series-level metadata (cast, crew) for the index page
-        # If the item doesn't have cast/crew, try to get it from series metadata
-        if not item.get('cast') or not item.get('crew'):
-            series_metadata = self.metadata_manager.create_series_metadata(item['title'], item.get('year'))
-            if series_metadata:
-                if not item.get('cast'):
-                    item['cast'] = getattr(series_metadata, 'cast', [])
-                if not item.get('crew'):
-                    item['crew'] = getattr(series_metadata, 'crew', [])
-                if not item.get('crew_by_job'):
-                    item['crew_by_job'] = getattr(series_metadata, 'crew_by_job', {})
-                
-                # Update year from TMDB metadata if we don't have one yet
-                if not item.get('year') or item.get('year') == 'N/A':
-                    premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
-                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
-                        try:
-                            item['year'] = int(premiered[:4])
-                        except Exception:
-                            pass
-        
-        html = series_template.render(
+    def _series_index_html(self, item: Dict, version: str) -> str:
+        return self.jinja_env.get_template('series.html').render(
             media_id=item['id'],
             title=item['title'],
             year=item['year'],
@@ -1732,55 +1487,22 @@ class HTMLGenerator:
             subtitle_files=item['subtitle_files'],
             subtitle_tracks=item.get('subtitle_tracks', []),
             original_language=item.get('original_language', ''),
-            preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
+            preferred_subtitle_languages=self._preferred_subtitle_languages(),
             fanart_url=item.get('fanart_url'),
             episodes_local=item.get('episodes_local', 0),
             episodes_total=item.get('episodes_total'),
-            episodes_by_season=episodes_by_season,
+            episodes_by_season=item['episodes_by_season'],
             is_series_index=True,
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
             card_roles=item.get('card_roles', []),
             details_roles=item.get('details_roles', []),
             similar_roles=item.get('similar_roles', []),
-            version=self.get_version()
+            version=version,
         )
-        
-        # Write HTML file (overwrite if exists)
-        try:
-            with open(page_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {page_path}")
-        except OSError as e:
-            print(f"Error writing {page_path}: {e}")
-            # Try to remove and recreate
-            if page_path.exists():
-                page_path.unlink()
-            with open(page_path, 'w', encoding='utf-8') as f:
-                f.write(html)
-            print(f"Generated: {page_path} (recreated)")
-    
-    def _generate_episode_page(self, item: Dict, season: int, episode: Dict, season_episodes: List[Dict], episode_file: Path, series_template):
-        """Generate individual episode page"""
-        # Get subtitle files for this episode
-        episode_subtitle_files = item.get('subtitle_files', [])
-        episode_subtitle_tracks = episode.get('subtitle_tracks', [])
-        
-        # Update year from TMDB metadata if we don't have one yet
-        if not item.get('year') or item.get('year') == 'N/A':
-            try:
-                series_metadata = self.metadata_manager.create_series_metadata(item['title'], item.get('year'))
-                if series_metadata:
-                    premiered = getattr(series_metadata, 'premiered', None) or getattr(series_metadata, 'release_date', None) or getattr(series_metadata, 'first_air_date', None)
-                    if premiered and isinstance(premiered, str) and len(premiered) >= 4 and premiered[:4].isdigit():
-                        try:
-                            item['year'] = int(premiered[:4])
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-        
-        # Create video file data from episode data (episode already has video details from _process_item_for_media_page)
+
+    def _episode_page_html(self, item: Dict, season: int, episode: Dict, season_episodes: List[Dict], version: str) -> str:
+        # The player's file entry, from the episode (which carries its video details)
         episode_video_files = [{
             'filename': episode.get('filename'),
             'path': episode.get('path'),
@@ -1792,137 +1514,55 @@ class HTMLGenerator:
             'resolution': episode.get('resolution'),
             'frame_rate': episode.get('video_bitrate'),  # Use video_bitrate as frame_rate equivalent
             'width': episode.get('width'),
-            'height': episode.get('height')
+            'height': episode.get('height'),
         }]
-        
-        try:
-            html = series_template.render(
-                media_id=item['id'],
-                title=item['title'],
-                year=item['year'],
-                type=item['type'],
-                is_series=item.get('is_series', False),
-                poster_url=item['poster_url'],
-                rating=item['rating'],
-                genres=item['genres'],
-                description=item['description'],
-                director=item['director'],
-                tmdb_id=item.get('tmdb_id'),
-                runtime=item['runtime'],
-                cast=item['cast'],
-                crew=item.get('crew', []),
-                spoken_languages=item.get('spoken_languages', []),
-                production_companies=item.get('production_companies', []),
-                production_countries=item.get('production_countries', []),
-                imdb_id=item.get('imdb_id'),
-                preferred_subtitle_languages=(self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']),
-                fanart_url=item.get('fanart_url'),
-                    current_season=season,
-                current_episode=episode.get('episode', 1),
-                current_episode_title=episode.get('title'),
-                current_episode_description=episode.get('plot'),
-                video_poster_url=episode.get('thumb_url') or item.get('video_poster_url'),
-                current_season_episodes=season_episodes,
-                is_episode_page=True,
-                similar_movies=item.get('similar_movies', []),
-                similar_series=item.get('similar_series', []),
-                card_roles=item.get('card_roles', []),
-                details_roles=item.get('details_roles', []),
-                similar_roles=item.get('similar_roles', []),
-                # Add missing video and subtitle data
-                video_files=episode_video_files,
-                subtitle_files=episode_subtitle_files,
-                subtitle_tracks=episode_subtitle_tracks,
-                version=self.get_version()
-            )
-            
-            # Write HTML file (overwrite if exists)
-            try:
-                with open(episode_file, 'w', encoding='utf-8') as f:
-                    f.write(html)
-                print(f"Generated: {episode_file}")
-            except OSError as e:
-                print(f"Error writing {episode_file}: {e}")
-                # Try to remove and recreate
-                if episode_file.exists():
-                    episode_file.unlink()
-                with open(episode_file, 'w', encoding='utf-8') as f:
-                    f.write(html)
-                print(f"Generated: {episode_file} (recreated)")
-        except Exception as e:
-            print(f"ERROR generating episode page {episode_file}: {e}")
-            import traceback
-            traceback.print_exc()
-    
-    def _clean_specific_folder(self, specific_folder: str):
-        """Clean existing HTML and NFO files for specific folder"""
-        print(f"Cleaning existing files for: {specific_folder}")
-        
-        # Find the media item that matches the specific folder
-        media_items = self.crawler.get_media_library()
-        matching_items = [item for item in media_items if specific_folder.lower() in str(item.path).lower()]
-        
-        for item in matching_items:
-            # Create the same ID structure as in load_media_data
-            item_id = f"{item.title} ({item.year})" if item.year else item.title
-            # Delete HTML files
-            media_dir = self.site_root / 'media' / ('movies' if not item.is_series else 'series') / item_id
-            if media_dir.exists():
-                html_file = media_dir / 'index.html'
-                if html_file.exists():
-                    print(f"Deleting: {html_file}")
-                    html_file.unlink()
-                
-                # Delete NFO files
-                nfo_file = media_dir / ('movie.nfo' if not item.is_series else 'tvshow.nfo')
-                if nfo_file.exists():
-                    print(f"Deleting: {nfo_file}")
-                    nfo_file.unlink()
-    
-    def generate_all(self, specific_folder: Optional[str] = None) -> Dict[str, Any]:
-        """Reprocess the whole library and generate all HTML pages.
+        return self.jinja_env.get_template('series.html').render(
+            media_id=item['id'],
+            title=item['title'],
+            year=item['year'],
+            type=item['type'],
+            is_series=item.get('is_series', False),
+            poster_url=item['poster_url'],
+            rating=item['rating'],
+            genres=item['genres'],
+            description=item['description'],
+            director=item['director'],
+            tmdb_id=item.get('tmdb_id'),
+            runtime=item['runtime'],
+            cast=item['cast'],
+            crew=item.get('crew', []),
+            spoken_languages=item.get('spoken_languages', []),
+            production_companies=item.get('production_companies', []),
+            production_countries=item.get('production_countries', []),
+            imdb_id=item.get('imdb_id'),
+            preferred_subtitle_languages=self._preferred_subtitle_languages(),
+            fanart_url=item.get('fanart_url'),
+            current_season=season,
+            current_episode=episode.get('episode', 1),
+            current_episode_title=episode.get('title'),
+            current_episode_description=episode.get('plot'),
+            video_poster_url=episode.get('thumb_url') or item.get('video_poster_url'),
+            current_season_episodes=season_episodes,
+            is_episode_page=True,
+            similar_movies=item.get('similar_movies', []),
+            similar_series=item.get('similar_series', []),
+            card_roles=item.get('card_roles', []),
+            details_roles=item.get('details_roles', []),
+            similar_roles=item.get('similar_roles', []),
+            video_files=episode_video_files,
+            subtitle_files=item.get('subtitle_files', []),
+            subtitle_tracks=episode.get('subtitle_tracks', []),
+            version=version,
+        )
 
-        When `specific_folder` is given, only that media's individual page is
-        rebuilt, but the overview/index pages (index.html, movies.html,
-        series.html) are always rebuilt from the FULL library so
-        newly added media actually shows up on the home page.
-        """
-        with self._lock:
-            print("Starting HTML generation...")
+    def _preferred_subtitle_languages(self) -> List[str]:
+        return self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']
 
-            # Always re-read roles + user role overrides from disk so edits to
-            # config.yaml or user/role_settings.json take effect without
-            # restarting the server.
-            self._role_settings_cache = None
 
-            # Delete existing files for specific folder if provided
-            if specific_folder:
-                self._clean_specific_folder(specific_folder)
-
-            media_data = self.load_media_data()
-            self.copy_static_files()
-
-            print("Generating pages...")
-            self.update_index_only(media_data)
-            # generate_media_pages filters internally when specific_folder is set
-            self.generate_media_pages(media_data, specific_folder)
-
-            print("HTML generation complete!")
-            return media_data
-
-    def update_index_only(self, media_data: Optional[Dict[str, Any]] = None):
-        """Update only the index pages"""
-        if media_data is None:
-            media_data = self.load_media_data()
-        # Search text per card (cast, crew, plot, ...), fetched once by core.js
-        search_index = {item['id']: item['search_text'] for item in media_data['media_items']}
-        (self.site_root / 'search-index.json').write_text(json.dumps(search_index), encoding='utf-8')
-        self.generate_index_page(media_data)
-        self.generate_movies_page(media_data)
-        self.generate_series_page(media_data)
-        print("Index pages updated!")
+# Served until the first library build finishes (server start)
+LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2">
+<title>Nerdflix</title></head><body style="background:#141414;color:#aaa;font-family:sans-serif;
+display:flex;align-items:center;justify-content:center;height:100vh;margin:0">Loading library…</body></html>"""
 
 if __name__ == "__main__":
-    # Test HTML generation
-    generator = HTMLGenerator()
-    generator.generate_all()
+    HTMLGenerator().build_library()

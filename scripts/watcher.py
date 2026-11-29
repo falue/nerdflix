@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Filesystem Watcher
-Maps filesystem changes to title folders (media/<movies|series>/<name>) and
-regenerates the library once those folders settle.
+Maps filesystem changes to title folders (one subfolder of a media source,
+see scripts/sources.py) and rebuilds the library once those folders settle.
 """
 
 import os
@@ -14,6 +14,8 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 import yaml
 from datetime import datetime
+
+from scripts import sources
 
 
 class MediaFileHandler(FileSystemEventHandler):
@@ -54,9 +56,8 @@ class MediaWatcher:
         # .vtt is excluded: the generator writes extracted/downloaded .vtt files itself.
         self.watched_formats = self.video_formats | (set(self.config['subtitle_formats']) - {'vtt'})
 
-        self.media_root = Path(self.config['server']['media_root'])
-        self.media_root_real = os.path.realpath(self.media_root)
         self.observer = None
+        self.handler = MediaFileHandler(self)
         self.running = False
         self.media_manager = None
         self.last_scan_time = None
@@ -73,20 +74,29 @@ class MediaWatcher:
         if not self.watching_enabled:
             print("File watching is disabled")
             return
-        if not self.media_root.exists():
-            print(f"Media directory {self.media_root} does not exist")
-            return
-
         self.running = True
-        # Baseline: the library was just generated.
+        # Baseline: the library was just built.
         self.signatures = {f: self._signature(f) for f in self._title_folders()}
 
         self.observer = Observer()
-        self.observer.schedule(MediaFileHandler(self), str(self.media_root), recursive=True)
         self.observer.start()
+        self.refresh_sources()
         threading.Thread(target=self._worker, daemon=True).start()
         threading.Thread(target=self._scan_loop, daemon=True).start()
-        print(f"Started media watcher for {self.media_root} (safety scan every {self.scan_interval}s)")
+        print(f"Started media watcher (safety scan every {self.scan_interval}s)")
+
+    def refresh_sources(self):
+        """Watch exactly the reachable sources (after a settings change or a
+        drive coming or going)."""
+        if self.observer is None:
+            return
+        self.observer.unschedule_all()
+        for source in sources.all_sources():
+            if sources.is_available(source):
+                try:
+                    self.observer.schedule(self.handler, str(source.path), recursive=True)
+                except OSError as e:
+                    print(f"Cannot watch {source.path}: {e}")
 
     def stop(self):
         self.running = False
@@ -103,11 +113,12 @@ class MediaWatcher:
 
     # ----- event mapping ---------------------------------------------------
     def _title_folder(self, path: str) -> Optional[Path]:
-        """media/<movies|series>/<name> containing `path`, or None."""
-        parts = Path(os.path.relpath(os.path.realpath(path), self.media_root_real)).parts
-        if len(parts) < 2 or parts[0] not in ('movies', 'series') or parts[1].startswith('.'):
+        """Title folder (a source's subfolder) containing `path`, or None."""
+        found = sources.locate(path)
+        if found is None or not found[1].parts or found[1].parts[0].startswith('.'):
             return None
-        return self.media_root / parts[0] / parts[1]
+        source, rel = found
+        return Path(source.path) / rel.parts[0]
 
     def on_path_event(self, path: str, is_directory: bool):
         folder = self._title_folder(path)
@@ -183,10 +194,9 @@ class MediaWatcher:
                 print(f"Error processing {folders}: {e}")
 
     def _title_folders(self):
-        for kind in ('movies', 'series'):
-            kind_dir = self.media_root / kind
-            if kind_dir.is_dir():
-                for p in kind_dir.iterdir():
+        for source in sources.all_sources():
+            if sources.is_available(source):
+                for p in Path(source.path).iterdir():
                     if p.is_dir() and not p.name.startswith('.'):
                         yield p
 
@@ -233,24 +243,11 @@ class MediaManager:
         print(f"Updating {names}")
         self._status('generating', f'Updating {names}...')
         try:
-            media_data = self.generator.generate_all()
-            present = {item['id'] for item in media_data['media_items']}
-            for f in folders:
-                if f.name not in present:
-                    self._remove_pages(f)
-                elif self.transcoder and self.transcoder.enabled:
-                    item = self.crawler.scan_media_directory(f)
-                    if item:
-                        self.transcoder.process_media_library([item])
+            self.generator.build_library()
+            if self.transcoder and self.transcoder.enabled:
+                items = [self.crawler.scan_media_directory(f) for f in folders if f.is_dir()]
+                self.transcoder.process_media_library([i for i in items if i])
             self._status('idling', f'Updated {names} - reload to see changes')
         except Exception as e:
             print(f"Error updating {names}: {e}")
             self._status('error', f'Error updating {names}: {e}')
-
-    @staticmethod
-    def _remove_pages(folder: Path):
-        """Delete generated pages left in a folder that no longer holds videos."""
-        if not folder.is_dir():
-            return
-        for page in [folder / 'index.html', *folder.glob('s[0-9][0-9]e[0-9][0-9].html')]:
-            page.unlink(missing_ok=True)
