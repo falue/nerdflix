@@ -967,8 +967,10 @@ class MediaLibrary {
             mediaGrid.classList.add('wheel-of-the-worst');
         }
 
+        // Each pick stays up a little longer than the previous one; the final
+        // pick gets the longest stay, so it is the one the shake settles on.
         for(let dice = 0; dice < diceRolls; dice++) {
-            let duration = 444/(diceRolls-(dice+1));
+            let duration = 444/(diceRolls-dice);
             let isFinalRoll = (dice === diceRolls - 1);
             let currentPickMediaId = this.pickRandomMovie(unwatchedItems, isFinalRoll);
             console.log("currentPickMediaId", currentPickMediaId);
