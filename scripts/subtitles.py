@@ -15,11 +15,53 @@ import json
 import time
 import requests
 
+class SubtitleError(Exception):
+    """An OpenSubtitles search or download failed; the message says why."""
+
+
 class SubtitleManager:
     """Manages subtitle files and conversion"""
 
     # Subtitle codecs convertible to WebVTT (image-based ones like PGS are not)
     TEXT_SUBTITLE_CODECS = {'subrip', 'srt', 'webvtt', 'ass', 'ssa', 'mov_text'}
+
+    LANGUAGE_NAMES = {
+        'en': 'English',
+        'es': 'Spanish',
+        'fr': 'French',
+        'de': 'German',
+        'it': 'Italian',
+        'pt': 'Portuguese',
+        'ru': 'Russian',
+        'ja': 'Japanese',
+        'zh': 'Chinese',
+        'ko': 'Korean',
+        'ar': 'Arabic',
+        'hi': 'Hindi',
+        'sv': 'Swedish',
+        'no': 'Norwegian',
+        'da': 'Danish',
+        'fi': 'Finnish',
+        'nl': 'Dutch',
+        'pl': 'Polish',
+        'tr': 'Turkish',
+        'th': 'Thai',
+        'cs': 'Czech',
+        'hu': 'Hungarian',
+        'ro': 'Romanian',
+        'bg': 'Bulgarian',
+        'hr': 'Croatian',
+        'sr': 'Serbian',
+        'sl': 'Slovenian',
+        'et': 'Estonian',
+        'lv': 'Latvian',
+        'lt': 'Lithuanian',
+        'el': 'Greek',
+        'he': 'Hebrew',
+        'uk': 'Ukrainian'
+    }
+    # OpenSubtitles knows these languages only by region
+    OS_LANGUAGES = {'pt': 'pt-PT,pt-BR', 'zh': 'zh-CN,zh-TW'}
     
     def __init__(self, config_path: str = "config.yaml"):
         with open(config_path, 'r') as f:
@@ -168,43 +210,7 @@ class SubtitleManager:
     
     def create_subtitle_label(self, language: str, forced: bool) -> str:
         """Create a human-readable subtitle label"""
-        language_names = {
-            'en': 'English',
-            'es': 'Spanish',
-            'fr': 'French',
-            'de': 'German',
-            'it': 'Italian',
-            'pt': 'Portuguese',
-            'ru': 'Russian',
-            'ja': 'Japanese',
-            'zh': 'Chinese',
-            'ko': 'Korean',
-            'ar': 'Arabic',
-            'hi': 'Hindi',
-            'sv': 'Swedish',
-            'no': 'Norwegian',
-            'da': 'Danish',
-            'fi': 'Finnish',
-            'nl': 'Dutch',
-            'pl': 'Polish',
-            'tr': 'Turkish',
-            'th': 'Thai',
-            'cs': 'Czech',
-            'hu': 'Hungarian',
-            'ro': 'Romanian',
-            'bg': 'Bulgarian',
-            'hr': 'Croatian',
-            'sr': 'Serbian',
-            'sl': 'Slovenian',
-            'et': 'Estonian',
-            'lv': 'Latvian',
-            'lt': 'Lithuanian',
-            'el': 'Greek',
-            'he': 'Hebrew',
-            'uk': 'Ukrainian'
-        }
-        
-        name = language_names.get(language, 'Unknown')
+        name = self.LANGUAGE_NAMES.get(language, 'Unknown')
         if forced:
             name += ' (Forced)'
         
@@ -319,6 +325,11 @@ class SubtitleManager:
         except Exception:
             return []
 
+    @staticmethod
+    def _os_score(attrs: Dict) -> int:
+        """Rank of an OpenSubtitles result: downloads, HD ones first."""
+        return int(attrs.get('download_count') or 0) + (1000 if attrs.get('hd') else 0)
+
     def _os_pick_best_file_id(self, results: List[Dict], lang: str) -> Optional[int]:
         """Pick the best subtitle file_id for a language from search results."""
         best = None
@@ -335,87 +346,88 @@ class SubtitleManager:
             if not file_id:
                 continue
 
-            score = int(attrs.get('download_count') or 0)
-            if bool(attrs.get('hd')):
-                score += 1000
-
+            score = self._os_score(attrs)
             if score > best_score:
                 best_score = score
                 best = int(file_id)
 
         return best
 
-    def _os_download_to_srt(self, file_id: int, dest_path: Path) -> bool:
-        """Download a subtitle file from OpenSubtitles to an .srt file."""
-        if not self.opensubtitles_api_key:
-            return False
-
-        token = self._os_login()
-        headers = {
-            **self._os_headers(token),
-            'Content-Type': 'application/json'
-        }
+    def _os_download(self, file_id: int, dest_path: Path) -> Optional[int]:
+        """Download an OpenSubtitles file to `dest_path`; returns the downloads left today."""
         try:
             resp = requests.post(
                 'https://api.opensubtitles.com/api/v1/download',
-                headers=headers,
+                headers={**self._os_headers(self._os_login()), 'Content-Type': 'application/json'},
                 json={'file_id': int(file_id)},
                 timeout=30
             )
-            if resp.status_code != 200:
-                data = None
-                body = ''
-                try:
-                    data = resp.json() if resp.content else None
-                except Exception:
-                    data = None
-                try:
-                    body = resp.text
-                except Exception:
-                    body = ''
+            try:
+                data = resp.json()
+            except ValueError:
+                data = {}
+            if resp.status_code != 200 or not data.get('link'):
+                error = data.get('message') or resp.text[:200] or f'HTTP {resp.status_code}'
+                if data.get('reset_time_utc'):
+                    error += f" (resets {data['reset_time_utc']})"
+                if resp.status_code == 401 and not (self.opensubtitles_username and self.opensubtitles_password):
+                    error += ' - downloads need opensubtitles.username/password in config.yaml'
+                raise SubtitleError(error)
+            file_resp = requests.get(data['link'], timeout=60)
+        except requests.RequestException as e:
+            raise SubtitleError(str(e))
+        if file_resp.status_code != 200:
+            raise SubtitleError(f'file link HTTP {file_resp.status_code}')
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        dest_path.write_bytes(file_resp.content)
+        return data.get('remaining')
 
-                if resp.status_code == 406 and isinstance(data, dict):
-                    msg = (data.get('message') or '').strip()
-                    reset_utc = (data.get('reset_time_utc') or '').strip()
-                    remaining = data.get('remaining')
-                    requests_cnt = data.get('requests')
-                    info = f"requests={requests_cnt} remaining={remaining}" if (requests_cnt is not None or remaining is not None) else ""
-                    if reset_utc:
-                        print(f"OpenSubtitles quota exceeded. {info} Reset at {reset_utc}. {msg}")
-                    else:
-                        print(f"OpenSubtitles quota exceeded. {info} {msg}")
-                else:
-                    snippet = ''
-                    if isinstance(data, dict):
-                        snippet = str({k: data.get(k) for k in ['message', 'reset_time_utc', 'remaining', 'requests'] if k in data})
-                    else:
-                        snippet = (body or '')[:200]
-                    print(f"OpenSubtitles /download HTTP {resp.status_code} for file_id={file_id}: {snippet}")
+    def search(self, lang: str, ranked: bool = False, **params) -> List[Dict]:
+        """OpenSubtitles results in one language for API search params (query, tmdb_id, ...);
+        `ranked`: best first, as auto-download picks, else in OpenSubtitles' order."""
+        if not self.opensubtitles_api_key:
+            raise SubtitleError('opensubtitles.api_key is not set in config.yaml')
+        try:
+            resp = requests.get(
+                'https://api.opensubtitles.com/api/v1/subtitles',
+                headers=self._os_headers(self._os_login()),
+                params={'languages': self.OS_LANGUAGES.get(lang, lang), **params},
+                timeout=30
+            )
+        except requests.RequestException as e:
+            raise SubtitleError(str(e))
+        if resp.status_code != 200:
+            raise SubtitleError(f'search failed: HTTP {resp.status_code}')
+        results = []
+        data = [item.get('attributes') or {} for item in resp.json().get('data') or []]
+        for attrs in sorted(data, key=self._os_score, reverse=True) if ranked else data:
+            files = attrs.get('files') or []
+            if not files:
+                continue
+            results.append({
+                'file_id': files[0]['file_id'],
+                'lang': (attrs.get('language') or lang).split('-')[0].lower(),
+                'name': attrs.get('release') or files[0].get('file_name') or '',
+                'downloads': attrs.get('download_count') or 0,
+                'hearing_impaired': bool(attrs.get('hearing_impaired')),
+                'machine_translated': bool(attrs.get('ai_translated') or attrs.get('machine_translated')),
+            })
+        return results
 
-                if resp.status_code == 401 and ('missing token' in (body or '').lower()):
-                    if not (self.opensubtitles_username and self.opensubtitles_password):
-                        print("OpenSubtitles requires a bearer token for downloads. Set OPENSUBTITLES_USERNAME and OPENSUBTITLES_PASSWORD (or opensubtitles.username/password in config.yaml) so the app can login and obtain a token.")
-                return False
-            data = resp.json() if resp.content else {}
-            link = data.get('link')
-            if not link:
-                print(f"OpenSubtitles /download: missing link for file_id={file_id}: {str(data)[:500]}")
-                return False
-
-            file_resp = requests.get(link, timeout=60)
-            if file_resp.status_code != 200:
-                try:
-                    body2 = file_resp.text
-                except Exception:
-                    body2 = ''
-                print(f"OpenSubtitles file link HTTP {file_resp.status_code} for file_id={file_id}: {body2[:500]}")
-                return False
-
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            dest_path.write_bytes(file_resp.content)
-            return True
-        except Exception:
-            return False
+    def download(self, file_id: int, lang: str, store_directory: Path, video_stem: str) -> Tuple[Path, Optional[int]]:
+        """Save an OpenSubtitles file as <video_stem>.os<file_id>.<lang>.vtt in the store.
+        Returns the file and the downloads left today."""
+        if not self.opensubtitles_api_key:
+            raise SubtitleError('opensubtitles.api_key is not set in config.yaml')
+        vtt = store_directory / f"{video_stem}.os{file_id}.{lang}.vtt"
+        tmp = store_directory / f".{vtt.stem}.download.srt"
+        try:
+            remaining = self._os_download(file_id, tmp)
+            if not self.convert_to_vtt(str(tmp), str(vtt)):
+                raise SubtitleError('could not convert the subtitle to WebVTT')
+        finally:
+            tmp.unlink(missing_ok=True)
+        return vtt, remaining
 
     def extract_embedded_subtitles_to_media_dir(self, video_path: str, media_directory: Path, streams: List[Dict]) -> List[Path]:
         """Extract embedded subtitles from video file into media directory as .vtt files.
@@ -527,22 +539,10 @@ class SubtitleManager:
                 print(f"OpenSubtitles: no file_id for {title} ({year}) lang={lang}")
                 continue
 
-            srt_tmp = store_directory / f".{video_base}.{lang}.download.srt"
-            vtt_out = store_directory / f"{video_base}.{lang}.vtt"
-            if vtt_out.exists():
-                continue
-
-            if self._os_download_to_srt(file_id, srt_tmp):
-                ok = self.convert_to_vtt(str(srt_tmp), str(vtt_out))
-                try:
-                    srt_tmp.unlink(missing_ok=True)
-                except Exception:
-                    pass
-                if ok:
-                    # brief sleep to be polite
-                    time.sleep(0.2)
-            else:
-                print(f"OpenSubtitles: download failed for file_id={file_id} lang={lang} title={title}")
+            try:
+                self.download(file_id, lang, store_directory, video_base)
+            except SubtitleError as e:
+                print(f"OpenSubtitles: download failed for {title} ({year}) lang={lang}: {e}")
     
     def process_subtitles(self, media_directory: Path, output_directory: Path) -> List[Dict[str, str]]:
         """Process all subtitles for a media item"""

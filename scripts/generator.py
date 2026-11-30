@@ -111,6 +111,7 @@ class HTMLGenerator:
         self.jinja_env.filters['urlencode'] = lambda s: quote(str(s))
         self.jinja_env.filters['tojson'] = lambda obj: Markup(json.dumps(obj))
         self.jinja_env.filters['display_title'] = self.display_title_filter
+        self.jinja_env.globals['subtitle_language_names'] = SubtitleManager.LANGUAGE_NAMES
 
     @staticmethod
     def display_title_filter(filename, title=None, year=None):
@@ -470,16 +471,34 @@ class HTMLGenerator:
         self._company_to_items = company_to_items
         self._country_to_items = country_to_items
 
-    def _refresh_subtitle_files(self, item: MediaItem) -> None:
+    def _subtitle_files(self, title_dir) -> List[str]:
         """Subtitle files of a title: its folder, then the store (same name: folder wins)."""
         exts = set(self.config.get('subtitle_formats') or [])
         files = {}
-        for folder in (self.store.dir(item.path), Path(item.path)):
+        for folder in (self.store.dir(title_dir), Path(title_dir)):
             if folder.is_dir():
                 for p in folder.iterdir():
                     if p.is_file() and p.suffix.lower().lstrip('.') in exts:
                         files[p.name] = str(p)
-        item.subtitle_files = sorted(files.values())
+        return sorted(files.values())
+
+    def item_for_video(self, video_path: Path):
+        """(library item, its video file entry) for a real video path; (None, None) if unknown."""
+        for item in (self.library or {'items': {}})['items'].values():
+            for vf in item['video_files']:
+                if os.path.realpath(vf['file_path']) == str(video_path):
+                    return item, vf
+        return None, None
+
+    def refresh_subtitles(self, item: Dict) -> None:
+        """Re-read a library item's subtitle files from disk and drop the rendered pages."""
+        files = self._subtitle_files(item['dir'])
+        item['subtitle_files'] = [self._file_url(sub) for sub in files]
+        item['subtitle_tracks'] = self._subtitle_tracks(files)
+        item['subtitle_languages'] = self._get_subtitle_languages(files)
+        for vf in item['video_files']:
+            vf['subtitle_tracks'] = self._subtitle_tracks(files, Path(vf['file_path']).stem)
+        self.library['pages'].clear()
 
     def _file_url(self, path) -> str:
         """URL of a file in a media source (/media/<virtual path>) or in the store."""
@@ -909,7 +928,7 @@ class HTMLGenerator:
                 )
                 if sub_streams and self._is_direct_playable(vp):
                     self.subtitle_manager.extract_embedded_subtitles_to_media_dir(vp, store_dir, sub_streams)
-            self._refresh_subtitle_files(item)
+            item.subtitle_files = self._subtitle_files(item.path)
 
             # Download missing subtitles from OpenSubtitles (movies only)
             preferred_langs = (self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de'])
@@ -932,7 +951,7 @@ class HTMLGenerator:
                             preferred_languages=preferred_langs,
                             embedded_languages=embedded_languages,
                         )
-                        self._refresh_subtitle_files(item)
+                        item.subtitle_files = self._subtitle_files(item.path)
                     except Exception:
                         pass
             for sub in store_dir.glob('*.vtt'):
@@ -965,16 +984,20 @@ class HTMLGenerator:
     def _subtitle_tracks(self, subtitle_files: List[str], video_stem: Optional[str] = None) -> List[Dict[str, str]]:
         """Player tracks for subtitle files; with video_stem only that video's `<stem>.*` files."""
         tracks = []
+        label_counts = {}
         for sub in subtitle_files:
             name = os.path.basename(sub)
             if video_stem is not None and not name.startswith(video_stem + "."):
                 continue
             m = re.search(r'\.(?P<lang>[a-zA-Z]{2,3})\.(srt|vtt|ass|ssa|sub)$', name)
             lang = self.subtitle_manager.normalize_language_code(m.group('lang').lower()) if m else 'undefined'
+            label = self.subtitle_manager.create_subtitle_label(lang, False)
+            # Further tracks of a language: "German 2", "German 3"
+            label_counts[label] = label_counts.get(label, 0) + 1
             tracks.append({
                 'path': self._file_url(sub),
                 'lang': lang,
-                'label': self.subtitle_manager.create_subtitle_label(lang, False),
+                'label': label if label_counts[label] == 1 else f"{label} {label_counts[label]}",
             })
         return tracks
 

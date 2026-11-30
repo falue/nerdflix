@@ -345,6 +345,97 @@ function closeModal() {
     setTimeout(() => existing.remove(), 160);
 }
 
+// ===== SUBTITLE SEARCH =====
+
+// Searches OpenSubtitles for the playing file; a picked result is downloaded
+// and shown right away. `languages`: {code: name}, `preferred`: language codes.
+async function openSubtitleSearch(video, languages, preferred) {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    const wasPlaying = !video.paused;
+    video.pause();  // also keeps Enter/space from toggling playback meanwhile
+    const videoPath = video.dataset.videoPath;
+    const options = Object.entries(languages).map(([code, name]) => `<option value="${code}">${name}</option>`).join('');
+    const modal = openModal('Get new subtitles', `
+        <form class="subtitle-search">
+            <input type="search" name="q" class="focusable" aria-label="Search">
+            <select name="lang" class="focusable" aria-label="Language">${options}</select>
+        </form>
+        <p class="subtitle-search-status"></p>
+        <ul class="nf-modal-list subtitle-search-results"></ul>`);
+    const form = modal.querySelector('form');
+    const status = modal.querySelector('.subtitle-search-status');
+    const list = modal.querySelector('.subtitle-search-results');
+    form.q.value = decodeURIComponent(videoPath.split('/').pop()).replace(/\.[^.]+$/, '');
+    form.lang.value = UserSettings.getItem('subtitleSearchLang') || preferred[0] || 'en';
+    const readJson = (response) => response.json().catch(() => ({ error: `HTTP ${response.status}` }));
+    let searchId = 0;
+
+    async function search() {
+        const id = ++searchId;
+        UserSettings.setItem('subtitleSearchLang', form.lang.value);
+        status.textContent = 'Searching…';
+        list.replaceChildren();
+        const params = new URLSearchParams({ video: videoPath, q: form.q.value, lang: form.lang.value });
+        const response = await fetch(`/api/subtitles/search?${params}`);
+        const results = await readJson(response);
+        if (id !== searchId) return;  // a newer search is running
+        if (!response.ok) {
+            status.textContent = results.error;
+            return;
+        }
+        status.textContent = results.length ? '' : 'Nothing found.';
+        list.append(...results.map((result) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'focusable';
+            button.disabled = result.installed;
+            const name = document.createElement('span');
+            name.textContent = result.name;
+            const meta = document.createElement('small');
+            meta.textContent = [
+                result.installed && 'Installed',
+                `${result.downloads} downloads`,
+                result.hearing_impaired && 'hearing impaired',
+                result.machine_translated && 'machine translated',
+            ].filter(Boolean).join(' · ');
+            button.append(name, meta);
+            button.addEventListener('click', () => download(result));
+            const item = document.createElement('li');
+            item.append(button);
+            return item;
+        }));
+    }
+
+    async function download(result) {
+        status.textContent = 'Downloading…';
+        const response = await fetch('/api/subtitles/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ video: videoPath, file_id: result.file_id, lang: result.lang }),
+        });
+        const data = await readJson(response);
+        if (!response.ok) {
+            status.textContent = data.error;
+            return;
+        }
+        await window.AllWebPlayer.addSubtitleFile(video, data.track);
+        closeModal();
+        if (wasPlaying) video.play();
+        if (data.remaining != null) showNotification(`Subtitles added · ${data.remaining} OpenSubtitles downloads left today`);
+    }
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        search();
+    });
+    form.lang.addEventListener('change', search);
+    modal.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModal();
+    });
+    form.q.focus();
+    search();
+}
+
 // ===== USER SWITCHER =====
 
 function updateUserSwitcherButton() {
@@ -480,6 +571,7 @@ window.toggleTvMode = toggleTvMode;
 window.toggleLibraryView = toggleLibraryView;
 window.openModal = openModal;
 window.closeModal = closeModal;
+window.openSubtitleSearch = openSubtitleSearch;
 window.showUserSwitcher = showUserSwitcher;
 window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;

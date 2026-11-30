@@ -41,7 +41,7 @@ from flask_socketio import SocketIO, emit
 from scripts.crawler import MediaCrawler
 from scripts.metadata import MetadataManager
 from scripts.generator import HTMLGenerator
-from scripts.subtitles import SubtitleManager
+from scripts.subtitles import SubtitleManager, SubtitleError
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts import user
@@ -405,6 +405,59 @@ print("✅ Reboot process completed")
                     'status': 'error',
                     'message': f'Failed to fetch similar media: {str(e)}'
                 }), 500
+
+        @self.app.route('/api/subtitles/search')
+        def search_subtitles():
+            """OpenSubtitles results for ?video=&q=&lang=: the title's own (by TMDB id, best first),
+            then the text search; `installed`: already downloaded for this title."""
+            item, vf = self._library_video(request.args.get('video', ''))
+            lang = request.args.get('lang', 'en')
+            if not item.get('tmdb_id'):
+                ids = None
+            elif item['type'] == 'movie':
+                ids = {'tmdb_id': item['tmdb_id']}
+            else:
+                ids = {'parent_tmdb_id': item['tmdb_id'], 'season_number': vf['season'], 'episode_number': vf['episode']}
+            try:
+                results = self.subtitle_manager.search(lang, ranked=True, **ids) if ids else []
+                listed = {r['file_id'] for r in results}
+                results += [r for r in self.subtitle_manager.search(lang, query=request.args.get('q', ''))
+                            if r['file_id'] not in listed]
+            except SubtitleError as e:
+                return jsonify({'error': str(e)}), 502
+            installed = {m.group(1) for url in item['subtitle_files'] if (m := re.search(r'\.os(\d+)\.\w+\.vtt$', url))}
+            for result in results:
+                result['installed'] = str(result['file_id']) in installed
+            return jsonify(results)
+
+        @self.app.route('/api/subtitles/download', methods=['POST'])
+        def download_subtitle():
+            """Download {file_id, lang} for {video}; returns its player track and the downloads left today."""
+            data = request.get_json(force=True)
+            item, vf = self._library_video(data.get('video', ''))
+            lang = str(data.get('lang', ''))
+            if not re.fullmatch(r'[a-z]{2,3}', lang):
+                abort(400)
+            try:
+                vtt, remaining = self.subtitle_manager.download(
+                    int(data['file_id']), lang, get_store().dir(item['dir']), Path(vf['file_path']).stem)
+            except SubtitleError as e:
+                return jsonify({'error': str(e)}), 502
+            get_store().publish(item['dir'], vtt.name)
+            self.generator.refresh_subtitles(item)
+            track = next(t for t in vf['subtitle_tracks'] if unquote(t['path']).endswith('/' + vtt.name))
+            return jsonify({'track': track, 'remaining': remaining})
+
+    def _library_video(self, video: str):
+        """(library item, video file entry) for a media API video path; 404 if unknown."""
+        try:
+            path = sources.resolve(unquote(video))
+        except ValueError:
+            abort(404)
+        item, vf = self.generator.item_for_video(path)
+        if item is None:
+            abort(404)
+        return item, vf
 
     def setup_websocket_routes(self):
         """Setup WebSocket event handlers"""

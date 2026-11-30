@@ -142,7 +142,7 @@
 {% if crew_by_job and crew_by_job.get('Director of Photography') %}
     {% set cinematographer = crew_by_job['Director of Photography'][0].name %}
 {% endif %}
-<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'season': (current_season|default(none)), 'episode': (current_episode|default(none)), 'episodeTitle': (current_episode_title|default('')), 'cinematographer': cinematographer}|tojson }}</script>
+<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'season': (current_season|default(none)), 'episode': (current_episode|default(none)), 'episodeTitle': (current_episode_title|default('')), 'cinematographer': cinematographer, 'subtitleLanguages': subtitle_language_names, 'preferredSubtitleLanguages': preferred_subtitle_languages}|tojson }}</script>
 <script>
     const mediaPlayerConfig = JSON.parse(document.getElementById('media-player-config').textContent);
     window.subtitleTracks = mediaPlayerConfig.subtitleTracks;
@@ -273,6 +273,7 @@
             onEnded: mediaPlayerEnded,
             onSelectSubtitleTrack: mediaPlayerSelectSubtitleTrack,
             onChooseAudio: mediaPlayerChooseAudio,
+            onGetSubtitles: (video) => openSubtitleSearch(video, mediaPlayerConfig.subtitleLanguages, mediaPlayerConfig.preferredSubtitleLanguages),
             enableSaveStill: true,
             saveStillFolder: 'user',
             onSaveStill: mediaPlayerSavedStill,

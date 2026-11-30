@@ -1,5 +1,6 @@
 (() => {
   const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+  const GET_SUBTITLES_VALUE = 'get-subtitles';
   // Each page gets its own HLS encoder run, so viewers don't restart each other's
   const VIEWER_ID = Math.random().toString(36).slice(2, 12);
   let hlsStarted = false;
@@ -139,6 +140,8 @@
     onEnded: null,
     onSelectSubtitleTrack: null,
     onChooseAudio: null,
+    // Adds a "Get new subtitles…" entry to the subtitle menu; called with the video
+    onGetSubtitles: null,
     // Save-still feature (opt-in). When enabled, the global keyboard
     // shortcut `save_still` (default: "s") will capture a full-resolution
     // JPEG from the current playback position and POST it to the transcode
@@ -274,6 +277,7 @@
     mergedOptions.onEnded = resolveHandler(mergedOptions.onEnded);
     mergedOptions.onSelectSubtitleTrack = resolveHandler(mergedOptions.onSelectSubtitleTrack);
     mergedOptions.onChooseAudio = resolveHandler(mergedOptions.onChooseAudio);
+    mergedOptions.onGetSubtitles = resolveHandler(mergedOptions.onGetSubtitles);
     mergedOptions.enableSaveStill = parseBooleanOption(mergedOptions.enableSaveStill, defaultOptions.enableSaveStill);
     mergedOptions.saveStillFolder = typeof mergedOptions.saveStillFolder === 'string' ? mergedOptions.saveStillFolder.trim() : '';
     mergedOptions.onSaveStill = resolveHandler(mergedOptions.onSaveStill);
@@ -1197,6 +1201,13 @@
       option.textContent = getSubtitleFileLabel(track, index);
       state.subtitleSelect.appendChild(option);
     });
+
+    if (state.options.onGetSubtitles) {
+      const getOption = document.createElement('option');
+      getOption.value = GET_SUBTITLES_VALUE;
+      getOption.textContent = 'Get new subtitles…';
+      state.subtitleSelect.appendChild(getOption);
+    }
 
     state.subtitleSelect.disabled = state.subtitleSelect.options.length <= 1;
     if (state.subtitleButton) {
@@ -2760,6 +2771,12 @@
 
     subtitleSelect.addEventListener('change', async () => {
       const selectedValue = subtitleSelect.value;
+      if (selectedValue === GET_SUBTITLES_VALUE) {
+        syncSubtitleSelect(video);  // back to the playing track
+        subtitleSelect.blur();
+        state.options.onGetSubtitles(video);
+        return;
+      }
       if (!selectedValue) {
         invokeSelectionHandler(state.options.onSelectSubtitleTrack, video, {
           nextSubtitleStream: null,
@@ -3037,7 +3054,7 @@
       const state = playerStates.get(v);
       if (!state || !state.subtitleSelect) return null;
       const select = state.subtitleSelect;
-      const options = Array.from(select.options || []);
+      const options = Array.from(select.options || []).filter((opt) => opt.value !== GET_SUBTITLES_VALUE);
       if (options.length <= 1) return null;
       let nextValue;
       if (select.value) {
@@ -3076,6 +3093,30 @@
         return state;
       }
       return refreshPlaybackState(video, true);
+    },
+    // Adds a subtitle file ({path, lang, label}) to the player and shows it
+    addSubtitleFile: async (video, track) => {
+      const state = playerStates.get(video);
+      if (!state) {
+        return null;
+      }
+      const trackEl = document.createElement('track');
+      trackEl.kind = 'subtitles';
+      trackEl.src = track.path;
+      trackEl.srclang = track.lang || 'und';
+      trackEl.label = track.label;
+      video.appendChild(trackEl);
+      const src = normalizeSubtitleFilePath(track.path);
+      state.availableSubtitleFiles.push({
+        index: Array.from(video.textTracks).indexOf(trackEl.track),
+        src,
+        lang: trackEl.srclang,
+        label: track.label,
+      });
+      if (canUseNativeExternalSubtitles(video)) {
+        await window.AllWebPlayer.setSubtitleStream(video, null);
+      }
+      return window.AllWebPlayer.setSubtitleFile(video, src);
     },
     setSubtitleFile: async (video, subtitleFile) => {
       const state = playerStates.get(video);

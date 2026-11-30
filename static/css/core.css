@@ -1756,3 +1756,56 @@ input[type="checkbox"].switch:focus-visible {
 .nf-modal-list li.is-active::after {
     content: ' ✓';
 }
+
+/* Subtitle search (openSubtitleSearch in app.js) */
+.subtitle-search {
+    display: flex;
+    gap: .5rem;
+    width: min(640px, 80vw);
+}
+
+.subtitle-search input,
+.subtitle-search select {
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+    padding: .5rem .7rem;
+}
+
+.subtitle-search input {
+    flex: 1;
+}
+
+.subtitle-search-status {
+    margin: .7rem 0 0;
+    color: var(--muted);
+}
+
+.subtitle-search-results {
+    margin-top: .5rem;
+}
+
+.subtitle-search-results li {
+    padding: 0;
+}
+
+.subtitle-search-results button {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    width: 100%;
+    padding: .6rem 1rem;
+    background: none;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.subtitle-search-results button:disabled {
+    cursor: default;
+    opacity: .5;
+}
+
+.subtitle-search-results small {
+    color: var(--muted);
+}
