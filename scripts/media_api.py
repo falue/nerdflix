@@ -161,6 +161,12 @@ def safe_media_path(relative_path: str) -> Path:
     return sources.resolve(relative_path)
 
 
+def file_reachable(filepath: Path) -> bool:
+    """False once a file's drive or folder is gone (the source is checked with a timeout)."""
+    located = sources.locate(filepath)
+    return bool(located) and sources.is_available(located[0]) and filepath.is_file()
+
+
 def safe_subtitle_path(relative_path: str) -> Path:
     normalized_path = (relative_path or "").strip()
     if normalized_path.startswith("http://") or normalized_path.startswith("https://"):
@@ -912,7 +918,6 @@ class HlsStream:
     def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, copy_audio_codecs: frozenset):
         self.id = stream_id
         self.filepath = filepath
-        self.source = sources.locate(filepath)[0]
         self.probe = probe
         self.audio_index = audio_index
         self.quality = quality
@@ -1014,10 +1019,6 @@ class HlsStream:
                 floor = min(n for n, _ in self.viewers.values()) - HLS_KEEP_BEHIND_SEGMENTS
                 for seg in [s for s in self.done if s < floor]:
                     self.done.pop(seg).unlink(missing_ok=True)
-
-    def reachable(self) -> bool:
-        """False once the file's drive or folder is gone (checked with a timeout)."""
-        return sources.is_available(self.source) and self.filepath.is_file()
 
     def leave(self, viewer: str) -> None:
         with self.lock:
@@ -1199,6 +1200,16 @@ def open_file(relative_path: str):
         return apply_cors_headers(response)
     except Exception as e:
         abort(500, f"Failed to open file: {e}")
+
+
+@app.route("/reachable/<path:relative_path>", methods=["GET"])
+def reachable_endpoint(relative_path: str):
+    """{reachable}: false once the file's drive or folder is gone (asked after a playback error)."""
+    try:
+        filepath = safe_media_path(relative_path)
+    except ValueError:  # its source was removed
+        return jsonify({"reachable": False})
+    return jsonify({"reachable": file_reachable(filepath)})
 
 
 @app.route("/duration/<path:relative_path>", methods=["GET", "OPTIONS"])
@@ -1455,7 +1466,7 @@ def hls_segment(stream_id: str, segment_name: str):
         seg_path = stream.get_segment(n, _viewer_id())
     except HlsSegmentUndecodable:
         # A 4xx, so hls.js gives up instead of retrying
-        if not stream.reachable():
+        if not file_reachable(stream.filepath):
             return _cors_text_response("The file is no longer reachable", "text/plain", status=410)
         return _cors_text_response("This part of the file cannot be decoded", "text/plain", status=422)
     except OSError as exc:

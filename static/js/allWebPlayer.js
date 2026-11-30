@@ -679,12 +679,8 @@
         if (state.attachGeneration !== attachGeneration) {
           return;
         }
-        // The file's drive or folder is gone: stop for good and leave the page
         if (data?.response?.code === 410) {
-          destroyHlsInstance(state);
-          video.pause();
-          setError(video, 'The file is no longer reachable: its drive or folder was disconnected. Going back in 5 seconds…');
-          setTimeout(() => (history.length > 1 ? history.back() : location.assign('/')), 5000);
+          leaveForGoneSource(video);
           return;
         }
         // The server can't decode this segment; hls.js would skip on to the next one
@@ -1535,6 +1531,25 @@
     } catch (error) {
       await showServerOrMediaError(video, 'Failed to recover playback', error);
     }
+  }
+
+  async function isFileReachable(video) {
+    const videoPath = video.dataset.videoPath || getVideoPath(video);
+    try {
+      return (await (await fetch(`${TRANSCODE_BASE}/reachable/${videoPath}`)).json()).reachable;
+    } catch (error) {
+      return true;  // unknown: show the usual error
+    }
+  }
+
+  // The file's drive or folder is gone: stop for good and reload the previous
+  // page (history.back() could show it as it was, with the gone titles)
+  function leaveForGoneSource(video) {
+    destroyHlsInstance(playerStates.get(video));
+    video.pause();
+    setError(video, 'The file is no longer reachable: its drive or folder was disconnected. Going back in 5 seconds…');
+    const referrer = document.referrer && new URL(document.referrer);
+    setTimeout(() => location.replace(referrer && referrer.origin === location.origin ? referrer.href : '/'), 5000);
   }
 
   async function showServerOrMediaError(video, fallbackMediaMessage, error) {
@@ -2857,6 +2872,10 @@
     video.addEventListener('error', async () => {
       const currentState = playerStates.get(video);
       if (currentState?.hlsInstance) {
+        return;
+      }
+      if (!(await isFileReachable(video))) {
+        leaveForGoneSource(video);
         return;
       }
       restorePoster(video);
