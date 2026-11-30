@@ -679,6 +679,14 @@
         if (state.attachGeneration !== attachGeneration) {
           return;
         }
+        // The file's drive or folder is gone: stop for good and leave the page
+        if (data?.response?.code === 410) {
+          destroyHlsInstance(state);
+          video.pause();
+          setError(video, 'The file is no longer reachable: its drive or folder was disconnected. Going back in 5 seconds…');
+          setTimeout(() => (history.length > 1 ? history.back() : location.assign('/')), 5000);
+          return;
+        }
         // The server can't decode this segment; hls.js would skip on to the next one
         if (data?.response?.code === 422) {
           hls.stopLoad();
