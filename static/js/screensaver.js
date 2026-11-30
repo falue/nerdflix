@@ -1,6 +1,6 @@
 // Stills screensaver: a fullscreen slideshow of captured stills laid over the
-// current page, so closing it returns to exactly where you were (paused video
-// included). Opened by the idle timer and the `activate_screensaver` shortcut
+// current page, so closing it returns to exactly where you were (a playing video
+// is paused). Opened by the idle timer and the `activate_screensaver` shortcut
 // (keyboard.js) or the settings menu.
 //
 // Keys while open (they never reach the page underneath):
@@ -48,6 +48,7 @@
     if (root) return;
     if (window.UserSettings && UserSettings.whenReady) await UserSettings.whenReady();
     if (root) return; // opened again while waiting
+    document.querySelectorAll('video').forEach((video) => video.pause());
 
     root = document.createElement('div');
     root.className = 'stills-screensaver is-idle';

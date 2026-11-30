@@ -60,14 +60,14 @@
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="enableScreensaver">Screensaver</label>
-                        <small class="setting-help">The stills gallery starts after a while without input.</small>
+                        <small class="setting-help">The stills gallery starts after a while without input. Start it anytime with <span id="activate_screensaver_hint"></span>.</small>
                     </div>
                     <input type="checkbox" id="enableScreensaver" class="switch focusable" onchange="savePlayerSettings()">
                 </div>
-                <div class="setting-row">
+                <div class="setting-row" data-requires="enableScreensaver">
                     <div class="setting-text">
                         <label for="screensaverDelay">Screensaver delay</label>
-                        <small class="setting-help">Seconds without input before it starts. Start it right away with <span id="activate_screensaver_hint"></span>.</small>
+                        <small class="setting-help">Seconds without input before it starts.</small>
                     </div>
                     <div class="setting-control"><input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
                 </div>
@@ -214,14 +214,20 @@
                         <label for="tmdb_api_key">TMDB API key</label>
                         <small class="setting-help">Posters, plots, cast and similar titles. Free at themoviedb.org (account settings, API). Titles found without a key get their info on the next "Update library".</small>
                     </div>
-                    <input type="text" id="tmdb_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                    <div class="setting-control key-control">
+                        <input type="text" id="tmdb_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                        <button type="button" onclick="checkApiKey('tmdb', this)" class="btn focusable">Check</button>
+                    </div>
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_api_key">OpenSubtitles API key</label>
                         <small class="setting-help">For "Get new subtitles…" in the player. Free at opensubtitles.com (API consumers).</small>
                     </div>
-                    <input type="text" id="opensubtitles_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                    <div class="setting-control key-control">
+                        <input type="text" id="opensubtitles_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                        <button type="button" onclick="checkApiKey('opensubtitles', this)" class="btn focusable" title="Logs in with the key, username and password below">Check</button>
+                    </div>
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
@@ -235,10 +241,6 @@
                         <label for="opensubtitles_password">OpenSubtitles password</label>
                     </div>
                     <input type="password" id="opensubtitles_password" class="setting-input text-input focusable api-key" autocomplete="new-password">
-                </div>
-                <div class="btn-group">
-                    <button type="button" onclick="checkApiKey('tmdb', this)" class="btn focusable">Check TMDB</button>
-                    <button type="button" onclick="checkApiKey('opensubtitles', this)" class="btn focusable">Check OpenSubtitles</button>
                 </div>
             </section>
 
@@ -641,7 +643,15 @@
             return defaults;
         }
         
+        // Rows that only matter while a switch is on (data-requires="<switch id>")
+        function updateDependentRows() {
+            document.querySelectorAll('[data-requires]').forEach((row) => {
+                row.hidden = !document.getElementById(row.dataset.requires).checked;
+            });
+        }
+
         function savePlayerSettings() {
+            updateDependentRows();
             const controlsHideDelayRaw = parseInt(document.getElementById('controlsHideDelay').value, 10);
             const stillsAutoAdvanceRaw = parseInt(document.getElementById('stillsAutoAdvanceDelay').value, 10);
             const screensaverDelayRaw = parseInt(document.getElementById('screensaverDelay').value, 10);
@@ -691,6 +701,7 @@
             document.getElementById('tvDetection').value = settings.tvDetection;
             document.getElementById('displaySimilar').checked = !!settings.displaySimilar;
             document.getElementById('blurSpoilers').checked = !!settings.blurSpoilers;
+            updateDependentRows();
             document.body.classList.toggle('hideSpoilers', !!settings.blurSpoilers);
             // Arm transition only after first paint so initial blur isn't animated.
             if (!document.body.classList.contains('spoilers-ready')) {

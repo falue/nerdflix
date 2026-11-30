@@ -91,6 +91,10 @@
     border-bottom: 1px solid var(--line);
 }
 
+.setting-row[hidden] {
+    display: none;
+}
+
 .setting-row-stack {
     align-items: stretch;
 }
@@ -117,6 +121,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+/* API key input with its Check button */
+.key-control {
+    flex: 1 1 300px;
+    max-width: 520px;
 }
 
 .setting-input {
