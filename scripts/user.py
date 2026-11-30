@@ -13,6 +13,7 @@ import hashlib
 import json
 import re
 import shutil
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -224,15 +225,33 @@ def read_setting(username: str, key: str) -> Any:
         return None
 
 
+_settings_lock = threading.Lock()
+
+
 def write_setting(username: str, key: str, data: Any) -> None:
     """Persist a settings key. `None` deletes it."""
     path = settings_file(username, key)
     if data is None:
-        if path.is_file():
-            path.unlink()
+        path.unlink(missing_ok=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Replace in one step, so a concurrent read never sees a half-written file
+    tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def write_setting_entry(username: str, key: str, entry: str, value: Any) -> None:
+    """Set one entry of a dict settings key, keeping the others. `None` deletes it."""
+    with _settings_lock:
+        data = read_setting(username, key)
+        if not isinstance(data, dict):
+            data = {}
+        if value is None:
+            data.pop(entry, None)
+        else:
+            data[entry] = value
+        write_setting(username, key, data)
 
 
 def import_settings(username: str, data: Dict[str, Any]) -> int:

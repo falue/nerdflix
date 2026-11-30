@@ -699,22 +699,19 @@ class MediaLibrary {
     
     
     saveProgress(mediaId, currentTime, duration) {
-        // Get existing progress data or create new object
-        const progressData = this.getProgressData();
-
-        let aboutFinished = Math.round((currentTime / duration) * 100) >= 95;
-        
+        const aboutFinished = Math.round((currentTime / duration) * 100) >= 95;
         const progress = {
             percentage: Math.round((currentTime / duration) * 100),
             timeWatched: Math.floor(currentTime),  // never past the end of the file
             watched: aboutFinished,
             lastUpdated: new Date().toISOString()
         };
-        
-        // Update progress for this media
-        progressData[mediaId] = progress;
-        
-        UserSettings.setItem('media_progress', JSON.stringify(progressData));
+
+        // Saved every 5 s of playback, and when the watched state changes
+        const saved = this.getProgressData()[mediaId];
+        if (saved && saved.watched === progress.watched && Math.abs(saved.timeWatched - progress.timeWatched) < 5) return;
+
+        UserSettings.setEntry('media_progress', mediaId, progress);
         // Remove from watchlist if finished
         if(aboutFinished && this.isWatchlisted(mediaId)) {
             this.toggleWatchlist(mediaId);
@@ -731,10 +728,8 @@ class MediaLibrary {
     }
     
     clearProgress(mediaId) {
-        const progressData = this.getProgressData();
-        if (!(mediaId in progressData)) return;
-        delete progressData[mediaId];
-        UserSettings.setItemImmediate('media_progress', JSON.stringify(progressData));
+        if (!(mediaId in this.getProgressData())) return;
+        UserSettings.setEntry('media_progress', mediaId, null);
         this.updateProgressIndicator(mediaId, 0);
         this.updateWatchedStatus(mediaId, false);
         if (mediaId === window.currentMediaId && typeof updateWatchButton === 'function') {
@@ -758,28 +753,15 @@ class MediaLibrary {
         return {};
     }
     
-    saveWatchlistData(watchlistData) {
-        UserSettings.setItemImmediate('media_watchlist', JSON.stringify(watchlistData));
-    }
-    
     isWatchlisted(mediaId) {
         const watchlistData = this.getWatchlistData();
         return watchlistData[mediaId] === true;
     }
     
     toggleWatchlist(mediaId) {
-        const watchlistData = this.getWatchlistData();
         const currentlyWatchlisted = this.isWatchlisted(mediaId);
-        
-        if (currentlyWatchlisted) {
-            delete watchlistData[mediaId];
-            this.showNotification('Removed from watchlist');
-        } else {
-            watchlistData[mediaId] = true;
-            this.showNotification('Added to watchlist');
-        }
-        
-        this.saveWatchlistData(watchlistData);
+        UserSettings.setEntry('media_watchlist', mediaId, currentlyWatchlisted ? null : true);
+        this.showNotification(currentlyWatchlisted ? 'Removed from watchlist' : 'Added to watchlist');
         this.updateWatchlistButton(mediaId, !currentlyWatchlisted);
     }
     
@@ -880,14 +862,12 @@ class MediaLibrary {
             return;
         }
 
-        const progressData = this.getProgressData();
-        progressData[mediaId] = {
+        UserSettings.setEntry('media_progress', mediaId, {
             percentage: 100,
             timeWatched: 0,
             watched: true,
             lastUpdated: new Date().toISOString()
-        };
-        UserSettings.setItemImmediate('media_progress', JSON.stringify(progressData));
+        });
 
         this.updateProgressIndicator(mediaId, 100);
         this.updateWatchedStatus(mediaId, true);

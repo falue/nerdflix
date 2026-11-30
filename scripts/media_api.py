@@ -862,6 +862,10 @@ def segment_bounds(duration: float, keyframes: Optional[list[float]]) -> list[fl
     return bounds
 
 
+class HlsSegmentUndecodable(Exception):
+    """ffmpeg started at this segment and ended by itself without making it."""
+
+
 class HlsRun:
     """One ffmpeg process writing segments start .. end-1 into a folder of its own,
     so runs that overlap never write the same file."""
@@ -947,6 +951,7 @@ class HlsStream:
     def get_segment(self, n: int, viewer: str) -> Optional[Path]:
         """Path of finished segment n, starting or resuming ffmpeg as needed.
         None if it is not ready within HLS_SEGMENT_WAIT_SECONDS."""
+        run = None
         with self.lock:
             now = self.last_access = time.time()
             self.viewers[viewer] = (n, now)
@@ -957,6 +962,7 @@ class HlsStream:
                 run = next((r for _, r in candidates if r.running and r.covers(n)), None)
                 if run is None:
                     self._start(viewer, n)
+                    run = self.runs[viewer]
                 else:
                     if run is not self.runs.get(viewer):
                         self._stop(viewer)  # its own run is somewhere else
@@ -973,7 +979,12 @@ class HlsStream:
                 self._harvest()
                 if n in self.done:
                     return self.done[n]
-                if not any(r.running for r in self.runs.values()) or time.time() > deadline:
+                if run is None or not run.running:
+                    # Started at n and exited by itself (a kill gives -9) without it: retrying won't help
+                    if run and run.start == n and run.process.returncode >= 0:
+                        raise HlsSegmentUndecodable(n)
+                    return None
+                if time.time() > deadline:
                     return None
             time.sleep(0.05)
 
@@ -1024,7 +1035,8 @@ class HlsStream:
             for line in lines[run.harvested:]:
                 path = run.dir / line.split(",", 1)[0]
                 n = int(path.name[4:-3])
-                if n in self.done:  # another run was first
+                # Another run was first, or nothing decodable (ffmpeg still lists an empty file)
+                if n in self.done or path.stat().st_size == 0:
                     path.unlink(missing_ok=True)
                 else:
                     self.done[n] = path
@@ -1436,6 +1448,9 @@ def hls_segment(stream_id: str, segment_name: str):
 
     try:
         seg_path = stream.get_segment(n, _viewer_id())
+    except HlsSegmentUndecodable:
+        # A 4xx, so hls.js gives up instead of retrying
+        return _cors_text_response("This part of the file cannot be decoded", "text/plain", status=422)
     except OSError as exc:
         print(f"HLS segment {stream_id}/{n} failed: {exc}")
         seg_path = None
@@ -1588,6 +1603,16 @@ def put_setting(username: str, key: str):
         return ("", 204)
     try:
         user.write_setting(username, key, request.get_json(force=True, silent=True))
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
+    return jsonify({"ok": True})
+
+
+@app.route("/user/<username>/settings/<key>/<entry>", methods=["PUT"])
+def put_setting_entry(username: str, key: str, entry: str):
+    """Save one entry of a settings map (e.g. one title's progress). Null deletes it."""
+    try:
+        user.write_setting_entry(username, key, entry, request.get_json(force=True, silent=True))
     except user.UserError as exc:
         _abort_on_user_error(exc)
     return jsonify({"ok": True})

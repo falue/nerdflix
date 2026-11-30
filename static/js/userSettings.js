@@ -66,18 +66,28 @@
         let parsed;
         try { parsed = typeof value === 'string' ? JSON.parse(value) : value; } catch (e) { parsed = value; }
         _cache[key] = parsed;
-        _doSave(key, parsed);
+        _doSave(encodeURIComponent(key), parsed);
         // Mirror general_settings to localStorage for the early sync spoiler-blur check
         if (key === 'general_settings') {
             try { localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(parsed)); } catch (e) {}
         }
     }
 
+    // Set one entry of a map key (null deletes it). Only that entry is sent, so
+    // entries other tabs or devices saved meanwhile are kept.
+    function setEntry(key, entry, value) {
+        if (!MANAGED_KEYS.has(key)) return;
+        const map = _cache[key] && typeof _cache[key] === 'object' ? _cache[key] : (_cache[key] = {});
+        if (value === null) delete map[entry];
+        else map[entry] = value;
+        _doSave(`${encodeURIComponent(key)}/${encodeURIComponent(entry)}`, value);
+    }
+
     // Remove a settings key
     function removeItem(key) {
         if (!MANAGED_KEYS.has(key)) return;
         delete _cache[key];
-        _doSave(key, null);
+        _doSave(encodeURIComponent(key), null);
     }
 
     // Check if a key is managed
@@ -179,15 +189,16 @@
 
     // --- Save to server ---
 
-    function _doSave(key, value) {
+    // `path`: the key, or "key/entry", URL-encoded
+    function _doSave(path, value) {
         const username = getUsername();
         if (!username) return;
-        fetch(`${TRANSCODE_BASE}/user/${encodeURIComponent(username)}/settings/${encodeURIComponent(key)}`, {
+        fetch(`${TRANSCODE_BASE}/user/${encodeURIComponent(username)}/settings/${path}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(value),
         }).catch(e => {
-            console.warn('[userSettings] Save failed for key:', key, e);
+            console.warn('[userSettings] Save failed:', path, e);
         });
     }
 
@@ -221,6 +232,7 @@
         getParsed,
         setItem,
         setItemImmediate: setItem,
+        setEntry,
         removeItem,
         isManagedKey,
         isReady,

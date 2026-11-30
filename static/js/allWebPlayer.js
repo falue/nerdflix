@@ -672,7 +672,16 @@
 
       let hlsMediaErrorCount = 0;
       hls.on(Hls.Events.ERROR, async (_event, data) => {
-        if (state.attachGeneration !== attachGeneration || !data?.fatal) {
+        if (state.attachGeneration !== attachGeneration) {
+          return;
+        }
+        // The server can't decode this segment; hls.js would skip on to the next one
+        if (data?.response?.code === 422) {
+          hls.stopLoad();
+          setError(video, 'This part of the file cannot be decoded. The file is probably damaged.');
+          return;
+        }
+        if (!data?.fatal) {
           return;
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
