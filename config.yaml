@@ -9,15 +9,15 @@ server:
 
 # TMDB API Configuration
 tmdb:
-  api_key: "a2cc0ff7b6400879ad0ce3cefc830838"  # Add your TMDB API key here
+  api_key: ""  # set in the settings page (API keys); a value here is only the fallback
   language: "en"
   include_adult: false
 
 opensubtitles:
-  api_key: "LapBw0P2p6D9jZJkr1XQasq0hrLRUXLB"
+  api_key: ""  # key, username, password: set in the settings page (API keys); values here are only the fallback
   user_agent: "nerdflix v1.0"
-  username: "falue"
-  password: "9iRo4aQq4!?yHK7H"
+  username: ""
+  password: ""
 
 # Video formats to scan
 video_formats:
