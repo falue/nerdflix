@@ -199,6 +199,16 @@ def apply_cors_headers(response):
     return response
 
 
+@app.before_request
+def _reject_cross_site():
+    # Only the pages (same host, port 8080) may use this API. Sec-Fetch-Site is
+    # only sent to localhost/https; Origin also over LAN http.
+    origin = request.headers.get("Origin")
+    if (request.headers.get("Sec-Fetch-Site") == "cross-site"
+            or origin and urlparse(origin).hostname != urlparse("//" + request.host).hostname):
+        abort(403)
+
+
 @app.after_request
 def _add_cors(response):
     for k, v in build_cors_headers().items():

@@ -20,6 +20,7 @@ import signal
 import subprocess
 import threading
 import time
+from urllib.parse import urlparse
 from pathlib import Path
 from typing import Optional
 from urllib.parse import unquote
@@ -222,6 +223,19 @@ print("✅ Reboot process completed")
                 abort(503)
             return Response(library['search_index'], mimetype='application/json')
 
+        # Files pages may load from a source: videos, subtitles, images (nothing else on that disk)
+        media_suffixes = {*self.config['video_formats'], *self.config['subtitle_formats'], 'jpg', 'jpeg', 'png', 'webp'}
+
+        @self.app.before_request
+        def reject_cross_site():
+            # Requests another website makes in the browser may not use the API.
+            # Sec-Fetch-Site is only sent to localhost/https; Origin also over LAN http.
+            origin = request.headers.get('Origin')
+            if request.path.startswith('/api/') and (
+                    request.headers.get('Sec-Fetch-Site') == 'cross-site'
+                    or origin and urlparse(origin).hostname != urlparse('//' + request.host).hostname):
+                abort(403)
+
         @self.app.route('/')
         @self.app.route('/<path:page>')
         def page(page='index.html'):
@@ -230,13 +244,13 @@ print("✅ Reboot process completed")
                 if html is None:
                     abort(404)
                 return Response(html, mimetype='text/html')
-            # Any other /media/<source id>/... path is a file in that source
+            # Any other /media/<source id>/... path is a media file in that source
             if page.startswith('media/'):
                 try:
                     path = sources.resolve(page[len('media/'):])
                 except ValueError:
                     abort(404)
-                if path.is_file():
+                if path.suffix.lower().lstrip('.') in media_suffixes and path.is_file():
                     return send_file(path, conditional=True)
             abort(404)
 
