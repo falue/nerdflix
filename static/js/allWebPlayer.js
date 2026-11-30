@@ -1,5 +1,7 @@
 (() => {
   const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+  // Each page gets its own HLS encoder run, so viewers don't restart each other's
+  const VIEWER_ID = Math.random().toString(36).slice(2, 12);
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
   const subtitleCueOffsetState = new WeakMap();
@@ -375,6 +377,7 @@
     if (HLS_PASSTHROUGH_AUDIO) {
       params.set('ac', HLS_PASSTHROUGH_AUDIO);
     }
+    params.set('viewer', VIEWER_ID);
     const query = params.toString();
     return `${TRANSCODE_BASE}/hls/${videoPath}${query ? `?${query}` : ''}`;
   }

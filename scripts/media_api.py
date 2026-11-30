@@ -122,8 +122,9 @@ STILL_CACHE_DIR.mkdir(exist_ok=True)
 HLS_SEGMENT_SECONDS = 4          # target segment length (copy mode: at least this, cut on keyframes)
 HLS_MAX_STREAMS = 4              # least recently used stream is dropped beyond this
 HLS_IDLE_TTL_SECONDS = 1800      # drop a stream nobody requested for this long
-HLS_AHEAD_PAUSE_SEGMENTS = 30    # pause the encoder this many segments ahead of the viewer
-HLS_RESTART_GAP_SEGMENTS = 5     # restart the encoder at a requested segment further ahead than this
+HLS_AHEAD_PAUSE_SEGMENTS = 30    # pause a run this many segments ahead of the viewer
+HLS_RESTART_GAP_SEGMENTS = 5     # start a new run at a requested segment further ahead than this
+HLS_VIEWER_IDLE_SECONDS = 300    # a viewer silent this long is gone and its run stopped
 HLS_KEEP_BEHIND_SEGMENTS = 150   # delete segments this far behind the viewer
 HLS_SEGMENT_WAIT_SECONDS = 12    # how long a segment request waits before answering 503
 STILL_CACHE_TTL_SECONDS = 1800
@@ -859,13 +860,47 @@ def segment_bounds(duration: float, keyframes: Optional[list[float]]) -> list[fl
     return bounds
 
 
+class HlsRun:
+    """One ffmpeg process writing segments start .. end-1 into a folder of its own,
+    so runs that overlap never write the same file."""
+
+    def __init__(self, stream: "HlsStream", start: int, end: int):
+        self.start = start
+        self.end = end  # first segment this run will not produce
+        self.dir = stream.out_dir / f"run_{start:06d}_{time.monotonic_ns()}"
+        self.dir.mkdir()
+        self.list_path = self.dir / "run.csv"
+        self.harvested = 0  # segments finished so far
+        self.paused = False
+        self.last_request = start
+        with open(stream.out_dir / "ffmpeg.log", "ab") as log:
+            self.process = subprocess.Popen(stream._ffmpeg_cmd(start, end, self.dir), stdout=subprocess.DEVNULL, stderr=log)
+
+    @property
+    def position(self) -> int:
+        """Segment the encoder is working on."""
+        return self.start + self.harvested
+
+    @property
+    def running(self) -> bool:
+        return self.process.poll() is None
+
+    def covers(self, n: int) -> bool:
+        return self.start <= n < self.end and n <= self.position + HLS_RESTART_GAP_SEGMENTS
+
+    def resume(self) -> None:
+        os.kill(self.process.pid, signal.SIGCONT)
+        self.paused = False
+
+
 class HlsStream:
     """One rendition (file, audio track, quality, copyable audio codecs) on a fixed segment grid.
 
-    ffmpeg is (re)started at whichever segment the player asks for and each
-    run stops at the next segment that already exists. Finished segments stay
-    on disk, so seeking back into them is instant. The encoder is paused
-    (SIGSTOP) once it is far ahead of the viewer.
+    Every viewer (player instance) has its own ffmpeg run, (re)started at the
+    segment it asks for, so viewers at different positions don't restart each
+    other. A run stops at the next segment that already exists. Finished segments
+    stay on disk, so seeking back into them is instant. A run is paused
+    (SIGSTOP) once it is far ahead of the viewers using it.
     """
 
     def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, copy_audio_codecs: frozenset):
@@ -881,13 +916,9 @@ class HlsStream:
         self.bounds = segment_bounds(float(probe["format"]["duration"]), self.keyframes)
         self.out_dir = HLS_CACHE_DIR / stream_id
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        self.list_path = self.out_dir / "run.csv"
-        self.done: set[int] = set()
-        self.process: Optional[subprocess.Popen] = None
-        self.run_start = 0
-        self.run_end = 0  # first segment the current run will not produce
-        self.paused = False
-        self.last_request = 0
+        self.done: dict[int, Path] = {}  # finished segment -> its file
+        self.runs: dict[str, HlsRun] = {}  # viewer -> its encoder run
+        self.viewers: dict[str, tuple[int, float]] = {}  # viewer -> (last requested segment, time)
         self.last_access = time.time()
         self.lock = threading.Lock()
 
@@ -895,8 +926,9 @@ class HlsStream:
     def segment_count(self) -> int:
         return len(self.bounds) - 1
 
-    def playlist(self) -> str:
+    def playlist(self, viewer: str) -> str:
         durations = [b - a for a, b in zip(self.bounds, self.bounds[1:])]
+        query = f"?viewer={viewer}" if viewer else ""
         lines = [
             "#EXTM3U",
             "#EXT-X-VERSION:6",
@@ -906,102 +938,115 @@ class HlsStream:
             "#EXT-X-INDEPENDENT-SEGMENTS",
         ]
         for i, duration in enumerate(durations):
-            lines += [f"#EXTINF:{duration:.6f},", f"/hls-seg/{self.id}/seg_{i:06d}.ts"]
+            lines += [f"#EXTINF:{duration:.6f},", f"/hls-seg/{self.id}/seg_{i:06d}.ts{query}"]
         lines.append("#EXT-X-ENDLIST")
         return "\n".join(lines) + "\n"
 
-    def get_segment(self, n: int) -> Optional[Path]:
+    def get_segment(self, n: int, viewer: str) -> Optional[Path]:
         """Path of finished segment n, starting or resuming ffmpeg as needed.
         None if it is not ready within HLS_SEGMENT_WAIT_SECONDS."""
         with self.lock:
-            self.last_access = time.time()
-            self.last_request = n
+            now = self.last_access = time.time()
+            self.viewers[viewer] = (n, now)
             self._harvest()
             if n not in self.done:
-                position = self._next_missing(self.run_start)  # segment the encoder is on
-                if (not self._running() or n < self.run_start or n >= self.run_end
-                        or n > position + HLS_RESTART_GAP_SEGMENTS):
-                    self._start(n)
-                elif self.paused:
-                    self._resume()
+                # The viewer's own run first, else one another viewer is already on
+                candidates = sorted(self.runs.items(), key=lambda item: item[0] != viewer)
+                run = next((r for _, r in candidates if r.running and r.covers(n)), None)
+                if run is None:
+                    self._start(viewer, n)
+                else:
+                    if run is not self.runs.get(viewer):
+                        self._stop(viewer)  # its own run is somewhere else
+                    if run.paused:
+                        run.resume()
+            for owner, run in self.runs.items():
+                if run.covers(n):
+                    # The owner may seek back; other viewers only ever need the run further on
+                    run.last_request = n if owner == viewer else max(run.last_request, n)
 
         deadline = time.time() + HLS_SEGMENT_WAIT_SECONDS
         while True:
             with self.lock:
                 self._harvest()
                 if n in self.done:
-                    return self.out_dir / f"seg_{n:06d}.ts"
-                if not self._running() or time.time() > deadline:
+                    return self.done[n]
+                if not any(r.running for r in self.runs.values()) or time.time() > deadline:
                     return None
             time.sleep(0.05)
 
     def maintain(self) -> None:
-        """Pause/resume the encoder by its lead and drop segments far behind the viewer."""
+        """Stop runs of departed viewers and runs that reached finished segments,
+        pause/resume runs by their lead, and drop segments far behind every viewer."""
         with self.lock:
-            if self._running():
-                self._harvest()
-                lead = self._next_missing(self.run_start) - self.last_request
-                if not self.paused and lead > HLS_AHEAD_PAUSE_SEGMENTS:
-                    os.kill(self.process.pid, signal.SIGSTOP)
-                    self.paused = True
-                elif self.paused and lead < HLS_AHEAD_PAUSE_SEGMENTS // 2:
-                    self._resume()
-            for seg in [s for s in self.done if s < self.last_request - HLS_KEEP_BEHIND_SEGMENTS]:
-                self.done.discard(seg)
-                (self.out_dir / f"seg_{seg:06d}.ts").unlink(missing_ok=True)
+            now = time.time()
+            for viewer in [v for v, (_, t) in self.viewers.items() if now - t > HLS_VIEWER_IDLE_SECONDS]:
+                del self.viewers[viewer]
+                self._stop(viewer)
+            self._harvest()
+            for viewer, run in list(self.runs.items()):
+                if not run.running:
+                    continue
+                if run.position in self.done:  # caught up with another run's segments
+                    self._stop(viewer)
+                    continue
+                lead = run.position - run.last_request
+                if not run.paused and lead > HLS_AHEAD_PAUSE_SEGMENTS:
+                    os.kill(run.process.pid, signal.SIGSTOP)
+                    run.paused = True
+                elif run.paused and lead < HLS_AHEAD_PAUSE_SEGMENTS // 2:
+                    run.resume()
+            if self.viewers:
+                floor = min(n for n, _ in self.viewers.values()) - HLS_KEEP_BEHIND_SEGMENTS
+                for seg in [s for s in self.done if s < floor]:
+                    self.done.pop(seg).unlink(missing_ok=True)
 
     def close(self) -> None:
         with self.lock:
-            self._stop()
+            for viewer in list(self.runs):
+                self._stop(viewer)
             shutil.rmtree(self.out_dir, ignore_errors=True)
 
-    def _running(self) -> bool:
-        return self.process is not None and self.process.poll() is None
-
-    def _resume(self) -> None:
-        os.kill(self.process.pid, signal.SIGCONT)
-        self.paused = False
-
-    def _next_missing(self, n: int) -> int:
-        while n in self.done:
-            n += 1
-        return n
-
     def _harvest(self) -> None:
-        """Mark segments ffmpeg has closed; it lists each one in run.csv when done."""
-        try:
-            lines = self.list_path.read_text().splitlines()
-        except FileNotFoundError:
+        """Mark segments ffmpeg has closed; it lists each one in its run.csv when done."""
+        for run in self.runs.values():
+            try:
+                lines = run.list_path.read_text().split("\n")[:-1]  # complete lines only
+            except FileNotFoundError:
+                continue
+            for line in lines[run.harvested:]:
+                path = run.dir / line.split(",", 1)[0]
+                n = int(path.name[4:-3])
+                if n in self.done:  # another run was first
+                    path.unlink(missing_ok=True)
+                else:
+                    self.done[n] = path
+            run.harvested = len(lines)
+
+    def _stop(self, viewer: str) -> None:
+        run = self.runs.get(viewer)
+        if run is None:
             return
-        for line in lines:
-            name = line.split(",", 1)[0]
-            if name.startswith("seg_") and name.endswith(".ts") and (self.out_dir / name).exists():
-                self.done.add(int(name[4:-3]))
-
-    def _stop(self) -> None:
-        if self._running():
-            self.process.kill()
-            self.process.wait()
+        if run.running:
+            run.process.kill()
+            run.process.wait()
         self._harvest()
-        self.process = None
-        self.paused = False
+        del self.runs[viewer]
         # Drop the segment a killed run was still writing
-        for seg in self.out_dir.glob("seg_*.ts"):
-            if int(seg.name[4:-3]) not in self.done:
+        for seg in run.dir.glob("seg_*.ts"):
+            if self.done.get(int(seg.name[4:-3])) != seg:
                 seg.unlink(missing_ok=True)
-        self.list_path.unlink(missing_ok=True)
+        run.list_path.unlink(missing_ok=True)
 
-    def _start(self, n: int) -> None:
-        self._stop()
+    def _start(self, viewer: str, n: int) -> None:
+        self._stop(viewer)
+        starts = {r.start for r in self.runs.values() if r.running}
         end = n + 1
-        while end < self.segment_count and end not in self.done:
+        while end < self.segment_count and end not in self.done and end not in starts:
             end += 1
-        self.run_start = n
-        self.run_end = end
-        with open(self.out_dir / "ffmpeg.log", "ab") as log:
-            self.process = subprocess.Popen(self._ffmpeg_cmd(n, end), stdout=subprocess.DEVNULL, stderr=log)
+        self.runs[viewer] = HlsRun(self, n, end)
 
-    def _ffmpeg_cmd(self, n: int, end: int) -> list[str]:
+    def _ffmpeg_cmd(self, n: int, end: int, out_dir: Path) -> list[str]:
         """ffmpeg run producing segments n .. end-1."""
         start = self.bounds[n]
         if self.keyframes is not None:
@@ -1048,8 +1093,8 @@ class HlsStream:
         cmd += ["-segment_times", cuts, "-segment_time_delta", "0.05"] if cuts else ["-segment_time", "86400"]
         cmd += [
             "-segment_start_number", str(n),
-            "-segment_list", str(self.list_path), "-segment_list_type", "csv",
-            str(self.out_dir / "seg_%06d.ts"),
+            "-segment_list", str(out_dir / "run.csv"), "-segment_list_type", "csv",
+            str(out_dir / "seg_%06d.ts"),
         ]
         return cmd
 
@@ -1320,6 +1365,12 @@ def delete_still_endpoint(relative_path: str):
     return apply_cors_headers(jsonify({"status": "ok", "missing": not deleted}))
 
 
+def _viewer_id() -> str:
+    """The player instance asking (?viewer=); each one gets its own encoder run."""
+    viewer = request.args.get("viewer", "")
+    return viewer if viewer.isascii() and viewer.isalnum() and len(viewer) <= 16 else ""
+
+
 @app.route("/hls/<path:relative_path>", methods=["GET", "OPTIONS"])
 def hls_playlist(relative_path: str):
     """Full-length VOD playlist; seeking is plain currentTime on the client."""
@@ -1344,7 +1395,7 @@ def hls_playlist(relative_path: str):
     except (RuntimeError, KeyError, ValueError) as exc:  # ffprobe failed or no duration
         abort(415, f"Cannot stream this file: {exc}")
 
-    resp = _cors_text_response(stream.playlist(), "application/vnd.apple.mpegurl")
+    resp = _cors_text_response(stream.playlist(_viewer_id()), "application/vnd.apple.mpegurl")
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -1365,7 +1416,7 @@ def hls_segment(stream_id: str, segment_name: str):
         abort(404, "Invalid segment")
 
     try:
-        seg_path = stream.get_segment(n)
+        seg_path = stream.get_segment(n, _viewer_id())
     except OSError as exc:
         print(f"HLS segment {stream_id}/{n} failed: {exc}")
         seg_path = None
