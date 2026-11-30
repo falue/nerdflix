@@ -1563,8 +1563,12 @@ class HTMLGenerator:
 
 # Served until the first library build finishes (server start)
 LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2">
-<title>Nerdflix</title></head><body style="background:#141414;color:#aaa;font-family:sans-serif;
-display:flex;align-items:center;justify-content:center;height:100vh;margin:0">Loading library…</body></html>"""
+<title>Nerdflix</title><style>
+body{background:#0b0b0d;color:#8d8b85;font-family:sans-serif;display:flex;flex-direction:column;gap:20px;
+align-items:center;justify-content:center;height:100vh;margin:0}
+.spinner{width:48px;height:48px;border:4px solid #2a2a30;border-top-color:#f2b544;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style></head><body><div class="spinner"></div>Loading library…</body></html>"""
 
 if __name__ == "__main__":
     HTMLGenerator().build_library()
