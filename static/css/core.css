@@ -1254,6 +1254,12 @@ details.data-section > summary:hover {
 }
 
 /* ===== Similar ===== */
+.similar-groups {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 40px;
+}
+
 .similar-group {
     display: flex;
     flex-direction: column;
@@ -1274,9 +1280,6 @@ details.data-section > summary:hover {
 
 .similar-list {
     list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 0 24px;
 }
 
 .similar-list li {
@@ -1507,6 +1510,10 @@ body.smart-tv > main {
 }
 
 @media (max-width: 768px) {
+    .similar-groups {
+        grid-template-columns: 1fr;
+    }
+
     :root {
         --header-h: 67px;
     }

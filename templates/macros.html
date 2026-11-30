@@ -26,6 +26,7 @@
 {% macro similar_block(similar_roles, similar, label) -%}
 <section id="similar-block" class="page-section">
     <h2 class="section-title">Similar</h2>
+    <div class="similar-groups">
     {% for role in similar_roles or [] %}
     {% if role.movies %}
     <div class="similar-group">
@@ -41,6 +42,7 @@
         {% else %}
         <p class="muted">Nothing similar found.</p>
         {% endif %}
+    </div>
     </div>
 </section>
 {%- endmacro %}
