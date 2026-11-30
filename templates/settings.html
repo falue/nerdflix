@@ -199,6 +199,38 @@
                 </div>
             </section>
 
+            <section class="settings-section" id="api-keys">
+                <h2>API keys</h2>
+                <p class="setting-help">Saved as you leave a field. An empty field uses the value from config.yaml.</p>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="tmdb_api_key">TMDB API key</label>
+                        <small class="setting-help">Posters, plots, cast and similar titles. Free at themoviedb.org (account settings, API). Titles found without a key get their info on the next "Update library".</small>
+                    </div>
+                    <input type="text" id="tmdb_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="opensubtitles_api_key">OpenSubtitles API key</label>
+                        <small class="setting-help">For "Get new subtitles…" in the player. Free at opensubtitles.com (API consumers).</small>
+                    </div>
+                    <input type="text" id="opensubtitles_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="opensubtitles_username">OpenSubtitles username</label>
+                        <small class="setting-help">Downloading subtitles needs your opensubtitles.com account.</small>
+                    </div>
+                    <input type="text" id="opensubtitles_username" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="opensubtitles_password">OpenSubtitles password</label>
+                    </div>
+                    <input type="password" id="opensubtitles_password" class="setting-input text-input focusable api-key" autocomplete="new-password">
+                </div>
+            </section>
+
             <section class="settings-section" id="library">
                 <h2>Library &amp; system</h2>
                 <div class="setting-row setting-row-stack">
@@ -836,6 +868,7 @@
             loadPlayerSettings();
             loadSources();
             setupSourceAdd();
+            loadApiKeys();
             loadRoleSettings();
             generateKeyboardFields();
         });
@@ -995,6 +1028,39 @@
             // Small delay so the settings file lands before the generator reads it.
             setTimeout(() => statusClient.sendCommand('regenerate'), 250);
             showNotification('Role settings saved; updating the library', 'success');
+        }
+
+        // ===== API KEYS =====
+        // Stored on the server (user/api_keys.json, scripts/api_keys.py).
+        async function loadApiKeys() {
+            const keys = await (await fetch('/api/keys', { cache: 'no-store' })).json();
+            document.querySelectorAll('.api-key').forEach((input) => {
+                if (input.type === 'password') {
+                    input.placeholder = keys[input.id] ? 'Saved' : '';
+                } else {
+                    input.value = keys[input.id];
+                }
+                input.onchange = () => saveApiKey(input);
+            });
+        }
+
+        async function saveApiKey(input) {
+            const res = await fetch('/api/keys', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ [input.id]: input.value }),
+            });
+            if (!res.ok) {
+                showNotification('Saving failed', 'error');
+                return;
+            }
+            showNotification(`${input.labels[0].textContent} saved`, 'success');
+            if (input.type === 'password') {
+                input.value = '';
+                input.placeholder = (await res.json())[input.id] ? 'Saved' : '';
+            } else {
+                input.value = (await res.json())[input.id];  // empty: config.yaml's value
+            }
         }
 
         // ===== MEDIA SOURCES =====

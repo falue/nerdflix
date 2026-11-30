@@ -46,6 +46,7 @@ from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts import user
 from scripts import sources
+from scripts import api_keys
 from scripts.store import get_store
 
 # Page URLs; everything else under /media/ is a file in a media source
@@ -261,6 +262,18 @@ print("✅ Reboot process completed")
                  'available': sources.is_available(src)}
                 for src in sources.all_sources()
             ])
+
+        @self.app.route('/api/keys', methods=['GET'])
+        def get_api_keys():
+            """Current credentials for the settings page; the password only as set or not."""
+            keys = {name: api_keys.get(name) for name in api_keys.FIELDS}
+            keys['opensubtitles_password'] = bool(keys['opensubtitles_password'])
+            return jsonify(keys)
+
+        @self.app.route('/api/keys', methods=['PUT'])
+        def put_api_keys():
+            api_keys.save(request.get_json(force=True))
+            return get_api_keys()
 
         @self.app.route('/api/folders')
         def list_folders():

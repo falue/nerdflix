@@ -10,7 +10,7 @@ Starts a webserver that renders the pages on request - they need the running ser
 
 The stock Homebrew `ffmpeg` works (includes `libass` and the `subtitles` filter). `./install.sh` installs it for you.
 
-To work, `config.yaml` must include valid API keys for TMDB and OpenSubtitles.
+To work, Nerdflix needs API keys for TMDB and OpenSubtitles: enter them in the settings page (API keys), or put them in `config.yaml`.
 
 This is a filmtechnician-first inspired project - meaning director, production designer, cinematographer, sound engineer, etc. take the front seat in the UI. You can search after them etc.
 

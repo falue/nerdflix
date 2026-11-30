@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import requests
 from tmdbv3api import TMDb, Movie, TV
 
-from scripts import sources
+from scripts import api_keys, sources
 from scripts.store import get_store
 
 
@@ -117,7 +117,6 @@ def _names(items) -> List[str]:
 
 class MetadataManager:
     def __init__(self, config_path: str = "config.yaml"):
-        self.config_path = config_path
         try:
             import yaml
             with open(config_path, 'r') as f:
@@ -127,40 +126,20 @@ class MetadataManager:
         self.cache_dir = Path((config.get('server') or {}).get('cache_root') or './cache')
         # Max age (s) of cached series details and of remembered failed lookups.
         self.cache_duration = (config.get('metadata') or {}).get('cache_duration', 86400)
-        self.tmdb = None
-        
-        # Load TMDB API key
-        api_key = self._load_api_key()
-        if api_key:
-            self.tmdb = TMDb()
-            self.tmdb.api_key = api_key
-            print("TMDB initialized successfully")
-        else:
-            print("Warning: No TMDB API key found")
-        
+        self._tmdb = TMDb()
+
         # Ensure cache directory exists
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-    
-    def _load_api_key(self) -> Optional[str]:
-        """Load TMDB API key from config or environment"""
-        # Try environment variable first
-        api_key = os.environ.get('TMDB_API_KEY')
-        if api_key:
-            return api_key
-        
-        # Try config file
-        config_file = Path(self.config_path)
-        if config_file.exists():
-            try:
-                import yaml
-                with open(config_file, 'r') as f:
-                    config = yaml.safe_load(f)
-                    return config.get('tmdb', {}).get('api_key')
-            except Exception as e:
-                print(f"Error loading config: {e}")
-        
-        return None
-    
+
+    @property
+    def tmdb(self) -> Optional[TMDb]:
+        """TMDB client with the current key (settings page or config.yaml); None without one."""
+        key = api_keys.get('tmdb_api_key')
+        if not key:
+            return None
+        self._tmdb.api_key = key  # tmdbv3api keeps it process-wide (os.environ)
+        return self._tmdb
+
     def _fetch_series_tmdb_data(self, tmdb_id: int) -> Optional[Dict]:
         """Fetch TMDB series details + credits + aggregate_credits bundled for _parse_tmdb_series."""
         cache_key = f"tv_details_{tmdb_id}"
@@ -430,7 +409,6 @@ class MetadataManager:
 
         try:
             movie = Movie()
-            movie.api_key = 'a2cc0ff7b6400879ad0ce3cefc830838'
             raw_results = movie.search(term=title)
             try:
                 results = list(raw_results) if raw_results else []

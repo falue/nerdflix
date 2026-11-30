@@ -15,6 +15,8 @@ import json
 import time
 import requests
 
+from scripts import api_keys
+
 class SubtitleError(Exception):
     """An OpenSubtitles search or download failed; the message says why."""
 
@@ -72,11 +74,9 @@ class SubtitleManager:
 
         cfg_os = self.config.get('opensubtitles', {}) if isinstance(self.config, dict) else {}
 
-        self.opensubtitles_api_key = os.environ.get('OPENSUBTITLES_API_KEY') or cfg_os.get('api_key')
-        self.opensubtitles_username = os.environ.get('OPENSUBTITLES_USERNAME') or cfg_os.get('username')
-        self.opensubtitles_password = os.environ.get('OPENSUBTITLES_PASSWORD') or cfg_os.get('password')
         self.opensubtitles_user_agent = os.environ.get('OPENSUBTITLES_USER_AGENT') or cfg_os.get('user_agent') or 'nerdflix v1.0'
         self._opensubtitles_token = None
+        self._opensubtitles_login = None  # (key, username, password) the token belongs to
 
         cache_root = Path(self.config['server'].get('cache_root') or './cache')
         self.search_marker_dir = cache_root / 'opensubtitles_searched'
@@ -253,6 +253,19 @@ class SubtitleManager:
             print(f"Error converting subtitle {input_path} to VTT: {e}")
             return False
 
+    # Settings page or config.yaml, read on every use
+    @property
+    def opensubtitles_api_key(self) -> str:
+        return api_keys.get('opensubtitles_api_key')
+
+    @property
+    def opensubtitles_username(self) -> str:
+        return api_keys.get('opensubtitles_username')
+
+    @property
+    def opensubtitles_password(self) -> str:
+        return api_keys.get('opensubtitles_password')
+
     def _os_headers(self, token: Optional[str] = None) -> Dict[str, str]:
         headers = {
             'Accept': 'application/json',
@@ -267,7 +280,8 @@ class SubtitleManager:
         """Login to OpenSubtitles to obtain a bearer token (optional but more reliable for downloads)."""
         if not self.opensubtitles_api_key:
             return None
-        if self._opensubtitles_token:
+        login = (self.opensubtitles_api_key, self.opensubtitles_username, self.opensubtitles_password)
+        if self._opensubtitles_token and self._opensubtitles_login == login:
             return self._opensubtitles_token
         if not (self.opensubtitles_username and self.opensubtitles_password):
             return None
@@ -290,7 +304,7 @@ class SubtitleManager:
             data = resp.json() if resp.content else {}
             token = data.get('token')
             if token:
-                self._opensubtitles_token = token
+                self._opensubtitles_token, self._opensubtitles_login = token, login
             return token
         except Exception:
             return None
@@ -371,7 +385,7 @@ class SubtitleManager:
                 if data.get('reset_time_utc'):
                     error += f" (resets {data['reset_time_utc']})"
                 if resp.status_code == 401 and not (self.opensubtitles_username and self.opensubtitles_password):
-                    error += ' - downloads need opensubtitles.username/password in config.yaml'
+                    error += ' - downloads need the OpenSubtitles username and password (Settings, API keys)'
                 raise SubtitleError(error)
             file_resp = requests.get(data['link'], timeout=60)
         except requests.RequestException as e:
@@ -386,7 +400,7 @@ class SubtitleManager:
         """OpenSubtitles results in one language for API search params (query, tmdb_id, ...);
         `ranked`: best first, as auto-download picks, else in OpenSubtitles' order."""
         if not self.opensubtitles_api_key:
-            raise SubtitleError('opensubtitles.api_key is not set in config.yaml')
+            raise SubtitleError('No OpenSubtitles API key set (Settings, API keys)')
         try:
             resp = requests.get(
                 'https://api.opensubtitles.com/api/v1/subtitles',
@@ -418,7 +432,7 @@ class SubtitleManager:
         """Save an OpenSubtitles file as <video_stem>.os<file_id>.<lang>.vtt in the store.
         Returns the file and the downloads left today."""
         if not self.opensubtitles_api_key:
-            raise SubtitleError('opensubtitles.api_key is not set in config.yaml')
+            raise SubtitleError('No OpenSubtitles API key set (Settings, API keys)')
         vtt = store_directory / f"{video_stem}.os{file_id}.{lang}.vtt"
         tmp = store_directory / f".{vtt.stem}.download.srt"
         try:
