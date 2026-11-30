@@ -500,6 +500,17 @@ class HTMLGenerator:
             vf['subtitle_tracks'] = self._subtitle_tracks(files, Path(vf['file_path']).stem)
         self.library['pages'].clear()
 
+    def delete_subtitle(self, item: Dict, file_id: int) -> List[str]:
+        """Delete a downloaded OpenSubtitles file (<video>.os<file_id>.<lang>.vtt) from the
+        item's store and folder; returns the URLs it had."""
+        files = [p for folder in (self.store.dir(item['dir']), Path(item['dir']))
+                 for p in folder.glob(f'*.os{file_id}.*.vtt')]
+        urls = [self._file_url(p) for p in files]
+        for p in files:
+            p.unlink()
+        self.refresh_subtitles(item)
+        return urls
+
     def _file_url(self, path) -> str:
         """URL of a file in a media source (/media/<virtual path>) or in the store."""
         found = sources.locate(path)

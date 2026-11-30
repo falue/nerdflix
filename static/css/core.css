@@ -1785,13 +1785,14 @@ input[type="checkbox"].switch:focus-visible {
 }
 
 .subtitle-search-results li {
+    display: flex;
     padding: 0;
 }
 
-.subtitle-search-results button {
+.subtitle-search-results button:not(.subtitle-delete) {
     display: flex;
-    flex-direction: column;
-    gap: .15rem;
+    align-items: center;
+    gap: 1rem;
     width: 100%;
     padding: .6rem 1rem;
     background: none;
@@ -1799,6 +1800,37 @@ input[type="checkbox"].switch:focus-visible {
     text-align: left;
     cursor: pointer;
     overflow-wrap: anywhere;
+}
+
+.subtitle-search-results button > span {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    flex: 1;
+}
+
+/* Download icon on the right; installed ones have a delete button there */
+.subtitle-search-results button:not(:disabled, .subtitle-delete)::after,
+.subtitle-delete {
+    flex: none;
+    width: 1.2rem;
+    height: 1.2rem;
+    background: var(--accent);
+    mask: url(../images/download.svg) center / contain no-repeat;
+}
+
+.subtitle-search-results button:not(:disabled, .subtitle-delete)::after {
+    content: '';
+}
+
+.subtitle-delete {
+    align-self: center;
+    margin: 0 1rem;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    background: var(--danger);
+    mask-image: url(../images/trash.svg);
 }
 
 .subtitle-search-results button:disabled {

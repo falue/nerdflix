@@ -448,6 +448,13 @@ print("✅ Reboot process completed")
             track = next(t for t in vf['subtitle_tracks'] if unquote(t['path']).endswith('/' + vtt.name))
             return jsonify({'track': track, 'remaining': remaining})
 
+        @self.app.route('/api/subtitles/delete', methods=['POST'])
+        def delete_subtitle():
+            """Delete downloaded subtitle {file_id} of {video}'s title; returns the URLs it had."""
+            data = request.get_json(force=True)
+            item, _ = self._library_video(data.get('video', ''))
+            return jsonify({'removed': self.generator.delete_subtitle(item, int(data['file_id']))})
+
     def _library_video(self, video: str):
         """(library item, video file entry) for a media API video path; 404 if unknown."""
         try:

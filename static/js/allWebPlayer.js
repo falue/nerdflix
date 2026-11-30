@@ -3118,6 +3118,32 @@
       }
       return window.AllWebPlayer.setSubtitleFile(video, src);
     },
+    // Removes subtitle files (by URL) from the player
+    removeSubtitleFiles: async (video, paths) => {
+      const state = playerStates.get(video);
+      if (!state) {
+        return null;
+      }
+      const removed = new Set(paths.map(normalizeSubtitleFilePath));
+      const trackSrc = (el) => normalizeSubtitleFilePath(el.getAttribute('src') || '');
+      video.querySelectorAll('track').forEach((el) => {
+        if (removed.has(trackSrc(el))) {
+          el.remove();
+        }
+      });
+      // Remaining tracks moved up in video.textTracks
+      const trackEls = Array.from(video.querySelectorAll('track'));
+      const textTracks = Array.from(video.textTracks);
+      state.availableSubtitleFiles = state.availableSubtitleFiles
+        .filter((track) => !removed.has(track.src))
+        .map((track) => ({ ...track, index: textTracks.indexOf(trackEls.find((el) => trackSrc(el) === track.src)?.track) }));
+      if (removed.has(state.selectedSubtitleFile)) {
+        return window.AllWebPlayer.setSubtitleFile(video, '');
+      }
+      syncSubtitleSelect(video);
+      syncNativeTextTracks(video);
+      return state;
+    },
     setSubtitleFile: async (video, subtitleFile) => {
       const state = playerStates.get(video);
       if (!state) {

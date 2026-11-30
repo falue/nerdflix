@@ -398,10 +398,20 @@ async function openSubtitleSearch(video, languages, preferred) {
                 result.hearing_impaired && 'hearing impaired',
                 result.machine_translated && 'machine translated',
             ].filter(Boolean).join(' · ');
-            button.append(name, meta);
+            const text = document.createElement('span');
+            text.append(name, meta);
+            button.append(text);
             button.addEventListener('click', () => download(result));
             const item = document.createElement('li');
             item.append(button);
+            if (result.installed) {
+                const trash = document.createElement('button');
+                trash.type = 'button';
+                trash.className = 'focusable subtitle-delete';
+                trash.setAttribute('aria-label', 'Delete subtitles');
+                trash.addEventListener('click', () => remove(result));
+                item.append(trash);
+            }
             return item;
         }));
     }
@@ -422,6 +432,22 @@ async function openSubtitleSearch(video, languages, preferred) {
         closeModal();
         if (wasPlaying) video.play();
         if (data.remaining != null) showNotification(`Subtitles added · ${data.remaining} OpenSubtitles downloads left today`);
+    }
+
+    async function remove(result) {
+        status.textContent = 'Deleting…';
+        const response = await fetch('/api/subtitles/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ video: videoPath, file_id: result.file_id }),
+        });
+        const data = await readJson(response);
+        if (!response.ok) {
+            status.textContent = data.error;
+            return;
+        }
+        await window.AllWebPlayer.removeSubtitleFiles(video, data.removed);
+        search();
     }
 
     form.addEventListener('submit', (e) => {
