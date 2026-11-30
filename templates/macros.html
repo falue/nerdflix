@@ -9,7 +9,7 @@
     {% set year = date.split('-')[0] if date else 'Unknown' %}
     <li>
         {% if m.local_info %}
-        <a href="/media/{{ 'movies' if m.local_info.type == 'movie' else 'series' }}/{{m.local_info.path}}/index.html" class="in-library focusable" title="This is in your media library">{{ name }}<span class="year">{{ year }}</span></a>
+        <a href="/media/{{ 'movies' if m.local_info.type == 'movie' else 'series' }}/{{m.local_info.path|urlencode}}/index.html" class="in-library focusable" title="This is in your media library">{{ name }}<span class="year">{{ year }}</span></a>
         {% else %}
         <span>{{ name }}<span class="year">{{ year }}</span></span>
         <span>

@@ -19,7 +19,7 @@
     <div class="page-head">
         {% if is_episode_page %}
         <nav class="breadcrumb" aria-label="Breadcrumb">
-            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable">{{title}}</a><span>›</span>
+            <a href="/media/series/{{media_id|urlencode}}/index.html" class="season-nav-link focusable">{{title}}</a><span>›</span>
             <span>{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</span><span>›</span>
             <span>{% if current_season == 0 %}Extra {{current_episode}}{% else %}Episode {{current_episode}}{% endif %}</span>
         </nav>
@@ -29,7 +29,7 @@
         </div>
         {% else %}
         <div class="page-title-row">
-            <h1 class="page-title"><a href="/media/series/{{media_id}}/index.html">{{title}}</a><span id="episode-title"></span></h1>
+            <h1 class="page-title"><a href="/media/series/{{media_id|urlencode}}/index.html">{{title}}</a><span id="episode-title"></span></h1>
             <div class="page-meta">{{year}}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
         </div>
         {% endif %}
@@ -123,7 +123,7 @@
     <section class="page-section">
         <div class="section-head">
             <h2 class="section-title">{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</h2>
-            <a href="/media/series/{{media_id}}/index.html" class="season-nav-link focusable">← Back to overview</a>
+            <a href="/media/series/{{media_id|urlencode}}/index.html" class="season-nav-link focusable">← Back to overview</a>
         </div>
         <div class="episode-grid">
             {% for episode in current_season_episodes %}

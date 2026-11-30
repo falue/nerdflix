@@ -203,9 +203,9 @@ class MediaLibrary {
         console.log(`Navigating to media: ${mediaId} (${mediaType})`);
         // Navigate to media folder with new structure
         if (mediaType === 'series') {
-            window.location.href = `/media/series/${folder}/`;
+            window.location.href = `/media/series/${encodeURIComponent(folder)}/`;
         } else {
-            window.location.href = `/media/movies/${folder}/`;
+            window.location.href = `/media/movies/${encodeURIComponent(folder)}/`;
         }
     }
 
@@ -438,7 +438,7 @@ class MediaLibrary {
         if (badge) badge.textContent = ep;
         
         const folder = item.dataset.folder || '';
-        const href = `/media/series/${folder}/${ep.toLowerCase()}.html`;
+        const href = `/media/series/${encodeURIComponent(folder)}/${ep.toLowerCase()}.html`;
         
         // Cloned nodes do not inherit attached event listeners, so wire our own
         // click handler that navigates straight to the episode page.
