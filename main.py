@@ -275,6 +275,15 @@ print("✅ Reboot process completed")
             api_keys.save(request.get_json(force=True))
             return get_api_keys()
 
+        @self.app.route('/api/keys/check/<service>', methods=['POST'])
+        def check_api_key(service):
+            """Tries the service with the current credentials: {ok, message}."""
+            checks = {'tmdb': self.metadata_manager.check_key, 'opensubtitles': self.subtitle_manager.check_account}
+            if service not in checks:
+                abort(404)
+            ok, message = checks[service]()
+            return jsonify({'ok': ok, 'message': message})
+
         @self.app.route('/api/folders')
         def list_folders():
             """Folders for the settings' folder browser; without a path the starting

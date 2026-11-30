@@ -309,6 +309,26 @@ class SubtitleManager:
         except Exception:
             return None
 
+    def check_account(self) -> Tuple[bool, str]:
+        """(works, message) for the settings page's check button. Only a login checks
+        the key and account; a failed one counts against OpenSubtitles' login attempts."""
+        if not self.opensubtitles_api_key:
+            return False, 'No OpenSubtitles API key set'
+        if not (self.opensubtitles_username and self.opensubtitles_password):
+            return False, 'OpenSubtitles username and password are needed for the check (and for downloads)'
+        login = (self.opensubtitles_api_key, self.opensubtitles_username, self.opensubtitles_password)
+        try:
+            resp = requests.post('https://api.opensubtitles.com/api/v1/login',
+                                 headers={**self._os_headers(), 'Content-Type': 'application/json'},
+                                 json={'username': login[1], 'password': login[2]}, timeout=30)
+            data = resp.json() if resp.content else {}
+        except (requests.RequestException, ValueError) as e:
+            return False, f'OpenSubtitles not reachable: {e}'
+        if resp.status_code != 200 or not data.get('token'):
+            return False, f"OpenSubtitles: {(data.get('message') or f'HTTP {resp.status_code}').strip()}"
+        self._opensubtitles_token, self._opensubtitles_login = data['token'], login
+        return True, f"OpenSubtitles works: {data.get('user', {}).get('allowed_downloads', '?')} downloads per day"
+
     def _os_search(self, query: str, year: Optional[int], languages: List[str], tmdb_id: Optional[int] = None) -> List[Dict]:
         """Search subtitles on OpenSubtitles."""
         if not self.opensubtitles_api_key:

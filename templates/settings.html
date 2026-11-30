@@ -229,6 +229,10 @@
                     </div>
                     <input type="password" id="opensubtitles_password" class="setting-input text-input focusable api-key" autocomplete="new-password">
                 </div>
+                <div class="btn-group">
+                    <button type="button" onclick="checkApiKey('tmdb', this)" class="btn focusable">Check TMDB</button>
+                    <button type="button" onclick="checkApiKey('opensubtitles', this)" class="btn focusable">Check OpenSubtitles</button>
+                </div>
             </section>
 
             <section class="settings-section" id="library">
@@ -1032,6 +1036,8 @@
 
         // ===== API KEYS =====
         // Stored on the server (user/api_keys.json, scripts/api_keys.py).
+        let apiKeySaving = Promise.resolve();  // a check waits for it (leaving a field to click Check saves it)
+
         async function loadApiKeys() {
             const keys = await (await fetch('/api/keys', { cache: 'no-store' })).json();
             document.querySelectorAll('.api-key').forEach((input) => {
@@ -1040,7 +1046,7 @@
                 } else {
                     input.value = keys[input.id];
                 }
-                input.onchange = () => saveApiKey(input);
+                input.onchange = () => { apiKeySaving = saveApiKey(input); };
             });
         }
 
@@ -1060,6 +1066,21 @@
                 input.placeholder = (await res.json())[input.id] ? 'Saved' : '';
             } else {
                 input.value = (await res.json())[input.id];  // empty: config.yaml's value
+            }
+        }
+
+        // Makes a real request with the saved credentials
+        async function checkApiKey(service, button) {
+            button.disabled = true;
+            try {
+                await apiKeySaving;
+                const res = await fetch(`/api/keys/check/${service}`, { method: 'POST' });
+                const { ok, message } = await res.json();
+                showNotification(message, ok ? 'success' : 'error');
+            } catch (e) {
+                showNotification('Check failed', 'error');
+            } finally {
+                button.disabled = false;
             }
         }
 

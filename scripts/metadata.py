@@ -140,6 +140,20 @@ class MetadataManager:
         self._tmdb.api_key = key  # tmdbv3api keeps it process-wide (os.environ)
         return self._tmdb
 
+    def check_key(self) -> tuple[bool, str]:
+        """(works, message) for the settings page's check button."""
+        if not self.tmdb:
+            return False, 'No TMDB API key set'
+        try:
+            resp = requests.get('https://api.themoviedb.org/3/configuration',
+                                params={'api_key': self.tmdb.api_key}, timeout=15)
+            data = resp.json()
+        except (requests.RequestException, ValueError) as e:
+            return False, f'TMDB not reachable: {e}'
+        if resp.ok:
+            return True, 'TMDB API key works'
+        return False, f"TMDB: {data.get('status_message') or f'HTTP {resp.status_code}'}"
+
     def _fetch_series_tmdb_data(self, tmdb_id: int) -> Optional[Dict]:
         """Fetch TMDB series details + credits + aggregate_credits bundled for _parse_tmdb_series."""
         cache_key = f"tv_details_{tmdb_id}"
