@@ -119,7 +119,7 @@
                     <p class="muted">Loading roles…</p>
                 </div>
                 <div class="btn-group">
-                    <button onclick="applyRoleSettings()" class="btn btn-primary focusable">Regenerate</button>
+                    <button onclick="applyRoleSettings()" class="btn btn-primary focusable">Save and update library</button>
                     <button onclick="resetRoleSettings()" class="btn focusable">Reset to defaults</button>
                 </div>
             </section>
@@ -988,13 +988,13 @@
         function applyRoleSettings() {
             if (!roleSelection) return;
             if (!statusClient || !statusClient.isConnected) {
-                showNotification('WebSocket not connected. Cannot regenerate.', 'error');
+                showNotification('WebSocket not connected. Cannot update the library.', 'error');
                 return;
             }
             statusClient.sendCommand('update_role_settings', { settings: roleSelection });
             // Small delay so the settings file lands before the generator reads it.
             setTimeout(() => statusClient.sendCommand('regenerate'), 250);
-            showNotification('Role settings saved; library regeneration initiated', 'success');
+            showNotification('Role settings saved; updating the library', 'success');
         }
 
         // ===== MEDIA SOURCES =====
