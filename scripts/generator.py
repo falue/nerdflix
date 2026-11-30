@@ -1562,13 +1562,27 @@ class HTMLGenerator:
 
 
 # Served until the first library build finishes (server start)
-LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2">
-<title>Nerdflix</title><style>
-body{background:#0b0b0d;color:#8d8b85;font-family:sans-serif;display:flex;flex-direction:column;gap:20px;
-align-items:center;justify-content:center;height:100vh;margin:0}
-.spinner{width:48px;height:48px;border:4px solid #2a2a30;border-top-color:#f2b544;border-radius:50%;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-</style></head><body><div class="spinner"></div>Loading library…</body></html>"""
+LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Nerdflix</title><style>
+body{background:#0b0b0d;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden}
+.logo{width:240px;height:53px;background:#f2b544;-webkit-mask:url('/static/images/logo.png') no-repeat center/contain;
+mask:url('/static/images/logo.png') no-repeat center/contain;animation:pulse 1.2s ease-in-out infinite alternate}
+.logo.done{animation:out .5s ease-in forwards}
+@keyframes pulse{from{opacity:.3;transform:scale(1)}to{opacity:1;transform:scale(1.08)}}
+@keyframes out{from{opacity:1;transform:scale(1.08)}to{opacity:0;transform:scale(4)}}
+</style></head><body><div class="logo" aria-label="Loading library"></div><script>
+// /search-index.json answers 503 until the library is built
+const logo = document.querySelector('.logo');
+(async function poll() {
+    try {
+        if ((await fetch('/search-index.json', {method: 'HEAD', cache: 'no-store'})).ok) {
+            logo.addEventListener('animationend', () => location.reload());
+            logo.classList.add('done');
+            return;
+        }
+    } catch (e) { /* server restarting */ }
+    setTimeout(poll, 1000);
+})();
+</script></body></html>"""
 
 if __name__ == "__main__":
     HTMLGenerator().build_library()

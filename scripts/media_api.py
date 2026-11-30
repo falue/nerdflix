@@ -490,7 +490,9 @@ def parse_copy_audio_codecs(value: Optional[str]) -> frozenset:
 
 def build_audio_args(audio_stream: Optional[dict], copy_codecs: frozenset) -> list[str]:
     """Copy the track when the client plays its codec, else AAC in the nearest standard layout."""
-    if normalize_codec_name((audio_stream or {}).get("codec_name")) in copy_codecs:
+    # An unknown layout (AAC channel config 0) breaks browser decoders: re-encode it
+    if (normalize_codec_name((audio_stream or {}).get("codec_name")) in copy_codecs
+            and (audio_stream or {}).get("channel_layout", "unknown") != "unknown"):
         return ["-c:a", "copy"]
     channels = parse_optional_int((audio_stream or {}).get("channels")) or 2
     if channels <= 2:
