@@ -2,6 +2,11 @@
   const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
   // Each page gets its own HLS encoder run, so viewers don't restart each other's
   const VIEWER_ID = Math.random().toString(36).slice(2, 12);
+  let hlsStarted = false;
+  // Leaving the page stops this viewer's encoder runs right away
+  window.addEventListener('pagehide', () => {
+    if (hlsStarted) navigator.sendBeacon(`${TRANSCODE_BASE}/hls-stop?viewer=${VIEWER_ID}`);
+  });
   const seekDebounceTimers = new WeakMap();
   const playerStates = new WeakMap();
   const subtitleCueOffsetState = new WeakMap();
@@ -378,6 +383,7 @@
       params.set('ac', HLS_PASSTHROUGH_AUDIO);
     }
     params.set('viewer', VIEWER_ID);
+    hlsStarted = true;
     const query = params.toString();
     return `${TRANSCODE_BASE}/hls/${videoPath}${query ? `?${query}` : ''}`;
   }

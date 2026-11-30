@@ -1003,6 +1003,11 @@ class HlsStream:
                 for seg in [s for s in self.done if s < floor]:
                     self.done.pop(seg).unlink(missing_ok=True)
 
+    def leave(self, viewer: str) -> None:
+        with self.lock:
+            self.viewers.pop(viewer, None)
+            self._stop(viewer)
+
     def close(self) -> None:
         with self.lock:
             for viewer in list(self.runs):
@@ -1400,6 +1405,18 @@ def hls_playlist(relative_path: str):
     resp = _cors_text_response(stream.playlist(_viewer_id()), "application/vnd.apple.mpegurl")
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@app.route("/hls-stop", methods=["POST"])
+def hls_stop():
+    """A player page was left: stop its encoder runs (sent with navigator.sendBeacon)."""
+    viewer = _viewer_id()
+    if viewer:
+        with _HLS_LOCK:
+            streams = list(_HLS_STREAMS.values())
+        for stream in streams:
+            stream.leave(viewer)
+    return ("", 204)
 
 
 @app.route("/hls-seg/<stream_id>/<segment_name>", methods=["GET", "OPTIONS"])
