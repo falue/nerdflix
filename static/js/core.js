@@ -5,6 +5,9 @@
 // - Progress tracking (localStorage)
 // - Watchlist management
 
+// Filter selects above the grid, by their name (also the URL parameter)
+const FILTER_NAMES = ['type', 'genre', 'year', 'watched', 'source'];
+
 class MediaLibrary {
     constructor() {
         this.currentMedia = null;
@@ -227,49 +230,41 @@ class MediaLibrary {
         });
     }
 
+    // The filter selects' values ({type, genre, year, watched, source}; '' = any)
+    selectedFilters() {
+        return Object.fromEntries(FILTER_NAMES.map((name) => [name, document.querySelector(`select[name="${name}"]`)?.value || '']));
+    }
+
+    // Filters the grid by search text `q` and the selects, and puts both in the URL
+    filterBy(q) {
+        const filters = { q, ...this.selectedFilters() };
+        this.updateUrlParams(filters);
+        this.applySearchAndFilters(filters);
+    }
+
     startsWith(letter) {
-        const type = document.querySelector('select[name="type"]')?.value || '';
-        const genre = document.querySelector('select[name="genre"]')?.value || '';
-        const year = document.querySelector('select[name="year"]')?.value || '';
-        const watched = document.querySelector('select[name="watched"]')?.value || '';
-        this.applySearchAndFilters({ q: letter, type, genre, year, watched, startsWith: true });
+        this.applySearchAndFilters({ q: letter, ...this.selectedFilters(), startsWith: true });
     }
 
     handleSearch() {
         const q = (document.querySelector('.search-input')?.value || '').trim();
-        const type = document.querySelector('select[name="type"]')?.value || '';
-        const genre = document.querySelector('select[name="genre"]')?.value || '';
-        const year = document.querySelector('select[name="year"]')?.value || '';
-        const watched = document.querySelector('select[name="watched"]')?.value || '';
-        this.updateUrlParams({ q, type, genre, year, watched });
-        this.applySearchAndFilters({ q, type, genre, year, watched });
+        this.filterBy(q);
         this.updateClearSearchVisibility(q);
     }
 
     clearSearch() {
         const searchInput = document.querySelector('.search-input');
         if (searchInput) searchInput.value = '';
-        const type = document.querySelector('select[name="type"]')?.value || '';
-        const genre = document.querySelector('select[name="genre"]')?.value || '';
-        const year = document.querySelector('select[name="year"]')?.value || '';
-        const watched = document.querySelector('select[name="watched"]')?.value || '';
-        this.updateUrlParams({ q: '', type, genre, year, watched });
-        this.applySearchAndFilters({ q: '', type, genre, year, watched });
+        this.filterBy('');
         this.updateClearSearchVisibility('');
     }
 
     clearFilters() {
-        const typeSelect = document.querySelector('select[name="type"]');
-        const genreSelect = document.querySelector('select[name="genre"]');
-        const yearSelect = document.querySelector('select[name="year"]');
-        const watchedSelect = document.querySelector('select[name="watched"]');
-        if (typeSelect) typeSelect.value = '';
-        if (genreSelect) genreSelect.value = '';
-        if (yearSelect) yearSelect.value = '';
-        if (watchedSelect) watchedSelect.value = '';
-        const q = (document.querySelector('.search-input')?.value || '').trim();
-        this.updateUrlParams({ q, type: '', genre: '', year: '', watched: '' });
-        this.applySearchAndFilters({ q, type: '', genre: '', year: '', watched: '' });
+        FILTER_NAMES.forEach((name) => {
+            const select = document.querySelector(`select[name="${name}"]`);
+            if (select) select.value = '';
+        });
+        this.filterBy((document.querySelector('.search-input')?.value || '').trim());
     }
 
     updateClearSearchVisibility(q) {
@@ -280,27 +275,15 @@ class MediaLibrary {
 
     initSearchAndFiltersFromUrl() {
         const searchInput = document.querySelector('.search-input');
-        const typeSelect = document.querySelector('select[name="type"]');
-        const genreSelect = document.querySelector('select[name="genre"]');
-        const yearSelect = document.querySelector('select[name="year"]');
-        const watchedSelect = document.querySelector('select[name="watched"]');
+        const selects = FILTER_NAMES.map((name) => document.querySelector(`select[name="${name}"]`)).filter(Boolean);
 
         const params = new URLSearchParams(window.location.search);
         const q = (params.get('q') || '').trim();
-        const type = (params.get('type') || '').trim();
-        const genre = (params.get('genre') || '').trim();
-        const year = (params.get('year') || '').trim();
-        const watched = (params.get('watched') || '').trim();
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
-        
-        // console.log('URL params:', { q, type, genre, year, watched, recent, watchlist });
 
         if (searchInput) searchInput.value = q;
-        if (typeSelect) typeSelect.value = type;
-        if (genreSelect) genreSelect.value = genre;
-        if (yearSelect) yearSelect.value = year;
-        if (watchedSelect) watchedSelect.value = watched;
+        selects.forEach((select) => { select.value = (params.get(select.name) || '').trim(); });
 
         this.updateClearSearchVisibility(q);
 
@@ -319,11 +302,8 @@ class MediaLibrary {
                 searchDebounce = setTimeout(() => this.onSearchInput(val), 150);
             });
         }
-        [typeSelect, genreSelect, yearSelect, watchedSelect].forEach((el) => {
-            if (!el) return;
-            el.addEventListener('change', () => this.handleSearch());
-        });
-        this.applyInitialView({ q, type, genre, year, watched, recent, watchlist });
+        selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
+        this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist });
     }
 
     onSearchInput(val) {
@@ -332,26 +312,22 @@ class MediaLibrary {
         } else if (val.length === 0) {
             this.clearSearch();
         } else {
-            const type = document.querySelector('select[name="type"]')?.value || '';
-            const genre = document.querySelector('select[name="genre"]')?.value || '';
-            const year = document.querySelector('select[name="year"]')?.value || '';
-            const watched = document.querySelector('select[name="watched"]')?.value || '';
-            this.updateUrlParams({ q: '', type, genre, year, watched });
-            this.applySearchAndFilters({ q: '', type, genre, year, watched });
+            this.filterBy('');
         }
     }
 
     // Apply filters based on URL parameters
-    applyInitialView({ q, type, genre, year, watched, recent, watchlist }) {
+    applyInitialView({ q, recent, watchlist, ...filters }) {
+        const { type } = filters;
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
             this.applyWatchlistFilter();
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
-        } else if (q || type || genre || year || watched) {
+        } else if (q || Object.values(filters).some(Boolean)) {
             if(type) document.getElementById(type+'-link').classList.add('active');
-            this.applySearchAndFilters({ q, type, genre, year, watched });
+            this.applySearchAndFilters({ q, ...filters });
         } else {
             document.getElementById('library-link').classList.add('active');
         }
@@ -531,24 +507,19 @@ class MediaLibrary {
         }
     }
 
-    updateUrlParams({ q, type, genre, year, watched }) {
+    updateUrlParams(filters) {
         const params = new URLSearchParams(window.location.search);
-        const setOrDelete = (k, v) => {
-            if (v) params.set(k, v);
-            else params.delete(k);
-        };
-        setOrDelete('q', q);
-        setOrDelete('type', type);
-        setOrDelete('genre', genre);
-        setOrDelete('year', year);
-        setOrDelete('watched', watched);
+        ['q', ...FILTER_NAMES].forEach((name) => {
+            if (filters[name]) params.set(name, filters[name]);
+            else params.delete(name);
+        });
 
         const newUrl = `${window.location.pathname}?${params.toString()}`;
         window.history.replaceState({}, '', newUrl);
     }
 
     applySearchAndFilters(filters) {
-        const { q, type, genre, year, watched, startsWith } = filters;
+        const { q, type, genre, year, watched, source, startsWith } = filters;
         if (q && !this.searchLoaded) {
             this.searchReady.then(() => this.applySearchAndFilters(filters));
             return;
@@ -588,6 +559,7 @@ class MediaLibrary {
                 }
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
+            if (ok && source && item.dataset.source !== source) ok = false;
             if (ok && watched === 'unwatched') {
                 if (isWatched) ok = false;
                 else {
@@ -906,18 +878,9 @@ class MediaLibrary {
     }
     
     getFilterValues() {
-        const searchInput = document.querySelector('.search-input');
-        const typeSelect = document.querySelector('select[name="type"]');
-        const genreSelect = document.querySelector('select[name="genre"]');
-        const yearSelect = document.querySelector('select[name="year"]');
-        const watchedSelect = document.querySelector('select[name="watched"]');
-        
         return {
-            query: (searchInput?.value || '').trim().toLowerCase(),
-            type: typeSelect?.value || '',
-            genre: genreSelect?.value || '',
-            year: yearSelect?.value || '',
-            watched: watchedSelect?.value || ''
+            query: (document.querySelector('.search-input')?.value || '').trim().toLowerCase(),
+            ...this.selectedFilters(),
         };
     }
     
@@ -944,6 +907,7 @@ class MediaLibrary {
             }
         }
         if (ok && filters.genre && !itemGenres.includes(filters.genre)) ok = false;
+        if (ok && filters.source && item.dataset.source !== filters.source) ok = false;
         if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;
         if (ok && filters.watched === 'in_progress') {

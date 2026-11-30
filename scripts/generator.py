@@ -1166,6 +1166,7 @@ class HTMLGenerator:
         processed = {
             'id': item_id,
             'dir': item.path,  # title folder on disk (any source)
+            'source': sources.locate(item.path)[0].id,
             'title': display_title,  # Use TMDB title when available
             'year': display_year,
             'type': 'series' if item.is_series else 'movie',
@@ -1447,6 +1448,8 @@ class HTMLGenerator:
             genres=media_data['genres'],
             years=media_data['years'],
             filters={'type': page_type, 'genre': '', 'year': ''},
+            # Sources with titles on this page, for the source filter
+            media_sources=[s for s in sources.all_sources() if any(i['source'] == s.id for i in items)],
             query='',
             page_title={'movie': 'Movies', 'series': 'TV Series'}.get(page_type, 'Media Library'),
             version=version,
