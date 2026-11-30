@@ -7,6 +7,7 @@
 function getPlayerSettings() {
     const defaults = {
         shortSeek: 5,
+        seekToSpeech: true,
         longSeek: 30,
         controlsHideDelay: 2500,
         stillsAutoAdvanceDelay: 4500,

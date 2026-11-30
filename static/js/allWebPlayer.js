@@ -1933,11 +1933,29 @@
     seekDebounceTimers.set(video, timer);
   }
 
-  function skipBy(video, deltaSeconds) {
+  // Start of the nearest shown subtitle line within deltaSeconds (either
+  // direction), minus a lead-in so the line shows; null if there is none.
+  // Backwards skips a line that started less than a third of the distance
+  // ago and goes to the one before it.
+  function speechTarget(video, current, deltaSeconds) {
+    const LEAD_IN = 0.05;
+    const track = Array.from(video.textTracks || []).find((t) => t.mode === 'showing');
+    const starts = Array.from(track?.cues || [], (cue) => cue.startTime);
+    const inRange = deltaSeconds > 0
+      ? starts.filter((start) => start > current + 0.1 && start <= current + deltaSeconds)
+      : starts.filter((start) => start < current + deltaSeconds / 3 && start >= current + deltaSeconds);
+    if (!inRange.length) {
+      return null;
+    }
+    return (deltaSeconds > 0 ? Math.min(...inRange) : Math.max(...inRange)) - LEAD_IN;
+  }
+
+  function skipBy(video, deltaSeconds, toSpeech = false) {
     const state = playerStates.get(video);
     const totalDuration = state ? (state.totalDuration || video.duration) : video.duration;
     const current = getDisplayCurrentTime(video);
-    const target = clampSeekTarget(current + deltaSeconds, totalDuration);
+    const speech = toSpeech ? speechTarget(video, current, deltaSeconds) : null;
+    const target = clampSeekTarget(speech ?? current + deltaSeconds, totalDuration);
 
     if (state) {
       state.seekBar.value = String(target);
@@ -3012,10 +3030,11 @@
     initAll: (options = {}) => initWebPlayers('video.allWebPlayer', options),
     getState: (video) => playerStates.get(video) || null,
     getVideo: () => document.querySelector('video.allWebPlayer'),
-    skipBy: (video, deltaSeconds) => {
+    // toSpeech: stop at the next subtitle line within deltaSeconds instead
+    skipBy: (video, deltaSeconds, toSpeech = false) => {
       const v = resolveVideoArg(video);
       if (!v) return;
-      skipBy(v, Number(deltaSeconds) || 0);
+      skipBy(v, Number(deltaSeconds) || 0, toSpeech);
     },
     togglePlayPause: (video) => {
       const v = resolveVideoArg(video);

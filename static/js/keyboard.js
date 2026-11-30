@@ -91,6 +91,7 @@ function isTypingContext(element) {
 function getPlayerSettings() {
     const defaults = {
         shortSeek: 5,
+        seekToSpeech: true,
         longSeek: 30,
         controlsHideDelay: 2500,
         stillsAutoAdvanceDelay: 4500,
@@ -135,10 +136,10 @@ function getPlayerContainer(videoEl) {
     return videoEl.closest('.allWebPlayer-container') || videoEl.parentElement;
 }
 
-function seekBy(seconds) {
+function seekBy(seconds, toSpeech = false) {
     const v = getPlayerElement();
     if (!v || !window.AllWebPlayer) return;
-    window.AllWebPlayer.skipBy(v, seconds);
+    window.AllWebPlayer.skipBy(v, seconds, toSpeech);
 }
 
 function toggleCaptions() {
@@ -345,16 +346,14 @@ function setupGlobalKeyboardShortcuts() {
                 case 'seek_backward_short':
                     if (hasVideoPlayer) {
                         const settings = getPlayerSettings();
-                        const shortSeek = settings ? settings.shortSeek : 5;
-                        seekBy(-shortSeek);
+                        seekBy(-settings.shortSeek, settings.seekToSpeech);
                     }
                     break;
                     
                 case 'seek_forward_short':
                     if (hasVideoPlayer) {
                         const settings = getPlayerSettings();
-                        const shortSeek = settings ? settings.shortSeek : 5;
-                        seekBy(shortSeek);
+                        seekBy(settings.shortSeek, settings.seekToSpeech);
                     }
                     break;
                     

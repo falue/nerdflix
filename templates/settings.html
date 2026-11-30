@@ -94,6 +94,13 @@
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
+                        <label for="seekToSpeech">Short seek jumps to speech</label>
+                        <small class="setting-help">With subtitles on: stop at the next subtitle line within the short seek distance.</small>
+                    </div>
+                    <input type="checkbox" id="seekToSpeech" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
                         <label for="longSeek">Long seek</label>
                         <small class="setting-help">Keys <span id="seek_backward_long_hint"></span> / <span id="seek_forward_long_hint"></span></small>
                     </div>
@@ -610,6 +617,7 @@
         function getPlayerSettings() {
             const defaults = {
                 shortSeek: 5,
+                seekToSpeech: true,
                 longSeek: 30,
                 controlsHideDelay: 2500,
                 stillsAutoAdvanceDelay: 4500,
@@ -639,6 +647,7 @@
             const screensaverDelayRaw = parseInt(document.getElementById('screensaverDelay').value, 10);
             const settings = {
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
+                seekToSpeech: !!document.getElementById('seekToSpeech').checked,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
                 controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
                 stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 4500,
@@ -671,6 +680,7 @@
         function loadPlayerSettings() {
             const settings = getPlayerSettings();
             document.getElementById('shortSeek').value = settings.shortSeek;
+            document.getElementById('seekToSpeech').checked = !!settings.seekToSpeech;
             document.getElementById('longSeek').value = settings.longSeek;
             document.getElementById('controlsHideDelay').value = settings.controlsHideDelay;
             document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
