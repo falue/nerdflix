@@ -891,6 +891,7 @@
             updateNetworkInfo();
             loadPlayerSettings();
             loadSources();
+            watchSources();
             setupSourceAdd();
             loadApiKeys();
             loadRoleSettings();
@@ -1112,6 +1113,13 @@
             const res = await fetch('/api/sources', { cache: 'no-store' });
             mediaSources = await res.json();
             renderSources();
+        }
+
+        // Reload the list when the server reports a library change (a source added,
+        // removed, gone offline or back). app.js creates statusClient a bit later.
+        function watchSources() {
+            if (!window.statusClient) return setTimeout(watchSources, 100);
+            statusClient.socket.on('status', (data) => { if (data.libraryUpdated) loadSources(); });
         }
 
         function renderSources() {
