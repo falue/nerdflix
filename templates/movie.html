@@ -8,16 +8,26 @@
 {% from 'macros.html' import credits, similar_block %}
 <div class="detail-page">
     <div class="page-head">
+        {% if current_extra %}
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="index.html" class="season-nav-link focusable">{{title}}</a><span>›</span><span>Extra {{current_extra.number}}</span>
+        </nav>
+        <div class="page-title-row">
+            <h1 class="page-title">{{current_extra.title}}</h1>
+            <div class="page-meta">Extras{% if year %} · {{year}}{% endif %}</div>
+        </div>
+        {% else %}
         <div class="page-title-row">
             <h1 class="page-title">{{title}}</h1>
             <div class="page-meta">{{year}}{% if runtime %} · {{runtime|format_runtime}}{% endif %}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
         </div>
+        {% endif %}
     </div>
 
     <div class="video-container">
         <div id="player-error"></div>
-        <video class="allWebPlayer" preload="metadata" style="width: 100%;" poster="{{ video_poster_url or poster_url or '/static/images/no_poster.jpg' }}">
-            {% for video in video_files %}
+        <video class="allWebPlayer" preload="metadata" style="width: 100%;" poster="{{ (current_extra and current_extra.thumb_url) or video_poster_url or poster_url or '/static/images/no_poster.jpg' }}">
+            {% for video in player_files %}
             <!-- data-title is used by allWebPlayer to set the video title -->
             <source src="{{video.path}}" data-src-title="{{ video.filename|display_title(title, year) }}">
             {% endfor %}
@@ -45,7 +55,7 @@
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
-            <script id="media-player-meta" type="application/json">{{ {'currentMediaId': (tmdb_id or media_id), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
+            <script id="media-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ ('-X%02d'|format(current_extra.number) if current_extra else '')), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
             <script>
                 const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
                 window.currentMediaId = mediaPlayerMeta.currentMediaId;
@@ -57,6 +67,25 @@
             {% include 'details.html' %}
         </div>
     </div>
+
+    {% if extras %}
+    <section class="page-section">
+        <div class="section-head">
+            <h2 class="section-title">Extras</h2>
+            {% if current_extra %}<a href="index.html" class="season-nav-link focusable">← Back to the movie</a>{% endif %}
+        </div>
+        <div class="episode-grid">
+            {% for extra in extras %}
+            <a href="x{{ "%02d"|format(extra.number) }}.html" class="episode-link focusable{% if current_extra and extra.number == current_extra.number %} current-episode{% endif %}" data-media-id="{{tmdb_id or media_id}}-X{{ "%02d"|format(extra.number) }}">
+                {% if extra.thumb_url %}<img src="{{ extra.thumb_url }}" alt="" loading="lazy" class="episode-thumb">{% else %}<div class="episode-thumb"></div>{% endif %}
+                <div class="progress-indicator"><div class="progress-bar-item" style="width: 0%"></div></div>
+                <div class="media-meta"><span>Extra</span><span class="media-status"></span></div>
+                <div class="episode-title">{{extra.title}}</div>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
 
     {{ similar_block(similar_roles, similar_movies, 'Viewers also watched') }}
 </div>
@@ -180,7 +209,7 @@
             parentClasses: 'focusable',
             parentStyle: '',
             disableFullscreen: false,
-            showMediaTitle: {{ (video_files|length > 1)|tojson }},
+            showMediaTitle: {{ (player_files|length > 1)|tojson }},
             preferredAudioLanguage: window.originalLanguage,
             controls: controls,
             controlsHideDelay: getPlayerSettings().controlsHideDelay,

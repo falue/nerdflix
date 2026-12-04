@@ -29,7 +29,8 @@ class VideoFile:
     is_series: bool = False
     season: Optional[int] = None
     episode: Optional[int] = None
-    
+    extra: bool = False  # sample, featurette, trailer, ... (series: season 0)
+
 @dataclass
 class MediaItem:
     """Represents a media item (movie or series)"""
@@ -40,6 +41,25 @@ class MediaItem:
     video_files: List[VideoFile]
     subtitle_files: List[str]
     added_at: str
+    search_titles: List[Tuple[str, Optional[int]]] = None  # TMDB searches in order: folder name, then file name
+
+
+# Extras, by folder or file name
+EXTRAS = re.compile(r'(?:^|[^a-z0-9])(?:samples?|extras?|featurettes?|bonus|trailers?|teasers?|interviews?|bloopers?|outtakes?'
+                    r'|deleted[\W_]*scenes?|behind[\W_]*the[\W_]*scenes|making[\W_]*of|animatics?|promos?|tv[\W_]*spots?)(?:$|[^a-z0-9])', re.I)
+EXTRA_SIZE = 0.1  # a movie's video under this share of its largest one is an extra (samples, featurettes)
+SEASON_DIR = re.compile(r'(?:^|[^a-z0-9])(?:season|series|staffel|s)[\s._-]*(\d{1,2})(?:$|[^0-9])', re.I)
+EPISODE_NUMBER = re.compile(r'(?:^|[^a-z0-9])(?:episode|ep)[\s._-]*(\d{1,3})(?:$|[^0-9])', re.I)
+SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
+PARTS = re.compile(r'(?:^|[^a-z0-9])(?:cd|dis[ck]|part|pt)[\s._-]*\d', re.I)  # one movie split into files
+# Folder names: "(1999" wins over a bare year, which must not start the name ("2001 A Space Odyssey (1968)")
+PAREN_YEAR = re.compile(r'\(((?:19|20)\d{2})(?!\d)')
+BARE_YEAR = re.compile(r'(?<=.)\b((?:19|20)\d{2})\b')
+# Where a folder name's title ends besides the year: season, release tag or [
+FOLDER_TITLE_END = re.compile(
+    r'\bS\d{1,2}(?:E\d+)?\b|\b(?:season|series)\s*\d|\[|\b(?:480p|576p|720p|1080p|2160p|4k|hdr'
+    r'|dvdrip|dvdscr|brrip|bdrip|bluray|blu-ray|webrip|web-dl|webdl|hdtv|hdrip|xvid|divx|x264|x265|h264|h265|hevc|aac|ac3|dts'
+    r'|remastered|extended|unrated|internal|complete)\b', re.I)
 
 class MediaCrawler:
     """Crawls media directories and discovers video files"""
@@ -166,33 +186,10 @@ class MediaCrawler:
     
     def scan_media_directory(self, directory: Path) -> Optional[MediaItem]:
         """Scan a single media directory and create MediaItem"""
-        video_files = []
-        subtitle_files = []
-        
-        # Find video and subtitle files
-        for file_path in directory.rglob('*'):
-            if file_path.is_file():
-                if self.is_video_file(file_path.name):
-                    video_file = self.create_video_file(file_path)
-                    if video_file:
-                        video_files.append(video_file)
-                elif self.is_subtitle_file(file_path.name):
-                    subtitle_files.append(str(file_path))
-        
+        video_files, subtitle_files = self.list_files(directory)
         if not video_files:
             return None
-
-        # Prefer folder name as the media item's title/year when available.
-        folder_name = directory.name
-        folder_title = None
-        folder_year = None
-        m_folder_year = re.match(r'(.+?)\s*\((\d{4})\)\s*$', folder_name)
-        if m_folder_year:
-            folder_title = m_folder_year.group(1).strip()
-            try:
-                folder_year = int(m_folder_year.group(2))
-            except Exception:
-                folder_year = None
+        title, year, is_series, search_titles = self.classify(directory, video_files)
 
         store = get_store()
         store.migrate_legacy(directory)
@@ -200,56 +197,7 @@ class MediaCrawler:
         if not added_at:
             added_at = datetime.now().isoformat()
             store.update_state(directory, added_at=added_at)
-        
-        # Determine media type and title.
-        # Directory structure takes priority over filename parsing
-        # If in /series/ folder, it's definitely a series regardless of filename patterns
-        is_in_series_folder = sources.kind_of(directory) == 'series'
-        
-        # Only treat as series if in series folder OR filenames contain series patterns
-        # This avoids misclassifying movies with samples/extras as TV series.
-        first_video = video_files[0]
-        parsed_title, parsed_year, parsed_is_series, parsed_season, parsed_episode = self.parse_filename(first_video.filename)
-        title = folder_title or parsed_title
-        year = folder_year or parsed_year
-        
-        # Check if any video files have series patterns
-        has_series_pattern = any(self.parse_filename(vf.filename)[2] for vf in video_files)
-        
-        # Priority: Directory structure > filename patterns
-        is_series = is_in_series_folder or bool(parsed_is_series) or has_series_pattern
 
-        # Update video files with parsed info
-        # Files with SxxExx patterns keep their parsed season/episode.
-        # Files without patterns (or in subdirectories) are assigned to
-        # season 0 ("Extras") with sequential episode numbers.
-        sorted_videos = sorted(video_files, key=lambda v: v.filename.lower())
-        extras_idx = 0
-        for idx, video in enumerate(sorted_videos, start=1):
-            _, v_year, v_is_series, v_season, v_episode = self.parse_filename(video.filename)
-            video.title = title
-            video.year = v_year or year
-            video.is_series = bool(v_is_series) or is_series
-            if is_series:
-                has_pattern = v_season is not None and v_episode is not None
-                is_in_subdir = str(Path(video.path).parent) != str(directory)
-                if has_pattern and not is_in_subdir:
-                    video.season = v_season
-                    video.episode = v_episode
-                elif has_series_pattern or is_in_subdir:
-                    extras_idx += 1
-                    video.season = 0
-                    video.episode = extras_idx
-                else:
-                    video.season = 1
-                    video.episode = idx
-            else:
-                video.season = None
-                video.episode = None
-
-        # Keep original list reference but ensure it contains the sorted videos
-        video_files = sorted_videos
-        
         return MediaItem(
             title=title,
             year=year,
@@ -258,8 +206,104 @@ class MediaCrawler:
             video_files=video_files,
             subtitle_files=subtitle_files,
             added_at=added_at,
+            search_titles=search_titles,
         )
-    
+
+    def list_files(self, directory: Path) -> Tuple[List[VideoFile], List[str]]:
+        """Video files (sorted by name) and subtitle paths anywhere in a title folder."""
+        video_files, subtitle_files = [], []
+        for file_path in directory.rglob('*'):
+            if file_path.is_file():
+                if self.is_video_file(file_path.name):
+                    video_file = self.create_video_file(file_path)
+                    if video_file:
+                        video_files.append(video_file)
+                elif self.is_subtitle_file(file_path.name):
+                    subtitle_files.append(str(file_path))
+        video_files.sort(key=lambda v: v.filename.lower())
+        return video_files, subtitle_files
+
+    def parse_name(self, name: str) -> Tuple[str, Optional[int]]:
+        """(title, year) of a title folder or file stem: "Die Hard (1990) - Die Harder" -> ("Die Hard", 1990),
+        "I.May.Destroy.You.S01.COMPLETE.720p" -> ("I May Destroy You", None)."""
+        if ' ' not in name:
+            name = name.replace('.', ' ').replace('_', ' ')
+        year = PAREN_YEAR.search(name) or BARE_YEAR.search(name)
+        end = FOLDER_TITLE_END.search(name)
+        title = name[:min([m.start() for m in (year, end) if m] + [len(name)])]
+        if title.count('(') > title.count(')'):  # "Blutgeil (Short 1993)"
+            title = title[:title.rfind('(')]
+        return title.strip(' -_.,([') or name.strip(), int(year.group(1)) if year else None
+
+    def classify(self, directory: Path, video_files: List[VideoFile], kind: Optional[str] = None) -> Tuple[str, Optional[int], bool, List[Tuple[str, Optional[int]]]]:
+        """Sets each video's extra/season/episode; returns (title, year, is_series, TMDB search titles).
+        kind: 'movies' or 'series', by default the kind of the folder's source.
+        Title and year come from the folder name, the year from the main video if the folder has none.
+        Movies: the largest video is the movie; samples, featurettes etc. (by name or size) are extras.
+        Series: episodes are found by S01E01 / 1x01 / 1.01 / "Season 1 Episode 2" in the file name, or by a
+        season folder ("Season 2", "S02") with "Episode 3" or the file order; files in extras folders
+        (Extras, Featurettes, ...) and season 0 are extras."""
+        parsed = {id(v): self.parse_filename(v.filename) for v in video_files}
+        relative = {id(v): Path(v.path).relative_to(directory) for v in video_files}
+
+        largest = max(video_files, key=lambda v: v.size)
+        for v in video_files:
+            v.extra = v is not largest and not PARTS.search(v.filename) and bool(
+                EXTRAS.search(str(relative[id(v)].with_suffix(''))) or v.size < EXTRA_SIZE * largest.size)
+        mains = [v for v in video_files if not v.extra]
+        is_series = (kind or sources.kind_of(directory)) == 'series' or any(parsed[id(v)][2] for v in mains)
+
+        if is_series:
+            self._number_episodes(video_files, parsed, relative)
+        else:
+            for v in video_files:
+                v.season = v.episode = None
+
+        title, year = self.parse_name(directory.name)
+        file_title, file_year = self.parse_name(Path((video_files[0] if is_series else mains[0]).filename).stem)
+        year = year or file_year
+        for v in video_files:
+            v.title = title
+            v.year = parsed[id(v)][1] or year
+            v.is_series = is_series
+        # Series last without a year: TMDB matches their year exactly (first air date)
+        candidates = [(title, year), (file_title, file_year or year)] + ([(title, None)] if is_series else [])
+        search_titles = list(dict.fromkeys(t for t in candidates if t[0]))
+        return title, year, is_series, search_titles
+
+    def _number_episodes(self, video_files, parsed, relative):
+        """Season/episode of a series' videos; extras become season 0, numbered in file order."""
+        any_numbers = any(p[2] for p in parsed.values())
+        next_in_folder = {}  # season folder -> next episode number for files without one
+        extras = 0
+        for v in video_files:
+            rel = relative[id(v)]
+            folders = rel.parts[:-1]
+            _, _, numbered, season, episode = parsed[id(v)]
+            dot = SEASON_DOT_EPISODE.search(rel.stem)
+            if not numbered and dot:
+                numbered, season, episode = True, int(dot.group(1)), int(dot.group(2))
+            v.extra = any(EXTRAS.search(f) for f in folders) or season == 0 or (
+                not numbered and bool(EXTRAS.search(rel.stem)))
+            if not v.extra and not numbered:
+                season_dir = next((m for f in reversed(folders) if (m := SEASON_DIR.search(f))), None)
+                if season_dir:
+                    season = int(season_dir.group(1))
+                    number = EPISODE_NUMBER.search(rel.stem)
+                    folder = rel.parent
+                    next_in_folder[folder] = next_in_folder.get(folder, 0) + 1
+                    episode = int(number.group(1)) if number else next_in_folder[folder]
+                elif not folders and not any_numbers:
+                    # No episode numbers anywhere: season 1 in file order
+                    season, episode = 1, next_in_folder.get('', 0) + 1
+                    next_in_folder[''] = episode
+                else:
+                    v.extra = True
+            if v.extra:
+                extras += 1
+                season, episode = 0, extras
+            v.season, v.episode = season, episode
+
     def create_video_file(self, file_path: Path) -> Optional[VideoFile]:
         """Create VideoFile object from file path"""
         try:

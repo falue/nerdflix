@@ -800,18 +800,9 @@ class HTMLGenerator:
             metadata = self.metadata_manager.load_metadata(item.path)
             metadata_by_path[item.path] = metadata
 
-            # For series, create metadata if needed to get TMDB ID
-            if item.is_series and not metadata:
-                metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
-                if not metadata:
-                    metadata = self.metadata_manager.create_fallback_series_metadata(item.title, item.year)
-            
-            # For movies, create metadata if needed to get TMDB ID  
-            if not item.is_series and not metadata:
-                metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
-                if not metadata:
-                    metadata = self.metadata_manager.create_fallback_movie_metadata(item.title, item.year)
-            
+            if not metadata:
+                metadata = self._tmdb_match(item)
+
             # Add to TMDB mapping if we have a TMDB ID
             tmdb_id = getattr(metadata, 'tmdb_id', None) if metadata else None
             if tmdb_id is not None:
@@ -845,36 +836,7 @@ class HTMLGenerator:
                 self.store.update_state(media_dir, fallback=None)
             if state.get('fallback') and not state.get('tmdb_id'):
                 print(f"Retrying TMDB match for {item.title}...")
-                # Build candidate search titles: folder name first (usually cleaner),
-                # then the parsed item.title as fallback. Strip a trailing "(YYYY)".
-                folder_name = media_dir.name
-                m_year = re.match(r'^(.*?)\s*\((\d{4})\)\s*$', folder_name)
-                folder_title = m_year.group(1).strip() if m_year else folder_name.strip()
-                folder_year = int(m_year.group(2)) if m_year else None
-
-                candidates = []
-                seen = set()
-                for (t, y) in [(folder_title, folder_year or item.year),
-                               (item.title, item.year)]:
-                    if t and (t, y) not in seen:
-                        candidates.append((t, y))
-                        seen.add((t, y))
-
-                retry_metadata = None
-                for cand_title, cand_year in candidates:
-                    print(f"  trying TMDB search: '{cand_title}' ({cand_year})")
-                    try:
-                        if item.is_series:
-                            retry_metadata = self.metadata_manager.create_series_metadata(
-                                cand_title, cand_year, force_refresh=True)
-                        else:
-                            retry_metadata = self.metadata_manager.create_movie_metadata(
-                                cand_title, cand_year, force_refresh=True)
-                    except Exception as e:
-                        print(f"  retry error: {e}")
-                        retry_metadata = None
-                    if retry_metadata:
-                        break
+                retry_metadata = self._tmdb_match(item, force_refresh=True)
 
                 if retry_metadata:
                     print(f"Found TMDB metadata for {item.title}")
@@ -885,40 +847,21 @@ class HTMLGenerator:
             else:
                 metadata = metadata_by_path[item.path]
             
-            # For series with no metadata, create it immediately so we have TMDB ID for episode fetching
-            if item.is_series and not metadata:
-                metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
-                if not metadata:
-                    # Fallback to basic metadata if TMDB fails
-                    print(f"Using fallback metadata for series: {item.title}")
-                    metadata = self.metadata_manager.create_fallback_series_metadata(item.title, item.year)
-                if metadata:
-                    self.metadata_manager.save_metadata(metadata, item.path)
-            
             # For series, if we still have no tmdb_id, try other methods
             if item.is_series and metadata and not getattr(metadata, 'tmdb_id', None):
-                series_metadata = self.metadata_manager.create_series_metadata(item.title, item.year)
-                if series_metadata and getattr(series_metadata, 'tmdb_id', None):
+                series_metadata = self._tmdb_match(item)
+                if series_metadata:
                     metadata = series_metadata
                     print(f"Found series TMDB ID {series_metadata.tmdb_id} for {item.title}")
-            
+
             if not metadata:
-                # Create metadata based on type
-                if item.is_series:
-                    metadata = self.metadata_manager.create_series_metadata(item.title)
-                    if not metadata:
-                        # Fallback to basic metadata if TMDB fails
-                        print(f"Using fallback metadata for series: {item.title}")
-                        metadata = self.metadata_manager.create_fallback_series_metadata(item.title, item.year)
-                else:
-                    metadata = self.metadata_manager.create_movie_metadata(item.title, item.year)
-                    if not metadata:
-                        # Fallback to basic metadata if TMDB fails
-                        print(f"Using fallback metadata for movie: {item.title}")
-                        metadata = self.metadata_manager.create_fallback_movie_metadata(item.title, item.year)
-                
-                if metadata:
-                    self.metadata_manager.save_metadata(metadata, item.path)
+                metadata = self._tmdb_match(item)
+                if not metadata:
+                    print(f"Using fallback metadata for: {item.title}")
+                    create = (self.metadata_manager.create_fallback_series_metadata if item.is_series
+                              else self.metadata_manager.create_fallback_movie_metadata)
+                    metadata = create(item.title, item.year)
+                self.metadata_manager.save_metadata(metadata, item.path)
             else:
                 # Download missing images
                 if not (self.store.find(media_dir, 'poster.jpg') and self.store.find(media_dir, 'fanart.jpg')):
@@ -954,7 +897,7 @@ class HTMLGenerator:
                         self.subtitle_manager.ensure_subtitles_for_movie(
                             media_directory=Path(item.path),
                             store_directory=store_dir,
-                            video_files=video_paths,
+                            video_files=[vf.path for vf in item.video_files if not vf.extra],
                             title=item.title,
                             year=item.year,
                             tmdb_id=getattr(metadata, 'tmdb_id', None) if metadata else None,
@@ -1212,6 +1155,7 @@ class HTMLGenerator:
                     'title': vf.title,
                     'year': vf.year,
                     'is_series': vf.is_series,
+                    'extra': vf.extra,
                     'file_path': vf.path,
                     'subtitle_tracks': self._subtitle_tracks(item.subtitle_files, Path(vf.path).stem),
                     **self._extract_video_details(vf.path)
@@ -1354,7 +1298,7 @@ class HTMLGenerator:
             for episode in episodes:
                 if season == 0:
                     # Extras: local files don't map to TMDB specials; use the cleaned filename
-                    episode['title'] = re.sub(r'[._]+', ' ', Path(episode.get('filename', '')).stem).strip()
+                    episode['title'] = self._extra_title(episode)
                 elif series_tmdb_id:
                     episode_data = self.metadata_manager.get_episode_details_tmdb(series_tmdb_id, season, episode.get('episode', 1))
                     if episode_data:
@@ -1373,6 +1317,10 @@ class HTMLGenerator:
                 episode['thumb_url'] = self._episode_thumb_url(episode)
         item['episodes_by_season'] = episodes_by_season
 
+    @staticmethod
+    def _extra_title(video_file: Dict) -> str:
+        return re.sub(r'[._]+', ' ', Path(video_file.get('filename', '')).stem).strip()
+
     def _episode_thumb_url(self, episode: Dict) -> Optional[str]:
         """URL of the episode image: `<video>-thumb.*` (Kodi naming) from the video's
         folder or the store, else the TMDB still downloaded into the store.
@@ -1388,6 +1336,20 @@ class HTMLGenerator:
                 return None
             self.store.publish(video.parent, names[0])
         return self._image_url(thumb)
+
+    def _tmdb_match(self, item: MediaItem, force_refresh: bool = False):
+        """TMDB metadata for the first of the item's search titles (folder name, then file name) that matches."""
+        create = self.metadata_manager.create_series_metadata if item.is_series else self.metadata_manager.create_movie_metadata
+        for title, year in item.search_titles:
+            print(f"  trying TMDB search: '{title}' ({year})")
+            try:
+                metadata = create(title, year, force_refresh=force_refresh)
+            except Exception as e:
+                print(f"  TMDB search error: {e}")
+                continue
+            if metadata:
+                return metadata
+        return None
 
     def render_page(self, path: str) -> Optional[str]:
         """HTML for a decoded URL path (/index.html, /media/series/<id>/s01e02.html, ...);
@@ -1420,8 +1382,11 @@ class HTMLGenerator:
             if item['type'] == 'movie':
                 return self._movie_page_html(item, version)
             return self._series_index_html(item, version)
+        if item['type'] == 'movie':
+            m = re.fullmatch(r'x(\d+)\.html', page)
+            return self._movie_page_html(item, version, int(m.group(1))) if m else None
         m = re.fullmatch(r's(\d+)e(\d+)\.html', page)
-        if item['type'] != 'series' or not m:
+        if not m:
             return None
         season, number = int(m.group(1)), int(m.group(2))
         episodes = item['episodes_by_season'].get(season, [])
@@ -1456,8 +1421,16 @@ class HTMLGenerator:
             **context,
         )
 
-    def _movie_page_html(self, item: Dict, version: str) -> str:
+    def _movie_page_html(self, item: Dict, version: str, extra: Optional[int] = None) -> Optional[str]:
+        """The movie's page; with `extra` (from 1) the page of one of its extras, None if there is none."""
+        extras = [{**vf, 'number': n, 'title': self._extra_title(vf), 'thumb_url': self._episode_thumb_url(vf)}
+                  for n, vf in enumerate((vf for vf in item['video_files'] if vf.get('extra')), 1)]
+        if extra is not None and not 1 <= extra <= len(extras):
+            return None
         return self.jinja_env.get_template('movie.html').render(
+            extras=extras,
+            current_extra=extras[extra - 1] if extra else None,
+            player_files=[extras[extra - 1]] if extra else [vf for vf in item['video_files'] if not vf.get('extra')],
             media_id=item['id'],
             title=item['title'],
             year=item['year'],
