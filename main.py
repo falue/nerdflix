@@ -17,6 +17,7 @@ import logging
 import sys
 import argparse
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -334,19 +335,11 @@ print("✅ Reboot process completed")
 
         @self.app.route('/api/network-info')
         def network_info():
-            """Return the LAN IP that start.command resolved at launch time.
-
-            start.command detects the canonical IP once (via `ipconfig getifaddr en0`
-            on macOS, `hostname -I` on Linux) and passes it through the
-            NERDFLIX_NETWORK_IP env var, so the frontend shows the exact same
-            URL that start.command printed — no re-detection needed.
-            """
-            ip = os.environ.get('NERDFLIX_NETWORK_IP', '').strip()
-            port = os.environ.get('NERDFLIX_NETWORK_PORT', '8080').strip() or '8080'
+            """This machine's current LAN address and the port the pages are served on."""
             return jsonify({
                 'status': 'success',
-                'ip': ip or None,
-                'port': int(port) if port.isdigit() else 8080,
+                'ip': self._lan_ip(),
+                'port': self.config['server'].get('port', 8080),
             })
 
         @self.app.route('/api/roles')
@@ -521,6 +514,17 @@ print("✅ Reboot process completed")
                 print(f'❌ Unknown command: {command}')
                 emit('error', {'message': f'Unknown command: {command}'})
     
+    @staticmethod
+    def _lan_ip() -> Optional[str]:
+        """Current LAN address (of the interface that routes outward); None offline.
+        A UDP connect only picks the route, it sends nothing."""
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(('10.255.255.255', 1))
+                return s.getsockname()[0]
+        except OSError:
+            return None
+
     def _browser_on_this_mac(self) -> bool:
         """The request comes from a browser on the Mac running Nerdflix (Caddy
         forwards the browser's address in X-Forwarded-For)."""
@@ -529,7 +533,7 @@ print("✅ Reboot process completed")
         client = request.remote_addr
         if client in ('127.0.0.1', '::1'):
             client = (request.headers.get('X-Forwarded-For') or client).split(',')[0].strip()
-        return client in ('127.0.0.1', '::1', os.environ.get('NERDFLIX_NETWORK_IP', '').strip())
+        return client in ('127.0.0.1', '::1', self._lan_ip())
 
     def emit_status(self, status, details=None):
         """Emit status update to all connected clients"""

@@ -77,9 +77,8 @@ fi
 # Use the homebrew python3 that has Flask installed
 PYTHON3=$(which python3.13 2>/dev/null || which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3)
 
-IP="192.168.1.211"
-export NERDFLIX_NETWORK_IP="$IP"
-export NERDFLIX_NETWORK_PORT="8080"
+# Address of the interface with the default route (what the settings page shows)
+IP=$(ipconfig getifaddr "$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')" 2>/dev/null)
 
 # Start the control server (orchestration API + WebSocket) with the watcher
 echo "🎬 Starting Python control server with file watcher..."
@@ -144,7 +143,7 @@ if curl -s "http://localhost:8080" > /dev/null; then
     echo "📋 Control server logs:   tail -f /tmp/media_server.log"
     echo "📋 Media API server logs: tail -f /tmp/media_api.log"
     
-    # Show IP addresses (detected above, shared with the backend via env var)
+    # Show IP addresses (detected above)
     echo ""
     echo "🌍 Network Access:"
     echo "   Local: http://localhost:8080"
