@@ -361,10 +361,11 @@ print("✅ Reboot process completed")
 
         @self.app.route('/api/network-info')
         def network_info():
-            """This machine's current LAN addresses and the port the pages are served on."""
+            """This machine's current LAN addresses, its Bonjour name and the port the pages are served on."""
             return jsonify({
                 'status': 'success',
                 'addresses': self._lan_addresses(),
+                'hostname': self._local_hostname(),
                 'port': self.config['server'].get('port', 8080),
             })
 
@@ -571,6 +572,13 @@ print("✅ Reboot process completed")
         network = ipaddress.ip_network(f'{primary}/{found[primary][1]}', strict=False)
         return sorted(({'ip': ip, 'name': names.get(dev, dev)} for ip, (dev, _) in found.items()
                        if ipaddress.ip_address(ip) in network), key=lambda a: a['ip'] != primary)
+
+    def _local_hostname(self) -> str:
+        """Bonjour name that reaches this Mac over any connection ("Name.local"); '' elsewhere."""
+        if sys.platform != 'darwin':
+            return ''
+        name = subprocess.run(['scutil', '--get', 'LocalHostName'], capture_output=True, text=True).stdout.strip()
+        return f'{name}.local' if name else ''
 
     def _browser_on_this_mac(self) -> bool:
         """The request comes from a browser on the Mac running Nerdflix (Caddy

@@ -496,9 +496,8 @@
             }, 3000);
         }
         
-        // Update network info display.
-        // The backend returns the exact IP that start.command resolved at launch —
-        // no client-side scanning, no guessing.
+        // Addresses from the server (/api/network-info): the Bonjour name first
+        // (stays valid when the IP changes), then the current IPs.
         async function updateNetworkInfo() {
             const networkInfo = document.getElementById('networkInfo');
 
@@ -512,8 +511,9 @@
                     networkInfo.innerHTML = '<p style="color: #aaa;">No network connection found.</p>';
                     return;
                 }
+                if (data.hostname) addresses.unshift({ ip: data.hostname, name: 'Any connection' });
 
-                // One block per connection (cable, Wi-Fi, or both at once)
+                // One block for the name, one per connection (cable, Wi-Fi, or both at once)
                 networkInfo.innerHTML = addresses.map(({ ip, name }, i) => {
                     const url = `${window.location.protocol}//${ip}:${port}`;
                     return `
