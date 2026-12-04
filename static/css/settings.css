@@ -42,8 +42,17 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    justify-content: space-between;
     gap: 12px;
+}
+
+.settings-search {
+    flex: 0 1 260px;
+    margin-left: auto;
+    align-self: center;
+}
+
+.search-miss {
+    display: none !important;
 }
 
 .settings-title h1 {
@@ -497,6 +506,11 @@ input[type="number"].setting-input {
 
     .settings-nav a {
         flex: none;
+    }
+
+    .settings-search {
+        flex-basis: 100%;
+        margin-left: 0;
     }
 
     .keyboard-input,

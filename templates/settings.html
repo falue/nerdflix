@@ -21,6 +21,7 @@
             <div class="settings-title">
                 <h1>Settings</h1>
                 <p>Changes save as you make them.</p>
+                <input type="search" class="setting-input settings-search focusable" placeholder="Search settings…" aria-label="Search settings" oninput="filterSettings(this.value)">
             </div>
 
             <section class="settings-section" id="general">
@@ -299,6 +300,17 @@
 
 {% block extra_js %}
     <script>
+        // Hides sections without the query; inside them, rows, shortcuts and roles without it (unless the heading or intro matches)
+        function filterSettings(query) {
+            const q = query.trim().toLowerCase();
+            const has = (el) => el.textContent.toLowerCase().includes(q);
+            document.querySelectorAll('.settings-section').forEach((section) => {
+                const head = [...section.querySelectorAll(':scope > h2, :scope > p')].some(has);
+                section.querySelectorAll('.setting-row, .keyboard-setting, .role-check').forEach((row) => row.classList.toggle('search-miss', !head && !has(row)));
+                section.classList.toggle('search-miss', !has(section));
+            });
+        }
+
         // Get all user settings data from server
         function getMediaLibraryData() {
             const data = {};
