@@ -7,8 +7,9 @@ Nerdflix's own per-title data, kept outside the media folders:
         poster.jpg, fanart.jpg, <video>-thumb.jpg, <video>.<lang>.vtt
 
 Files are looked up in the media folder first (the user's own or Kodi's files
-win), then here. Nerdflix always writes here; with `metadata.kodi_compatible`
-it also writes the Kodi/Jellyfin files into the media folder.
+win), then here. Nerdflix always writes here; with Kodi compatibility on (the
+settings page, else `metadata.kodi_compatible` in config.yaml) it also writes
+the Kodi/Jellyfin files into the media folder.
 """
 
 import functools
@@ -22,6 +23,8 @@ import yaml
 
 from scripts import sources
 
+# Library-wide choices made in the settings page; they win over config.yaml
+SETTINGS_FILE = Path(__file__).resolve().parent.parent / 'user' / 'library_settings.json'
 # Per-title flags that used to live as dotfiles in the media folder
 LEGACY_STATE_FILES = {'.tmdbId': 'tmdb_id', '.added_at': 'added_at', '.fallback': 'fallback'}
 
@@ -30,7 +33,17 @@ class TitleStore:
     def __init__(self, config: dict):
         server = config.get('server') or {}
         self.root = Path(server.get('cache_root') or './cache') / 'library'
-        self.kodi = bool((config.get('metadata') or {}).get('kodi_compatible', True))
+        try:
+            saved = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
+        except (FileNotFoundError, ValueError):
+            saved = {}
+        self.kodi = bool(saved.get('kodi_compatible', (config.get('metadata') or {}).get('kodi_compatible', True)))
+
+    def set_kodi(self, on: bool):
+        """The settings page switch; applies from the next write on."""
+        self.kodi = on
+        SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS_FILE.write_text(json.dumps({'kodi_compatible': on}), encoding='utf-8')
 
     def dir(self, media_dir) -> Path:
         """Store folder of a title folder (or a subfolder of one)."""

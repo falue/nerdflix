@@ -129,7 +129,8 @@ metadata:
   download_subtitles: false  # get subtitles via the player's "Get new subtitles…" dialog
   # Also write Kodi/Jellyfin files (movie.nfo/tvshow.nfo, poster.jpg, fanart.jpg,
   # <video>-thumb.jpg, subtitles) into the media folders. Nerdflix itself keeps
-  # its copies in <cache_root>/library either way.
+  # its copies in <cache_root>/library either way. Default only: the switch in
+  # the settings page (user/library_settings.json) wins.
   kodi_compatible: true
   preferred_subtitle_languages:
     - de

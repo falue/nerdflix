@@ -265,6 +265,19 @@ print("✅ Reboot process completed")
                 for src in sources.all_sources()
             ])
 
+        @self.app.route('/api/kodi', methods=['GET'])
+        def get_kodi():
+            return jsonify({'enabled': get_store().kodi})
+
+        @self.app.route('/api/kodi', methods=['PUT'])
+        def put_kodi():
+            """Kodi/Jellyfin files in the media folders on or off; on writes them now (library update)."""
+            enabled = bool(request.get_json(force=True).get('enabled'))
+            get_store().set_kodi(enabled)
+            if enabled:
+                threading.Thread(target=self.regenerate_all, daemon=True).start()
+            return get_kodi()
+
         @self.app.route('/api/keys', methods=['GET'])
         def get_api_keys():
             """Current credentials for the settings page; the password only as set or not."""

@@ -244,6 +244,17 @@
                 </div>
             </section>
 
+            <section class="settings-section" id="kodi">
+                <h2>Kodi &amp; Jellyfin</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="kodiCompatible">Write Kodi / Jellyfin files</label>
+                        <small class="setting-help">Also puts movie.nfo / tvshow.nfo, poster.jpg, fanart.jpg, episode thumbnails and downloaded subtitles into the media folders, so Kodi or Jellyfin show the same information. Switching it on updates the library right away; switching it off keeps the files already written.</small>
+                    </div>
+                    <input type="checkbox" id="kodiCompatible" class="switch focusable" onchange="saveKodi(this)">
+                </div>
+            </section>
+
             <section class="settings-section" id="library">
                 <h2>Library &amp; system</h2>
                 <div class="setting-row setting-row-stack">
@@ -894,6 +905,7 @@
             watchSources();
             setupSourceAdd();
             loadApiKeys();
+            loadKodi();
             loadRoleSettings();
             generateKeyboardFields();
         });
@@ -1103,6 +1115,26 @@
             } finally {
                 button.disabled = false;
             }
+        }
+
+        // ===== KODI =====
+        // Stored on the server (user/library_settings.json, scripts/store.py).
+        async function loadKodi() {
+            document.getElementById('kodiCompatible').checked = (await (await fetch('/api/kodi', { cache: 'no-store' })).json()).enabled;
+        }
+
+        async function saveKodi(input) {
+            const res = await fetch('/api/kodi', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: input.checked }),
+            });
+            if (!res.ok) {
+                input.checked = !input.checked;
+                showNotification('Saving failed', 'error');
+                return;
+            }
+            showNotification(input.checked ? 'Kodi / Jellyfin files on; updating the library' : 'Kodi / Jellyfin files off', 'success');
         }
 
         // ===== MEDIA SOURCES =====
