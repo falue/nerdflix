@@ -392,7 +392,8 @@ function setupGlobalKeyboardShortcuts() {
                     break;
                     
                 case 'toggle_fullscreen':
-                    if (hasVideoPlayer) {
+                    // TV mode fills the screen already; browser fullscreen would sit on top of Info
+                    if (hasVideoPlayer && !window.TvMode.on) {
                         e.preventDefault();
                         e.stopPropagation();
                         toggleFullscreen();
