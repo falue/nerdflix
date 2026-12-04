@@ -19,6 +19,13 @@
     overflow: hidden;
 }
 
+/* The host page fills the viewport with the player (AllWebPlayer.setFilled) */
+.allWebPlayer-container.is-filled {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+}
+
 .allWebPlayer-container.is-fullscreen video.allWebPlayer {
     width: 100%;
     height: 100%;

@@ -60,3 +60,19 @@
 </dl>
 {% endif %}
 {%- endmacro %}
+
+{# TV mode: Info's play buttons (TvMode sets the resume time). #}
+{% macro tv_play_buttons() -%}
+<button id="tv-play-button" class="btn btn-primary focusable tv-only" type="button" onclick="TvMode.play()">▶ Play</button>
+<button id="tv-restart-button" class="btn focusable tv-only" type="button" onclick="TvMode.play(0)">From the start</button>
+{%- endmacro %}
+
+{# TV mode: buttons under the player's controls while it fills the screen (TvMode moves them in). #}
+{% macro watch_actions(next_href=none) -%}
+<div class="watch-actions">
+    <button class="btn focusable" type="button" onclick="TvMode.info()">Info</button>
+    <button class="btn focusable" type="button" onclick="history.back()">Back</button>
+    <button id="tv-watch-button" class="btn focusable" type="button" onclick="toggleWatched()">Mark as Watched</button>
+    {% if next_href %}<button class="btn focusable" type="button" onclick="location.replace('{{next_href}}')">Next episode ▸</button>{% endif %}
+</div>
+{%- endmacro %}

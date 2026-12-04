@@ -51,11 +51,8 @@ class MediaLibrary {
                     return;
                 }
                 e.preventDefault();
-                const mediaId = item.dataset.mediaId;
-                const mediaType = item.dataset.mediaType;
-                const folder = item.dataset.folder;
-                console.log(`Clicked on media: ${mediaId} (${mediaType})`);
-                this.handleMediaClick(mediaId, mediaType, folder);
+                // TV mode: the caption opens Info, the poster plays
+                this.handleMediaClick(item.dataset.mediaType, item.dataset.folder, !!e.target.closest('.media-info'));
             });
         });
         
@@ -202,14 +199,10 @@ class MediaLibrary {
         }
     }
     
-    handleMediaClick(mediaId, mediaType, folder) {
-        console.log(`Navigating to media: ${mediaId} (${mediaType})`);
-        // Navigate to media folder with new structure
-        if (mediaType === 'series') {
-            window.location.href = `/media/series/${encodeURIComponent(folder)}/`;
-        } else {
-            window.location.href = `/media/movies/${encodeURIComponent(folder)}/`;
-        }
+    // Opens the title page; in TV mode it plays (#play) unless `info`
+    handleMediaClick(mediaType, folder, info = false) {
+        const page = `/media/${mediaType === 'series' ? 'series' : 'movies'}/${encodeURIComponent(folder)}/`;
+        window.location.href = window.TvMode?.on && !info ? `${page}#play` : page;
     }
 
     markAvailableLetters() {
@@ -238,6 +231,7 @@ class MediaLibrary {
     // Filters the grid by search text `q` and the selects, and puts both in the URL
     filterBy(q) {
         const filters = { q, ...this.selectedFilters() };
+        this.updateFilterCount();
         this.updateUrlParams(filters);
         this.applySearchAndFilters(filters);
     }
@@ -267,6 +261,12 @@ class MediaLibrary {
         this.filterBy((document.querySelector('.search-input')?.value || '').trim());
     }
 
+    // Number of active filters, on the TV "Filters" button
+    updateFilterCount() {
+        const count = document.querySelector('.filter-count');
+        if (count) count.textContent = Object.values(this.selectedFilters()).filter(Boolean).length || '';
+    }
+
     updateClearSearchVisibility(q) {
         const btn = document.querySelector('#clear-search-btn');
         if (!btn) return;
@@ -286,6 +286,7 @@ class MediaLibrary {
         selects.forEach((select) => { select.value = (params.get(select.name) || '').trim(); });
 
         this.updateClearSearchVisibility(q);
+        this.updateFilterCount();
 
         if (searchInput) {
             searchInput.addEventListener('keydown', (e) => {

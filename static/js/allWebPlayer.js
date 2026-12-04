@@ -2077,6 +2077,35 @@
     await container.requestFullscreen();
   }
 
+  // Real fullscreen, or the host page filling the viewport with the player (setFilled)
+  function isFullscreen(state) {
+    return document.fullscreenElement === state.container || state.container.classList.contains('is-filled');
+  }
+
+  function syncFullscreenState(video) {
+    const state = playerStates.get(video);
+    const fullscreen = isFullscreen(state);
+    window.AllWebPlayer.fullscreen = fullscreen;
+    state.container.classList.toggle('is-fullscreen', fullscreen);
+
+    // Re-apply aspect ratio when fullscreen state changes
+    if (state.aspectRatioSelect) {
+      const tmdbId = window.tmdbId || null;
+      const storedAspectRatio = getStoredAspectRatio(tmdbId);
+      applyAspectRatio(video, storedAspectRatio);
+    }
+
+    if (state.hideControlsTimer) {
+      clearTimeout(state.hideControlsTimer);
+      state.hideControlsTimer = null;
+    }
+
+    setControlsVisible(video, true);
+    if (fullscreen) {
+      scheduleControlsHide(video);
+    }
+  }
+
   function setControlsVisible(video, visible) {
     const state = playerStates.get(video);
     if (!state) {
@@ -2098,7 +2127,7 @@
       state.hideControlsTimer = null;
     }
 
-    if (document.fullscreenElement !== state.container) {
+    if (!isFullscreen(state)) {
       setControlsVisible(video, true);
       return;
     }
@@ -2140,28 +2169,7 @@
       scheduleControlsHide(video);
     });
 
-    document.addEventListener('fullscreenchange', () => {
-      const isFullscreen = document.fullscreenElement === state.container;
-      window.AllWebPlayer.fullscreen = isFullscreen;
-      state.container.classList.toggle('is-fullscreen', isFullscreen);
-
-      // Re-apply aspect ratio when fullscreen state changes
-      if (state.aspectRatioSelect) {
-        const tmdbId = window.tmdbId || null;
-        const storedAspectRatio = getStoredAspectRatio(tmdbId);
-        applyAspectRatio(video, storedAspectRatio);
-      }
-
-      if (state.hideControlsTimer) {
-        clearTimeout(state.hideControlsTimer);
-        state.hideControlsTimer = null;
-      }
-
-      setControlsVisible(video, true);
-      if (isFullscreen) {
-        scheduleControlsHide(video);
-      }
-    });
+    document.addEventListener('fullscreenchange', () => syncFullscreenState(video));
   }
 
   function setVideoVolume(video, sliderValue) {
@@ -3153,6 +3161,20 @@
       } else {
         v.pause();
       }
+    },
+    seek: (video, seconds) => {
+      const v = resolveVideoArg(video);
+      if (!v) return;
+      seekVideo(v, String(seconds));
+    },
+    // Fills the viewport with the player and treats it as fullscreen (the
+    // Fullscreen API needs a user gesture, a page opened to play has none)
+    setFilled: (video, filled) => {
+      const v = resolveVideoArg(video);
+      const state = v && playerStates.get(v);
+      if (!state) return;
+      state.container.classList.toggle('is-filled', filled);
+      syncFullscreenState(v);
     },
     hideControls: (video) => {
       const v = resolveVideoArg(video);

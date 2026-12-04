@@ -4,7 +4,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import credits, similar_block %}
+{% from 'macros.html' import credits, similar_block, tv_play_buttons, watch_actions %}
 {% macro episode_card(episode, season, current=False) -%}
 {% set num = episode.get('episode', 1) %}
 <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
@@ -58,11 +58,12 @@
             {% endfor %}
             {% endif %}
         </video>
+        {% set next_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode + 1)|first %}
+        {{ watch_actions(('s%02de%02d.html#play'|format(current_season, current_episode + 1)) if next_ep) }}
     </div>
 
     <!-- Next/Previous navigation -->
     {% set prev_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode - 1)|first %}
-    {% set next_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode + 1)|first %}
     <div class="nextPrevNavigation">
         {% if prev_ep %}
         <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode - 1) }}.html" class="ep-nav prev focusable">
@@ -90,8 +91,13 @@
         <div class="detail-body">
             {% if is_episode_page %}
             <div class="detail-actions">
+                {{ tv_play_buttons() }}
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
+            </div>
+            {% else %}
+            <div class="detail-actions tv-only">
+                <button id="tv-play-button" class="btn btn-primary focusable" type="button" onclick="TvMode.play()">▶ Play</button>
             </div>
             {% endif %}
 
@@ -267,7 +273,7 @@
             parentClasses: 'focusable',
             parentStyle: '',
             disableFullscreen: false,
-            showMediaTitle: {{ (video_files|length > 1)|tojson }},
+            showMediaTitle: {{ (video_files|length > 1)|tojson }} || window.TvMode.on,
             // Language picked in any episode of this series, then the original language
             preferredAudioLanguages: [UserSettings.getParsed('audio_language')?.[window.tmdbId], getPlayerSettings().preferOriginalLanguage && window.originalLanguage],
             controls: controls,
@@ -283,6 +289,7 @@
         });
         // Video gets found but without this it does not set tabindex:
         if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+        TvMode.playerReady();
     });
 </script>
 {% endblock %}

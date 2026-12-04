@@ -1,0 +1,205 @@
+// TV mode (body.smart-tv). Browse: OK on a poster plays, holding OK, the Info key
+// or the caption open the title page (Info). Watch is the title page with #play:
+// the player fills the screen. Back walks the browser history.
+const TvMode = {
+    DEFAULT_COLS: 12,       // posters per row; the choices are the .tv-cols buttons
+    HOLD_MS: 600,           // holding OK this long opens Info
+    COLS_KEY: 'nerdflix:tvCols',
+    FOCUS_KEY: 'nerdflix:tvFocus',
+    // Remotes that send only legacy key codes (LG, Samsung)
+    KEY_CODES: { 403: 'ColorF0Red', 404: 'ColorF1Green', 427: 'ChannelUp', 428: 'ChannelDown', 457: 'Info' },
+    holdTimer: null,
+
+    get on() { return document.body.classList.contains('smart-tv'); },
+    video: () => document.querySelector('video.allWebPlayer'),
+
+    async init() {
+        this.setCols(Number(localStorage.getItem(this.COLS_KEY)) || this.DEFAULT_COLS);
+        window.addEventListener('keydown', (e) => this.onKeyDown(e), true);
+        window.addEventListener('keyup', (e) => this.onKeyUp(e), true);
+        // Back on the grid focuses the poster that was left
+        window.addEventListener('pagehide', () => {
+            const folder = document.activeElement?.closest?.('.media-item')?.dataset.folder;
+            if (folder) sessionStorage.setItem(this.FOCUS_KEY, folder);
+        });
+        if (!this.on) return;
+        if (document.querySelector('.media-grid')) await this.restoreFocus();
+        if (document.querySelector('.detail-page')) this.initTitlePage();
+    },
+
+    // ===== Browse =====
+
+    setCols(n) {
+        document.body.dataset.tvCols = n;
+        document.body.style.setProperty('--tv-cols', n);
+        localStorage.setItem(this.COLS_KEY, n);
+        document.querySelectorAll('.tv-cols button').forEach((b) => b.classList.toggle('active', Number(b.value) === n));
+    },
+
+    stepCols(delta) {
+        const cols = [...document.querySelectorAll('.tv-cols button')].map((b) => Number(b.value));
+        const i = cols.indexOf(Number(document.body.dataset.tvCols)) + delta;
+        if (i >= 0 && i < cols.length) this.setCols(cols[i]);
+    },
+
+    toggleFilters() {
+        document.querySelector('.search-section').classList.toggle('filters-open');
+    },
+
+    async restoreFocus() {
+        const folder = sessionStorage.getItem(this.FOCUS_KEY);
+        if (!folder) return;
+        sessionStorage.removeItem(this.FOCUS_KEY);
+        await window.mediaLibrary.searchReady;
+        const card = document.querySelector(`.media-item[data-folder="${CSS.escape(folder)}"]`);
+        if (card) SpatialNavigation.focus(card);
+    },
+
+    openCard(card, info) {
+        window.mediaLibrary.handleMediaClick(card.dataset.mediaType, card.dataset.folder, info);
+    },
+
+    // ===== Keys =====
+
+    stop(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    },
+
+    onKeyDown(e) {
+        if (!this.on || isTypingContext(e.target)) return;
+        const key = this.KEY_CODES[e.keyCode] || e.key;
+        const card = e.target.closest?.('.media-item');
+        if (key === 'Enter' && card) {
+            // Activates on release, so that holding can open Info instead
+            this.stop(e);
+            if (!e.repeat) {
+                this.holdTimer = setTimeout(() => {
+                    this.holdTimer = null;
+                    this.openCard(card, true);
+                }, this.HOLD_MS);
+            }
+        } else if (key === 'Enter' && e.target.closest('.watch-actions')) {
+            // keyboard.js would turn it into play/pause while the video plays
+            this.stop(e);
+            if (!e.repeat) e.target.click();
+        } else if (key === 'Info' || key === 'i') {
+            this.stop(e);
+            if (card) this.openCard(card, true);
+            else if (location.hash === '#play') this.info();
+        } else if (key === 'ChannelUp' || key === 'ChannelDown') {
+            this.stop(e);
+            this.stepCols(key === 'ChannelUp' ? 1 : -1);
+        } else if (key === 'ColorF0Red') {
+            this.stop(e);
+            if (!card) toggleWatched();
+            else if (card.dataset.mediaType === 'movie') window.mediaLibrary.markAsWatched(card.dataset.mediaId);
+        } else if (key === 'ColorF1Green') {
+            this.stop(e);
+            const id = card ? card.dataset.mediaId : window.currentMediaId;
+            if (id) toggleWatchlist(id);
+        }
+    },
+
+    onKeyUp(e) {
+        if (!this.holdTimer || e.key !== 'Enter') return;
+        this.stop(e);
+        clearTimeout(this.holdTimer);
+        this.holdTimer = null;
+        const card = e.target.closest('.media-item');
+        if (card) this.openCard(card, false);
+    },
+
+    // ===== Title page: Info, and Watch with #play =====
+
+    initTitlePage() {
+        // Episodes play, like posters
+        document.querySelectorAll('.episode-link, .ep-nav').forEach((a) => { a.hash = 'play'; });
+        // Every section open, no collapsing
+        document.querySelectorAll('details.data-section').forEach((d) => {
+            d.removeAttribute('name');
+            d.open = true;
+            d.querySelector('summary').addEventListener('click', (e) => e.preventDefault());
+        });
+        window.addEventListener('popstate', () => this.applyMode());
+        if (this.video()) return;  // playerReady() takes over
+        // Series overview: play continues with the first unwatched episode
+        const episodes = [...document.querySelectorAll('.episode-link:not([data-media-id*="-S00E"])')];
+        this.nextEpisode = episodes.find((a) => !a.classList.contains('watched')) || episodes[0];
+        const button = document.getElementById('tv-play-button');
+        if (this.nextEpisode) button.textContent = `▶ Play ${this.nextEpisode.dataset.mediaId.split('-').pop()}`;
+        else button.remove();
+        if (location.hash === '#play' && this.nextEpisode) location.replace(this.nextEpisode.href);
+        else this.focusPlayButton();
+    },
+
+    // Called by the title page once its player is set up
+    playerReady() {
+        const video = this.video();
+        if (!this.on || !video) return;  // a series overview has no player
+        AllWebPlayer.getState(video).container.append(document.querySelector('.watch-actions'));
+        this.applyMode();
+    },
+
+    // Info's play buttons: resume where the video stands (or the saved progress)
+    updatePlayButtons() {
+        const resumeAt = this.video().currentTime || window.mediaProgressStartTime || 0;
+        document.getElementById('tv-play-button').textContent = resumeAt > 0 ? `▶ Resume at ${this.formatTime(resumeAt)}` : '▶ Play';
+        document.getElementById('tv-restart-button').style.display = resumeAt > 0 ? '' : 'none';
+    },
+
+    formatTime(seconds) {
+        const s = Math.floor(seconds);
+        const ss = String(s % 60).padStart(2, '0');
+        const m = Math.floor(s / 60) % 60;
+        return s >= 3600 ? `${Math.floor(s / 3600)}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+    },
+
+    focusPlayButton() {
+        const button = document.getElementById('tv-play-button');
+        if (button) SpatialNavigation.focus(button);
+    },
+
+    // Info → Watch; startAt 0 plays from the start. On a series overview: the next episode.
+    play(startAt) {
+        if (!this.video()) {
+            location.href = this.nextEpisode.href;
+            return;
+        }
+        if (startAt !== undefined) AllWebPlayer.seek(this.video(), startAt);
+        history.pushState({ fromInfo: true }, '', '#play');
+        this.applyMode();
+    },
+
+    // Watch → Info: pauses; Back resumes
+    info() {
+        if (history.state?.fromInfo) {
+            history.back();
+            return;
+        }
+        history.pushState(null, '', location.pathname + location.search);
+        this.applyMode();
+    },
+
+    applyMode() {
+        const video = this.video();
+        const watch = location.hash === '#play';
+        document.body.classList.toggle('tv-watch', watch);
+        AllWebPlayer.setFilled(video, watch);
+        if (watch) {
+            SpatialNavigation.focus(AllWebPlayer.getState(video).container);
+            // Without a user gesture the browser may refuse; OK then starts it
+            video.play().catch(() => {});
+        } else {
+            video.pause();
+            this.updatePlayButtons();
+            this.focusPlayButton();
+        }
+    },
+};
+
+document.addEventListener('DOMContentLoaded', async () => {
+    if (window.UserSettings) await window.UserSettings.whenReady();
+    TvMode.init();
+});
+window.TvMode = TvMode;

@@ -1464,9 +1464,6 @@ body.smart-tv {
     font-size: 1.2em;
 }
 
-body.smart-tv .tv-only {
-    display: initial;
-}
 body:not(.smart-tv) .tv-only {
     display: none;
 }
@@ -1497,6 +1494,131 @@ body.smart-tv > main {
 .smart-tv .filters.letters {
     top: 0;
     bottom: var(--header-h);
+}
+
+/* Browse: full width; the bar stays on top while the grid scrolls */
+.smart-tv main .container {
+    max-width: none;
+}
+
+.smart-tv .search-section {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    padding-bottom: 16px;
+    background: var(--bg);
+}
+
+.smart-tv .search-section:not(.filters-open) .filters:not(.letters) {
+    display: none;
+}
+
+.filter-count:not(:empty) {
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 600;
+}
+
+.tv-cols {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.tv-cols .btn {
+    height: 40px;
+    padding: 0 14px;
+}
+
+.tv-cols .btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.smart-tv .media-grid:not(.library-view) {
+    grid-template-columns: repeat(var(--tv-cols), minmax(0, 1fr));
+    gap: 32px 20px;
+}
+
+/* Denser grids shed caption lines */
+.smart-tv:not([data-tv-cols="8"]) .media-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.smart-tv:is([data-tv-cols="12"], [data-tv-cols="16"]) .media-director,
+.smart-tv[data-tv-cols="16"] .media-meta {
+    display: none;
+}
+
+/* Info: the title page without the player, every section open */
+body.smart-tv:not(.tv-watch) .video-container {
+    display: none;
+}
+
+.smart-tv .movie-details {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.smart-tv details.data-section > summary {
+    cursor: default;
+}
+
+.smart-tv details.data-section > summary::after {
+    content: none;
+}
+
+.smart-tv .section-body {
+    animation: none;
+}
+
+/* Watch: nothing but the player, with a row of buttons under its controls */
+.tv-watch > header,
+.tv-watch .detail-page > :not(.video-container) {
+    display: none;
+}
+
+.watch-actions {
+    display: none;
+}
+
+.allWebPlayer-container.is-filled > .watch-actions {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 2em;
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    transition: opacity .35s ease;
+}
+
+.allWebPlayer-container.is-filled:has(> .controls:not(.is-visible)) > .watch-actions {
+    opacity: 0;
+}
+
+.allWebPlayer-container.is-filled:has(> .watch-actions) > .controls {
+    margin-bottom: 4.5em;
+}
+
+.allWebPlayer-container.is-filled > .watch-actions .btn {
+    height: auto;
+    padding: .5em 1.1em;
+    border: none;
+    background: rgba(125, 125, 125, .2);
+    backdrop-filter: blur(10px);
+    color: #fff;
+    font-size: 20px;
+    text-transform: none;
+}
+
+.allWebPlayer-container.is-filled > .watch-actions .btn:focus {
+    outline: 2px solid var(--accent);
 }
 
 /* ===== Responsive ===== */

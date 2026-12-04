@@ -5,7 +5,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import credits, similar_block %}
+{% from 'macros.html' import credits, similar_block, tv_play_buttons, watch_actions %}
 <div class="detail-page">
     <div class="page-head">
         {% if current_extra %}
@@ -38,6 +38,7 @@
             {% endfor %}
             {% endif %}
         </video>
+        {{ watch_actions() }}
     </div>
 
     <div class="movie-details">
@@ -52,6 +53,7 @@
             {% endif %}
 
             <div class="detail-actions">
+                {{ tv_play_buttons() }}
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
@@ -209,7 +211,7 @@
             parentClasses: 'focusable',
             parentStyle: '',
             disableFullscreen: false,
-            showMediaTitle: {{ (player_files|length > 1)|tojson }},
+            showMediaTitle: {{ (player_files|length > 1)|tojson }} || window.TvMode.on,
             preferredAudioLanguages: [getPlayerSettings().preferOriginalLanguage && window.originalLanguage],
             controls: controls,
             controlsHideDelay: getPlayerSettings().controlsHideDelay,
@@ -224,6 +226,7 @@
         });
         // Video gets found but without this it does not set tabindex:
         if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+        TvMode.playerReady();
     });
 </script>
 {% endblock %}

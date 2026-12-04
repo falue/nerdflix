@@ -59,8 +59,11 @@ function updateTvModeButton() {
         : 'Enable TV Mode';
 }
 
+// A manual choice is kept per device and wins over the user agent detection
+const TV_MODE_KEY = 'nerdflix:tvMode';
+
 function toggleTvMode() {
-    document.body.classList.toggle('smart-tv');
+    localStorage.setItem(TV_MODE_KEY, document.body.classList.toggle('smart-tv') ? '1' : '0');
     updateTvModeButton();
 }
 
@@ -297,10 +300,9 @@ function toggleWatchedFromButton() {
 }
 
 function updateWatchButton(isWatched) {
-    const watchButton = document.getElementById('watch-button');
-    if (watchButton) {
-        watchButton.textContent = isWatched ? 'Mark as Unwatched' : 'Mark as Watched';
-    }
+    document.querySelectorAll('#watch-button, #tv-watch-button').forEach((button) => {
+        button.textContent = isWatched ? 'Mark as Unwatched' : 'Mark as Watched';
+    });
 }
 
 function initializeWatchButton() {
@@ -539,8 +541,8 @@ function initializeApp() {
     
     // Detect TV based on user settings
     const settings = getPlayerSettings();
-    const tvDetectionString = settings ? settings.tvDetection : 'smarttv';
-    if (navigator.userAgent.toLowerCase().includes(tvDetectionString.toLowerCase())) {
+    const tvMode = localStorage.getItem(TV_MODE_KEY);
+    if (tvMode ? tvMode === '1' : navigator.userAgent.toLowerCase().includes(settings.tvDetection.toLowerCase())) {
         document.body.classList.add('smart-tv');
     }
     if (settings && settings.blurSpoilers !== false) {
