@@ -229,6 +229,7 @@ const TvMode = {
     // Pauses and shows a QR code that opens this title at the paused time on another device
     async handOver() {
         const video = this.video();
+        if (document.fullscreenElement) await document.exitFullscreen();  // or the dialog opens behind it
         video.pause();
         const seconds = Math.floor(video.currentTime);
         // A TV browser on the server itself knows only localhost: hand out the LAN address
@@ -266,6 +267,8 @@ const TvMode = {
             // Without a user gesture the browser may refuse; OK then starts it
             video.play().catch(() => {});
         } else {
+            // A fullscreen player would stay on top of Info and take every click
+            if (document.fullscreenElement) document.exitFullscreen();
             video.pause();
             this.updatePlayButtons();
             this.focusPlayButton();

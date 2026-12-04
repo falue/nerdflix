@@ -2013,6 +2013,7 @@ input[type="checkbox"].switch:focus-visible {
 
 .handover img {
     width: min(600px, 60vh);
+    height: auto;
     border-radius: 6px;
     image-rendering: pixelated;
 }
