@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""
+Preflight: what the library scan (scripts/crawler.py) will make of a folder
+before it is added as a media source. Read-only.
+
+    python -m scripts.preflight movies /Volumes/Drive/Movies [more folders] [--no-probe]
+
+Every video is opened with ffprobe to find damaged files (about a minute per
+1000 videos on a USB drive); --no-probe skips that.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from scripts import sources
+from scripts.crawler import EPISODE_NUMBER, PARTS, SEASON_DOT_EPISODE, MediaCrawler
+
+# Video formats the scan does not read, with what to do (by file extension)
+UNSUPPORTED = {
+    **dict.fromkeys(('vob', 'iso', 'img', 'm2ts', 'mts', 'ts'), 'DVD or Blu-ray files are not supported: convert them to one MKV or MP4 file (e.g. with HandBrake)'),
+    **dict.fromkeys(('rmvb', 'rm', 'divx', 'ogm'), 'this video format is not supported: convert it to MKV or MP4'),
+    'part': 'unfinished download (.part): finish the download',
+    **dict.fromkeys(('rar', 'zip', '7z'), 'packed in an archive: unpack it'),
+}
+
+# Shown in this order; level 'info' only on the command line
+GROUPS = {
+    'not_added': ('error', 'Will not be added', None),
+    'broken': ('error', 'Cannot be played', 'The file is damaged, incomplete or unreadable. Replace it.'),
+    'collection': ('warn', 'Several movies in one folder', 'Shown as one title that plays them one after another. '
+                   'To list them separately, give each movie its own folder named "Title (Year)".'),
+    'as_series': ('warn', 'Will be added as a series', 'The file names have episode numbers (S01E01, 1x01). '
+                  'If it is a movie, remove them from the file names.'),
+    'no_episodes': ('warn', 'No episode numbers in the file names', 'Episodes are numbered in file name order. '
+                    'Name the files like "Show S01E01" for the right order and episode details.'),
+    'duplicate': ('warn', 'Possible duplicates', 'Both are listed. If they are the same, keep one.'),
+    'in_library': ('warn', 'Already in the library', 'Only the copy in the source added first is shown. '
+                   'Delete one copy if you do not need both.'),
+    'codecs': ('info', 'Video codecs (anything but h264 is converted while playing)', None),
+}
+
+
+def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True) -> dict:
+    """{path, kind, titles, videos, groups: [{level, label, solution, items}]}"""
+    root = Path(os.path.expanduser(str(folder)))
+    found = defaultdict(list)  # group key -> items
+    titles, videos, names = 0, [], defaultdict(list)  # names: normalized title -> [(folder, year)]
+
+    for entry in sorted(root.iterdir()):
+        name = entry.name
+        if name.startswith('.'):
+            continue
+        if not entry.is_dir():
+            if crawler.is_video_file(name):
+                found['not_added'].append(f'{name}: video directly in the folder: put it in its own folder named "Title (Year)"')
+            continue
+        video_files, _ = crawler.list_files(entry)
+        if not video_files:
+            found['not_added'].append(f'{name}: {_missing_video_reason(entry)}')
+            continue
+        titles += 1
+        videos += [Path(v.path) for v in video_files]
+        title, year, is_series, _ = crawler.classify(entry, video_files, kind)
+        names[re.sub(r'[^a-z0-9]', '', title.lower())].append((name, year))
+        if kind == 'movies':
+            mains = [v for v in video_files if not v.extra]
+            if is_series:
+                found['as_series'].append(name)
+            elif len(mains) > 1 and not all(PARTS.search(v.filename) for v in mains):
+                found['collection'].append(f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})')
+        elif not any(crawler.parse_filename(v.filename)[2] or SEASON_DOT_EPISODE.search(Path(v.filename).stem)
+                     or EPISODE_NUMBER.search(v.filename) for v in video_files):
+            found['no_episodes'].append(name)
+
+    for same in names.values():
+        # Same title: a duplicate unless both have different years ("Dune (1984)", "Dune (2021)")
+        if len(same) > 1 and (len({y for _, y in same}) < len(same) or any(y is None for _, y in same)):
+            found['duplicate'].append(' | '.join(n for n, _ in same))
+
+    real = os.path.realpath(root)
+    folder_names = {n for same in names.values() for n, _ in same}
+    for source in sources.all_sources():
+        if source.real == real:
+            continue
+        if real.startswith(source.real + os.sep) or source.real.startswith(real + os.sep):
+            found['in_library'].append(f'The whole folder overlaps the source "{source.name}" ({source.path})')
+        elif source.kind == kind and sources.is_available(source):
+            for name in sorted(folder_names & {p.name for p in Path(source.path).iterdir() if p.is_dir()}):
+                found['in_library'].append(f'{name}  (also in "{source.name}")')
+
+    if probe:
+        codecs = Counter()
+        with ThreadPoolExecutor(8) as pool:
+            for path, (codec, error) in zip(videos, pool.map(_video_codec, videos)):
+                if error:
+                    found['broken'].append(f'{path.relative_to(root)}: {error}')
+                else:
+                    codecs[codec] += 1
+        found['codecs'] = [f'{codec}: {n}' for codec, n in codecs.most_common()]
+
+    return {
+        'path': str(root), 'kind': kind, 'titles': titles, 'videos': len(videos),
+        'groups': [{'level': level, 'label': label, 'solution': solution, 'items': found[key]}
+                   for key, (level, label, solution) in GROUPS.items() if found[key]],
+    }
+
+
+def _missing_video_reason(folder: Path) -> str:
+    extensions = sorted({p.suffix.lower().lstrip('.') for p in folder.rglob('*') if p.is_file() and not p.name.startswith('.')} - {''})
+    if not extensions:
+        return 'empty folder'
+    reason = next((UNSUPPORTED[e] for e in extensions if e in UNSUPPORTED), None)
+    return reason or f'no video file (only {", ".join(extensions)}): add the video or remove the folder'
+
+
+def _video_codec(path: Path):
+    """(codec of the first video stream, None) or (None, why it cannot be played)"""
+    try:
+        if path.stat().st_size == 0:
+            return None, 'empty file (0 bytes)'
+    except OSError as e:
+        return None, e.strerror
+    result = subprocess.run(
+        ['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name',
+         '-of', 'default=nw=1:nk=1', str(path)], capture_output=True, text=True)
+    if result.returncode != 0:
+        # Last line, without the "<path>: " ffprobe puts in front
+        return None, (result.stderr.strip().splitlines() or ['ffprobe failed'])[-1].removeprefix(f'{path}: ')
+    codec = result.stdout.split('\n')[0].strip()
+    return (codec, None) if codec else (None, 'no video stream')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Check folders before adding them as media sources.')
+    parser.add_argument('kind', choices=sources.KINDS)
+    parser.add_argument('folders', nargs='+')
+    parser.add_argument('--no-probe', action='store_true', help='do not open every video with ffprobe')
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args()
+    crawler = MediaCrawler(str(sources.BASE_DIR / 'config.yaml'))
+    for folder in args.folders:
+        report = check(folder, args.kind, crawler, not args.no_probe)
+        if args.json:
+            print(json.dumps(report, indent=2))
+            continue
+        print(f"\n{report['path']} ({report['kind']}): {report['titles']} titles, {report['videos']} videos")
+        for group in report['groups']:
+            print(f"\n  [{group['level']}] {group['label']}: {len(group['items'])}")
+            if group['solution']:
+                print(f"  → {group['solution']}")
+            for item in group['items']:
+                print(f'    {item}')

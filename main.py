@@ -48,6 +48,7 @@ from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts import user
 from scripts import sources
+from scripts import preflight
 from scripts import api_keys
 from scripts.store import get_store
 
@@ -317,6 +318,17 @@ print("✅ Reboot process completed")
                 parent = str(folder.parent) if folder.parent != folder else ''  # '' = starting points
             return jsonify({'path': path, 'parent': parent, 'folders': folders,
                             'native_picker': self._browser_on_this_mac()})
+
+        @self.app.route('/api/preflight')
+        def preflight_folder():
+            """What the library scan will make of a folder (scripts/preflight.py)."""
+            kind = request.args.get('kind')
+            if kind not in sources.KINDS:
+                abort(400)
+            try:
+                return jsonify(preflight.check(request.args['path'], kind, self.crawler))
+            except OSError as e:
+                return jsonify({'error': str(e)}), 400
 
         @self.app.route('/api/choose-folder', methods=['POST'])
         def choose_folder():

@@ -272,20 +272,60 @@ input[type="number"].setting-input {
     gap: 8px;
 }
 
-.folder-browser {
-    flex: 1 1 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+.source-add :disabled {
+    opacity: .4;
+    cursor: default;
 }
 
-.folder-browser-path {
-    font-family: ui-monospace, Menlo, monospace;
+/* Shows the chosen folder */
+.source-folder {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: block;
+    line-height: 44px;
+    text-align: left;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.folder-browser-list[hidden] {
+    display: none;
+}
+
+/* Preflight dialog (confirmPreflight) */
+.source-preflight {
+    width: min(720px, 80vw);
     font-size: 14px;
     color: var(--text-3);
 }
 
+.source-preflight h4 {
+    margin: 16px 0 4px;
+    font-size: 15px;
+}
+
+.source-preflight .preflight-error h4 { color: #e57373; }
+.source-preflight .preflight-warn h4 { color: #ffb74d; }
+
+.source-preflight summary {
+    padding: 4px 0;
+    cursor: pointer;
+}
+
+.source-preflight ul {
+    margin: 0;
+    padding-left: 20px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.source-preflight .btn-group {
+    justify-content: flex-end;
+}
+
 .folder-browser-list {
+    flex: 1 1 100%;
     display: flex;
     flex-direction: column;
     gap: 4px;

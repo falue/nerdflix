@@ -264,20 +264,15 @@
                     </div>
                     <div id="sources-list" class="sources-list"></div>
                     <div class="source-add">
-                        <select id="newSourceKind" class="setting-input focusable" aria-label="Source type">
+                        <button type="button" id="sourceFolderBtn" class="btn focusable source-folder">Add folder…</button>
+                        <select id="newSourceKind" class="setting-input focusable" aria-label="Source type" disabled>
+                            <option value="" disabled selected>Type…</option>
                             <option value="movies">Movies</option>
                             <option value="series">Series</option>
                         </select>
-                        <button type="button" id="addSourceBtn" class="btn focusable">Add folder…</button>
+                        <button type="button" id="addSourceBtn" class="btn btn-primary focusable" disabled>Check &amp; add</button>
                     </div>
-                    <div id="folder-browser" class="folder-browser" hidden>
-                        <div id="folderBrowserPath" class="folder-browser-path"></div>
-                        <div id="folderBrowserList" class="folder-browser-list"></div>
-                        <div class="btn-group">
-                            <button type="button" id="folderBrowserAdd" class="btn btn-primary focusable">Add this folder</button>
-                            <button type="button" id="folderBrowserCancel" class="btn focusable">Cancel</button>
-                        </div>
-                    </div>
+                    <div id="folderBrowserList" class="folder-browser-list" hidden></div>
                 </div>
                 <div class="btn-group">
                     <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-primary focusable">Update library</button>
@@ -1196,9 +1191,79 @@
             return true;
         }
 
-        function addSourceFolder(path) {
+        // Adding a source: folder → type → check & add
+        let newSourcePath = '';
+
+        function selectSourceFolder(path) {
+            newSourcePath = path;
+            const button = document.getElementById('sourceFolderBtn');
+            button.textContent = path || 'Add folder…';
+            button.title = path;
+            const kind = document.getElementById('newSourceKind');
+            kind.value = '';
+            kind.disabled = !path;
+            document.getElementById('addSourceBtn').disabled = true;
+        }
+
+        // Preflight (scripts/preflight.py); asks before adding when it finds problems
+        async function checkAndAddSource() {
+            const path = newSourcePath;
             const kind = document.getElementById('newSourceKind').value;
-            return saveSources([...mediaSources, { path, kind }]);
+            const button = document.getElementById('addSourceBtn');
+            button.disabled = true;
+            button.textContent = 'Checking…';
+            showNotification('Checking every video in the folder, this can take a minute', 'info');
+            try {
+                const res = await fetch(`/api/preflight?path=${encodeURIComponent(path)}&kind=${kind}`, { cache: 'no-store' });
+                const report = await res.json();
+                if (!res.ok) {
+                    showNotification(report.error || 'Checking the folder failed', 'error');
+                    return;
+                }
+                const problems = report.groups.filter((group) => group.level !== 'info');
+                if (problems.length && !await confirmPreflight(report, problems)) return;
+                if (await saveSources([...mediaSources, { path, kind }])) {
+                    selectSourceFolder('');
+                    document.getElementById('folderBrowserList').hidden = true;
+                }
+            } finally {
+                button.textContent = 'Check & add';
+                button.disabled = !newSourcePath || !document.getElementById('newSourceKind').value;
+            }
+        }
+
+        // Resolves true for "Add anyway", false for "Abort" (or a click next to the dialog)
+        function confirmPreflight(report, problems) {
+            return new Promise((resolve) => {
+                const modal = openModal('Before adding this folder', '');
+                modal.addEventListener('click', (e) => { if (e.target === modal) resolve(false); });
+                const body = modal.querySelector('.nf-modal-body');
+                body.classList.add('source-preflight');
+                const add = (parent, tag, text, className) => {
+                    const el = parent.appendChild(document.createElement(tag));
+                    if (text) el.textContent = text;
+                    if (className) el.className = className;
+                    return el;
+                };
+                add(body, 'p', `${report.path}: ${report.titles} titles, ${report.videos} videos`);
+                problems.forEach((group) => {
+                    const section = add(body, 'div', '', `preflight-${group.level}`);
+                    add(section, 'h4', `${group.label}: ${group.items.length}`);
+                    if (group.solution) add(section, 'p', group.solution);
+                    const details = add(section, 'details');
+                    details.open = group.items.length <= 10;
+                    add(details, 'summary', 'Show all', 'focusable');
+                    const list = add(details, 'ul');
+                    group.items.forEach((item) => add(list, 'li', item));
+                });
+                const buttons = add(body, 'div', '', 'btn-group');
+                const abort = add(buttons, 'button', 'Abort', 'btn focusable');
+                const ok = add(buttons, 'button', 'Add anyway', 'btn btn-primary focusable');
+                abort.addEventListener('click', () => { closeModal(); resolve(false); });
+                ok.addEventListener('click', () => { closeModal(); resolve(true); });
+                if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+                ok.focus();
+            });
         }
 
         // Folders on the server (path '' = starting points like /Volumes)
@@ -1212,15 +1277,13 @@
             return data;
         }
 
+        // Opening a folder selects it
         async function showFolderBrowser(path) {
             const data = await fetchFolders(path);
             if (!data) return;
-            const box = document.getElementById('folder-browser');
-            box.hidden = false;
-            box.dataset.path = data.path;
-            document.getElementById('folderBrowserPath').textContent = data.path || 'Choose a starting point';
-            document.getElementById('folderBrowserAdd').disabled = !data.path;
+            selectSourceFolder(data.path);
             const list = document.getElementById('folderBrowserList');
+            list.hidden = false;
             list.innerHTML = '';
             const entries = data.parent === null ? data.folders : [{ name: '⬆ ..', path: data.parent }, ...data.folders];
             entries.forEach((folder) => {
@@ -1237,11 +1300,11 @@
 
         // On the Mac running Nerdflix: the macOS folder dialog; elsewhere: the folder browser
         function setupSourceAdd() {
-            document.getElementById('addSourceBtn').addEventListener('click', async () => {
+            document.getElementById('sourceFolderBtn').addEventListener('click', async () => {
                 const start = await fetchFolders('');
                 if (!start) return;
                 if (!start.native_picker) {
-                    showFolderBrowser('');
+                    showFolderBrowser(newSourcePath);
                     return;
                 }
                 const res = await fetch('/api/choose-folder', { method: 'POST' });
@@ -1250,15 +1313,12 @@
                     return;
                 }
                 const data = await res.json();
-                if (data.path) await addSourceFolder(data.path);
+                if (data.path) selectSourceFolder(data.path);
             });
-            document.getElementById('folderBrowserAdd').addEventListener('click', async () => {
-                const box = document.getElementById('folder-browser');
-                if (await addSourceFolder(box.dataset.path)) box.hidden = true;
+            document.getElementById('newSourceKind').addEventListener('change', () => {
+                document.getElementById('addSourceBtn').disabled = false;
             });
-            document.getElementById('folderBrowserCancel').addEventListener('click', () => {
-                document.getElementById('folder-browser').hidden = true;
-            });
+            document.getElementById('addSourceBtn').addEventListener('click', checkAndAddSource);
         }
         
         // ===== SYSTEM FUNCTIONS =====
