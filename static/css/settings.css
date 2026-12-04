@@ -486,11 +486,17 @@ input[type="number"].setting-input {
         padding: 0 16px 64px;
     }
 
+    /* One row, swiped sideways */
     .settings-nav {
         position: static;
         flex-direction: row;
-        flex-wrap: wrap;
+        overflow-x: auto;
+        scrollbar-width: none;
         margin-bottom: 32px;
+    }
+
+    .settings-nav a {
+        flex: none;
     }
 
     .keyboard-input,

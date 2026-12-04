@@ -867,3 +867,13 @@ video.allWebPlayer {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Phones: fullscreen controls use the whole width */
+@media (max-width: 768px) {
+    .allWebPlayer-container.is-fullscreen .controls {
+        width: calc(100% - 1em);
+        margin: .5em;
+        border-width: 8px;
+        font-size: 1em;
+    }
+}

@@ -160,7 +160,7 @@ body > header {
     min-width: 0;
 }
 
-.header-content nav ul {
+.desktop-nav {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1706,7 +1706,27 @@ body.smart-tv:not(.tv-watch) .video-container {
     }
 
     .detail-poster {
-        max-width: 240px;
+        max-width: 140px;
+    }
+
+    /* One row, swiped sideways */
+    .filters:not(.letters) {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .filters:not(.letters) > * {
+        flex: none;
+    }
+
+    .nextPrevNavigation {
+        flex-wrap: nowrap;
+    }
+
+    .ep-nav {
+        flex: 1 1 0;
+        min-width: 0;
     }
 
     .info-rows > div {

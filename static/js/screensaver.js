@@ -4,8 +4,8 @@
 // (keyboard.js) or the settings menu.
 //
 // Keys while open (they never reach the page underneath):
-//   Esc / x  close          ← / →  previous / next     Space  pause / resume
-//   Enter    open the still's page                     Delete delete the still
+//   ← / →  previous / next     Space  pause / resume     Enter  open the still's page
+//   Delete delete the still    any other key (Esc, a remote's Back, ...) closes it
 (() => {
   const ICONS = '/static/images/allWebPlayer-icons';
   const IDLE_MS = 1500; // no mouse/key activity before the chrome fades
@@ -252,20 +252,15 @@
       markActive();
       const hasStills = stills.length > 0;
       const handlers = {
-        Escape: close,
-        x: close,
-        X: close,
         ArrowLeft: hasStills && actions.prev,
         ArrowRight: hasStills && actions.next,
         ' ': hasStills && actions.pause,
         Delete: hasStills && deleteCurrent,
         Enter: hasStills && stills[index].pageUrl && (() => { window.location.href = stills[index].pageUrl; }),
       };
-      const handler = handlers[e.key];
-      if (handler) {
-        e.preventDefault();
-        handler();
-      }
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      e.preventDefault();
+      (handlers[e.key] || close)();
     }
 
     function onFullscreenChange() {
