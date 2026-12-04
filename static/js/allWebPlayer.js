@@ -1956,14 +1956,69 @@
     seekDebounceTimers.set(video, timer);
   }
 
-  // Start of the nearest shown subtitle line within deltaSeconds (either
-  // direction), minus a lead-in so the line shows; null if there is none.
-  // Backwards skips a line that started less than a third of the distance
-  // ago and goes to the one before it.
+  const TEXT_SUBTITLE_CODECS = new Set(['subrip', 'srt', 'webvtt', 'ass', 'ssa', 'mov_text', 'text']);
+  const CUE_START = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->/g;  // VTT and SRT
+
+  function safeDecode(text) {
+    try {
+      return decodeURIComponent(text);
+    } catch (error) {
+      return text;
+    }
+  }
+
+  // Subtitle to take line starts from: a file named like the video, else a text
+  // stream in the video, else any subtitle file. Its language does not matter.
+  function speechSubtitleUrl(video, state, videoPath) {
+    const files = state.availableSubtitleFiles || [];
+    const stem = safeDecode(videoPath.split('/').pop()).replace(/\.[^.]+$/, '');
+    const own = files.find((file) => file.src.split('/').pop().startsWith(stem));
+    const streamIndex = (state.availableSubtitleStreams || [])
+      .findIndex((stream) => TEXT_SUBTITLE_CODECS.has(String(stream?.codec_name).toLowerCase()));
+    if (!own && streamIndex >= 0) {
+      return buildSubtitleVttUrl(video, streamIndex);
+    }
+    const file = own || files[0];
+    return file ? new URL(file.src, window.location.href).href : null;
+  }
+
+  // Start times of subtitle lines: from the shown track, else from a subtitle
+  // loaded once per video in the background (empty until it has loaded).
+  function speechStarts(video) {
+    const showing = Array.from(video.textTracks || []).find((t) => t.mode === 'showing');
+    if (showing?.cues?.length) {
+      return Array.from(showing.cues, (cue) => cue.startTime);
+    }
+    const state = playerStates.get(video);
+    const videoPath = video.dataset.videoPath || getVideoPath(video);
+    if (!state || !videoPath) {
+      return [];
+    }
+    if (state.speech?.path !== videoPath) {
+      const url = speechSubtitleUrl(video, state, videoPath);
+      if (!url) {
+        return [];  // none (yet): look again next time
+      }
+      const speech = { path: videoPath, starts: [] };
+      state.speech = speech;
+      fetch(url)
+        .then((response) => (response.ok ? response.text() : ''))
+        .then((text) => {
+          speech.starts = Array.from(text.matchAll(CUE_START),
+            (m) => Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 1000);
+        })
+        .catch(() => {});
+    }
+    return state.speech.starts;
+  }
+
+  // Start of the nearest subtitle line within deltaSeconds (either direction),
+  // minus a lead-in so the line shows; null if there is none. Backwards skips
+  // a line that started less than a third of the distance ago and goes to the
+  // one before it.
   function speechTarget(video, current, deltaSeconds) {
     const LEAD_IN = 0.05;
-    const track = Array.from(video.textTracks || []).find((t) => t.mode === 'showing');
-    const starts = Array.from(track?.cues || [], (cue) => cue.startTime);
+    const starts = speechStarts(video);
     const inRange = deltaSeconds > 0
       ? starts.filter((start) => start > current + 0.1 && start <= current + deltaSeconds)
       : starts.filter((start) => start < current + deltaSeconds / 3 && start >= current + deltaSeconds);
