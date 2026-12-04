@@ -58,12 +58,13 @@
             {% endfor %}
             {% endif %}
         </video>
+        {% set prev_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode - 1)|first %}
         {% set next_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode + 1)|first %}
-        {{ watch_actions(('s%02de%02d.html#play'|format(current_season, current_episode + 1)) if next_ep) }}
+        {{ watch_actions(('s%02de%02d.html#play'|format(current_season, current_episode - 1)) if prev_ep,
+                         ('s%02de%02d.html#play'|format(current_season, current_episode + 1)) if next_ep) }}
     </div>
 
     <!-- Next/Previous navigation -->
-    {% set prev_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode - 1)|first %}
     <div class="nextPrevNavigation">
         {% if prev_ep %}
         <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode - 1) }}.html" class="ep-nav prev focusable">

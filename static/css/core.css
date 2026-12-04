@@ -1968,3 +1968,16 @@ input[type="checkbox"].switch:focus-visible {
 .subtitle-search-results small {
     color: var(--muted);
 }
+
+/* TV mode: QR code to continue on another device */
+.handover {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    text-align: center;
+}
+
+.handover img {
+    border-radius: 6px;
+}
