@@ -86,7 +86,7 @@ class MediaLibrary {
                     const currentPath = window.location.pathname;
                     const isOnMainIndex = currentPath === '/' || currentPath === '/index.html';
                     
-                    if (isOnMainIndex) {
+                    if (isOnMainIndex && !window.statusClient?.libraryUpdated) {
                         // We're on the main index, so apply filters locally
                         e.preventDefault();
                         this.handleNavigationClick(href);
@@ -112,7 +112,7 @@ class MediaLibrary {
                     const currentPath = window.location.pathname;
                     const isOnMainIndex = currentPath === '/' || currentPath === '/index.html';
                     
-                    if (isOnMainIndex) {
+                    if (isOnMainIndex && !window.statusClient?.libraryUpdated) {
                         // We're on the main index, so apply filters locally
                         e.preventDefault();
                         this.handleNavigationClick(value);

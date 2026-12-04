@@ -57,7 +57,9 @@ class StatusClient {
         const status = data.status || 'idling';
         const message = data.message || '';
         const showNotification = data.showNotification || false;
-        
+        // Loaded cards are outdated; core.js nav then loads pages instead of filtering
+        if (data.libraryUpdated) this.libraryUpdated = true;
+
         if (this.statusDot) {
             this.statusDot.style.display = 'block';
             this.statusDot.className = 'status-dot';
@@ -93,6 +95,17 @@ class StatusClient {
             } else {
                 const statusStr = String(status);
                 this.statusText.textContent = statusStr.charAt(0).toUpperCase() + statusStr.slice(1);
+            }
+        }
+
+        // Posters of updated titles, not on title pages (/media/...)
+        this.statusIndicator.querySelectorAll('.status-poster').forEach(img => img.remove());
+        if (!location.pathname.startsWith('/media/')) {
+            for (const url of data.posters || []) {
+                const img = document.createElement('img');
+                img.className = 'status-poster';
+                img.src = url;
+                this.statusIndicator.append(img);
             }
         }
 

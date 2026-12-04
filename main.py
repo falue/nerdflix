@@ -661,7 +661,7 @@ print("✅ Reboot process completed")
         try:
             self.emit_status('generating', {'message': 'Updating library...'})
             self.generator.build_library()
-            self.emit_status('generating', {'message': 'Library updated - refresh to see changes', 'showNotification': True})
+            self.emit_status('generating', {'message': 'Library updated - refresh to see changes', 'showNotification': True, 'libraryUpdated': True})
         except Exception as e:
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
