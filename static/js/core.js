@@ -762,14 +762,6 @@ class MediaLibrary {
     }
     
     loadProgress(mediaId) {
-        // ?t=<seconds>: a link handed over from another device (TvMode.handOver), used once
-        const url = new URL(window.location.href);
-        if (url.searchParams.has('t')) {
-            window.mediaProgressStartTime = Number(url.searchParams.get('t')) || 0;
-            url.searchParams.delete('t');
-            history.replaceState(history.state, '', url);
-            return;
-        }
         const progress = this.getMediaProgress(mediaId);
         // A finished title starts over instead of reopening on its last frame
         window.mediaProgressStartTime = this.isWatched(mediaId) ? 0 : (progress.timeWatched || 0);

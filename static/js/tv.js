@@ -9,6 +9,7 @@ const TvMode = {
     // Remotes that send only legacy key codes (LG, Samsung)
     KEY_CODES: { 403: 'ColorF0Red', 404: 'ColorF1Green', 427: 'ChannelUp', 428: 'ChannelDown', 457: 'Info' },
     holdTimer: null,
+    handedOver: false,      // opened by a ?t= link (handOver on another device)
 
     get on() { return document.body.classList.contains('smart-tv'); },
     video: () => document.querySelector('video.allWebPlayer'),
@@ -22,6 +23,14 @@ const TvMode = {
             const folder = document.activeElement?.closest?.('.media-item')?.dataset.folder;
             if (folder) sessionStorage.setItem(this.FOCUS_KEY, folder);
         });
+        // ?t=<seconds>: start there (read before the player sets up), used once
+        const url = new URL(location.href);
+        if (url.searchParams.has('t')) {
+            window.mediaProgressStartTime = Number(url.searchParams.get('t')) || 0;
+            this.handedOver = true;
+            url.searchParams.delete('t');
+            history.replaceState(history.state, '', url);
+        }
         if (!this.on) return;
         if (document.querySelector('.media-grid')) await this.restoreFocus();
         if (document.querySelector('.detail-page')) this.initTitlePage();
@@ -136,7 +145,11 @@ const TvMode = {
     // Called by the title page once its player is set up
     playerReady() {
         const video = this.video();
-        if (!this.on || !video) return;  // a series overview has no player
+        if (!video) return;  // a series overview has no player
+        if (!this.on) {
+            if (this.handedOver) this.continueHere(video);
+            return;
+        }
         AllWebPlayer.getState(video).container.append(document.querySelector('.watch-actions'));
         this.applyMode();
     },
@@ -146,6 +159,18 @@ const TvMode = {
         const resumeAt = this.video().currentTime || window.mediaProgressStartTime || 0;
         document.getElementById('tv-play-button').textContent = resumeAt > 0 ? `▶ Resume at ${this.formatTime(resumeAt)}` : '▶ Play';
         document.getElementById('tv-restart-button').style.display = resumeAt > 0 ? '' : 'none';
+    },
+
+    // A handed-over link plays right away if the browser allows it; fullscreen
+    // needs a user gesture, so the first tap anywhere enters it (and plays)
+    continueHere(video) {
+        video.play().catch(() => {});
+        document.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            AllWebPlayer.toggleFullscreen(video);
+            video.play().catch(() => {});
+        }, { capture: true, once: true });
     },
 
     formatTime(seconds) {
