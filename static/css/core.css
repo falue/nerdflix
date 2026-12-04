@@ -1713,6 +1713,11 @@ body.smart-tv:not(.tv-watch) .video-container {
         max-width: 140px;
     }
 
+    /* The poster is enough */
+    .fanart {
+        display: none;
+    }
+
     /* One row, swiped sideways */
     .filters:not(.letters) {
         flex-wrap: nowrap;
@@ -2003,5 +2008,7 @@ input[type="checkbox"].switch:focus-visible {
 }
 
 .handover img {
+    width: min(600px, 60vh);
     border-radius: 6px;
+    image-rendering: pixelated;
 }

@@ -223,7 +223,7 @@ const TvMode = {
         qr.make();
         const modal = openModal(`Continue at ${this.formatTime(seconds)}`, `
             <div class="handover">${qr.createImgTag(8, 2, 'QR code')}
-                <p>Scan with your phone to continue watching there.</p>
+                <p>Scan to continue watching on another device.</p>
                 <button class="btn focusable" type="button">Close</button>
             </div>`);
         const back = document.activeElement;
