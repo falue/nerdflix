@@ -1580,6 +1580,10 @@ body.smart-tv:not(.tv-watch) .video-container {
     animation: none;
 }
 
+.smart-tv .list-filter {
+    display: none;
+}
+
 /* Watch: nothing but the player, with a row of buttons under its controls */
 .tv-watch > header,
 .tv-watch .detail-page > :not(.video-container) {

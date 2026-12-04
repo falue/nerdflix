@@ -88,6 +88,13 @@ const TvMode = {
                     this.openCard(card, true);
                 }, this.HOLD_MS);
             }
+        } else if (location.hash === '#play' && (key === 'ArrowDown' || key === 'ArrowUp')) {
+            // Watch: Down from the player goes to the button row, Up back to the player.
+            // Not stopped: the player's own listener still shows the controls.
+            e.preventDefault();
+            const inRow = e.target.closest('.watch-actions');
+            if (key === 'ArrowDown' && !inRow) SpatialNavigation.focus(document.querySelector('.watch-actions .btn'));
+            if (key === 'ArrowUp' && inRow) SpatialNavigation.focus(AllWebPlayer.getState(this.video()).container);
         } else if (key === 'Enter' && e.target.closest('.watch-actions')) {
             // keyboard.js would turn it into play/pause while the video plays
             this.stop(e);
@@ -124,12 +131,15 @@ const TvMode = {
     initTitlePage() {
         // Episodes play, like posters
         document.querySelectorAll('.episode-link, .ep-nav').forEach((a) => { a.hash = 'play'; });
-        // Every section open, no collapsing
+        // Every section open, no collapsing; their name lists are read by scrolling
         document.querySelectorAll('details.data-section').forEach((d) => {
             d.removeAttribute('name');
             d.open = true;
             d.querySelector('summary').addEventListener('click', (e) => e.preventDefault());
+            d.querySelectorAll('.section-body .focusable').forEach((el) => el.classList.remove('focusable'));
         });
+        document.addEventListener('sn:willunfocus', (e) => this.scrollInstead(e));
+        document.addEventListener('sn:navigatefailed', (e) => this.scrollInstead(e));
         window.addEventListener('popstate', () => this.applyMode());
         if (this.video()) return;  // playerReady() takes over
         // Series overview: play continues with the first unwatched episode
@@ -140,6 +150,16 @@ const TvMode = {
         else button.remove();
         if (location.hash === '#play' && this.nextEpisode) location.replace(this.nextEpisode.href);
         else this.focusPlayButton();
+    },
+
+    // Info: Up/Down to something off screen (or to nothing) scrolls a screen instead
+    scrollInstead(e) {
+        const { direction, nextElement } = e.detail;
+        if (location.hash === '#play' || (direction !== 'up' && direction !== 'down')) return;
+        const box = nextElement?.getBoundingClientRect();
+        if (box && box.bottom > 0 && box.top < innerHeight) return;
+        e.preventDefault();
+        scrollBy({ top: (direction === 'down' ? 0.6 : -0.6) * innerHeight, behavior: 'smooth' });
     },
 
     // Called by the title page once its player is set up

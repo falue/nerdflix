@@ -38,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Define main content section (media items with focusable class)
         SpatialNavigation.add('main-content', {
-            selector: '.media-item.focusable, .movie-details .focusable, .nextPrevNavigation .focusable, .episode-link.focusable',
+            selector: '.media-item.focusable, .movie-details .focusable, .nextPrevNavigation .focusable, .episode-link.focusable, .similar-list .focusable',
             straightOnly: false,
             restrict: 'self-first',
         });
