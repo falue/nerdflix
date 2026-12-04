@@ -793,15 +793,14 @@ class HTMLGenerator:
         # costs no extra API calls.
         print("Building complete TMDB mapping for similar items...")
         tmdb_to_local = {}
-        metadata_by_path = {}  # what load_metadata returned, reused below
+        metadata_by_path = {}  # NFO or TMDB match per title, reused below
         # First pass: build the complete TMDB mapping from all library items
         for item in all_media_items:
             # Load metadata for this item to get TMDB ID
-            metadata = self.metadata_manager.load_metadata(item.path)
+            # Without an NFO (Kodi compatibility off) the TMDB match is the metadata;
+            # kept so the build below only downloads images that are missing
+            metadata = self.metadata_manager.load_metadata(item.path) or self._tmdb_match(item)
             metadata_by_path[item.path] = metadata
-
-            if not metadata:
-                metadata = self._tmdb_match(item)
 
             # Add to TMDB mapping if we have a TMDB ID
             tmdb_id = getattr(metadata, 'tmdb_id', None) if metadata else None
