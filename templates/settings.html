@@ -1221,10 +1221,25 @@
             preflightRun = new AbortController();
             button.textContent = 'Cancel check';
             showNotification('Checking every video in the folder, this can take a minute', 'info');
-            let res, report;
+            let report;
             try {
-                res = await fetch(`/api/preflight?path=${encodeURIComponent(path)}&kind=${kind}`, { cache: 'no-store', signal: preflightRun.signal });
-                report = await res.json();
+                const res = await fetch(`/api/preflight?path=${encodeURIComponent(path)}&kind=${kind}`, { cache: 'no-store', signal: preflightRun.signal });
+                if (!res.ok) {
+                    showNotification((await res.json()).error || 'Checking the folder failed', 'error');
+                    return;
+                }
+                // JSON lines: {checked, total} per video, then the report
+                const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+                let buffer = '';
+                for (let chunk; !(chunk = await reader.read()).done;) {
+                    const lines = (buffer + chunk.value).split('\n');
+                    buffer = lines.pop();
+                    for (const event of lines.map((line) => JSON.parse(line))) {
+                        if (event.groups) report = event;
+                        else button.textContent = `Cancel check ${event.checked}/${event.total}`;
+                    }
+                }
+                if (!report) throw new Error('no report');
             } catch (e) {
                 const cancelled = e.name === 'AbortError';
                 showNotification(cancelled ? 'Check cancelled' : 'Checking the folder failed', cancelled ? 'info' : 'error');
@@ -1232,10 +1247,6 @@
             } finally {
                 preflightRun = null;
                 button.textContent = 'Check & add';
-            }
-            if (!res.ok) {
-                showNotification(report.error || 'Checking the folder failed', 'error');
-                return;
             }
             if (!await confirmPreflight(report)) return;
             if (await saveSources([...mediaSources, { path, kind }])) {

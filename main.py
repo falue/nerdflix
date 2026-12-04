@@ -10,6 +10,8 @@ The media API (probe/still/HLS/stream/users) is a separate process:
 `scripts/media_api.py` on port 9090, which the browser calls directly.
 """
 
+import contextlib
+import itertools
 import os
 import re
 import json
@@ -321,14 +323,22 @@ print("✅ Reboot process completed")
 
         @self.app.route('/api/preflight')
         def preflight_folder():
-            """What the library scan will make of a folder (scripts/preflight.py)."""
+            """What the library scan will make of a folder (scripts/preflight.py), as JSON lines:
+            {checked, total} per video, then the report."""
             kind = request.args.get('kind')
             if kind not in sources.KINDS:
                 abort(400)
+            events = preflight.check(request.args['path'], kind, self.crawler)
             try:
-                return jsonify(preflight.check(request.args['path'], kind, self.crawler))
+                first = next(events)  # the folder scan; errors still get a plain response
             except OSError as e:
                 return jsonify({'error': str(e)}), 400
+
+            def lines():
+                with contextlib.closing(events):  # a cancelled request stops the check
+                    for event in itertools.chain([first], events):
+                        yield json.dumps(event) + '\n'
+            return Response(lines(), mimetype='application/x-ndjson')
 
         @self.app.route('/api/choose-folder', methods=['POST'])
         def choose_folder():

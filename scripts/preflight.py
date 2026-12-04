@@ -46,8 +46,9 @@ GROUPS = {
 }
 
 
-def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True) -> dict:
-    """{path, kind, titles, videos, groups: [{level, label, solution, items}]}"""
+def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
+    """Yields {checked, total} after each video opened with ffprobe, then the report:
+    {path, kind, titles, videos, groups: [{level, label, solution, items}]}"""
     root = Path(os.path.expanduser(str(folder)))
     found = defaultdict(list)  # group key -> items
     titles, videos, names = 0, [], defaultdict(list)  # names: normalized title -> [(folder, year)]
@@ -96,15 +97,20 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True) -> dict:
 
     if probe:
         codecs = Counter()
-        with ThreadPoolExecutor(8) as pool:
-            for path, (codec, error) in zip(videos, pool.map(_video_codec, videos)):
+        pool = ThreadPoolExecutor(8)
+        try:
+            for checked, (path, (codec, error)) in enumerate(zip(videos, pool.map(_video_codec, videos)), 1):
                 if error:
                     found['broken'].append(f'{path.relative_to(root)}: {error}')
                 else:
                     codecs[codec] += 1
+                yield {'checked': checked, 'total': len(videos)}
+        finally:
+            # Also when the caller stops early: videos not opened yet are skipped
+            pool.shutdown(cancel_futures=True)
         found['codecs'] = [f'{codec}: {n}' for codec, n in codecs.most_common()]
 
-    return {
+    yield {
         'path': str(root), 'kind': kind, 'titles': titles, 'videos': len(videos),
         'groups': [{'level': level, 'label': label, 'solution': solution, 'items': found[key]}
                    for key, (level, label, solution) in GROUPS.items() if found[key]],
@@ -145,7 +151,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     crawler = MediaCrawler(str(sources.BASE_DIR / 'config.yaml'))
     for folder in args.folders:
-        report = check(folder, args.kind, crawler, not args.no_probe)
+        *_, report = check(folder, args.kind, crawler, not args.no_probe)
         if args.json:
             print(json.dumps(report, indent=2))
             continue
