@@ -16,6 +16,7 @@ import json
 import logging
 import sys
 import argparse
+import ipaddress
 import signal
 import socket
 import subprocess
@@ -335,10 +336,10 @@ print("✅ Reboot process completed")
 
         @self.app.route('/api/network-info')
         def network_info():
-            """This machine's current LAN address and the port the pages are served on."""
+            """This machine's current LAN addresses and the port the pages are served on."""
             return jsonify({
                 'status': 'success',
-                'ip': self._lan_ip(),
+                'addresses': self._lan_addresses(),
                 'port': self.config['server'].get('port', 8080),
             })
 
@@ -525,6 +526,27 @@ print("✅ Reboot process completed")
         except OSError:
             return None
 
+    def _lan_addresses(self) -> list:
+        """This machine's addresses in its local network as [{ip, name}], the default
+        route's first. On macOS every interface in that network (cable and Wi-Fi at
+        once), named as in System Settings."""
+        primary = self._lan_ip()
+        if not primary or sys.platform != 'darwin':
+            return [{'ip': primary, 'name': ''}] if primary else []
+        names = {dev: port for port, dev in re.findall(
+            r'Hardware Port: ([^,]+), Device: (\w+)',
+            subprocess.run(['networksetup', '-listnetworkserviceorder'], capture_output=True, text=True).stdout)}
+        found = {}  # ip -> (interface, prefix length)
+        iface = None
+        for line in subprocess.run(['ifconfig'], capture_output=True, text=True).stdout.splitlines():
+            if line and not line[0].isspace():
+                iface = line.split(':')[0]
+            elif m := re.match(r'\s+inet (\S+) netmask 0x([0-9a-f]+)', line):
+                found[m[1]] = (iface, bin(int(m[2], 16)).count('1'))
+        network = ipaddress.ip_network(f'{primary}/{found[primary][1]}', strict=False)
+        return sorted(({'ip': ip, 'name': names.get(dev, dev)} for ip, (dev, _) in found.items()
+                       if ipaddress.ip_address(ip) in network), key=lambda a: a['ip'] != primary)
+
     def _browser_on_this_mac(self) -> bool:
         """The request comes from a browser on the Mac running Nerdflix (Caddy
         forwards the browser's address in X-Forwarded-For)."""
@@ -533,7 +555,7 @@ print("✅ Reboot process completed")
         client = request.remote_addr
         if client in ('127.0.0.1', '::1'):
             client = (request.headers.get('X-Forwarded-For') or client).split(',')[0].strip()
-        return client in ('127.0.0.1', '::1', self._lan_ip())
+        return client in ('127.0.0.1', '::1') or any(a['ip'] == client for a in self._lan_addresses())
 
     def emit_status(self, status, details=None):
         """Emit status update to all connected clients"""

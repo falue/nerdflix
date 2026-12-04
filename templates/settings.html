@@ -200,7 +200,7 @@
 
             <section class="settings-section" id="network">
                 <h2>Other devices</h2>
-                <p>Open this address on any device in your local network, or scan the code.</p>
+                <p>Open an address on any device in your local network, or scan its code. Connected by cable and Wi-Fi at once, both work.</p>
                 <div class="storage-info" id="networkInfo">
                     <p class="muted">Loading network information...</p>
                 </div>
@@ -499,21 +499,21 @@
             try {
                 const res = await fetch('/api/network-info', { cache: 'no-store' });
                 const data = res.ok ? await res.json() : null;
-                const ip = data && data.status === 'success' ? data.ip : null;
+                const addresses = (data && data.addresses) || [];
                 const port = (data && data.port) || 8080;
 
-                if (!ip) {
-                    networkInfo.innerHTML = '<p style="color: #aaa;">No LAN IP detected. Check your network connection and restart the server.</p>';
+                if (!addresses.length) {
+                    networkInfo.innerHTML = '<p style="color: #aaa;">No network connection found.</p>';
                     return;
                 }
 
-                const url = `${window.location.protocol}//${ip}:${port}`;
-                networkInfo.innerHTML = `
+                // One block per connection (cable, Wi-Fi, or both at once)
+                networkInfo.innerHTML = addresses.map(({ ip, name }, i) => {
+                    const url = `${window.location.protocol}//${ip}:${port}`;
+                    return `
                     <div class="storage-item">
                         <span class="storage-item-name">
-                            <a href="${url}" class="focusable" target="_blank">
-                                ${url}
-                            </a>
+                            ${name ? `${name}: ` : ''}<a href="${url}" class="focusable" target="_blank">${url}</a>
                         </span>
                         <span class="storage-item-count">
                             <button onclick="copyToClipboard('${url}')" class="btn btn-secondary focusable" style="padding: 6px 12px; font-size: 0.8rem;">
@@ -521,15 +521,14 @@
                             </button>
                         </span>
                     </div>
-                    <div style="margin-top: 15px; display: flex; align-items: center; gap: 15px; padding: 15px; background: #fff; border-radius: 6px;">
-                        <canvas id="networkQrCanvas" style="display: block; border-radius: 4px;"></canvas>
+                    <div style="margin: 15px 0 25px; display: flex; align-items: center; gap: 15px; padding: 15px; background: #fff; border-radius: 6px;">
+                        <canvas id="networkQrCanvas${i}" data-url="${url}" style="display: block; border-radius: 4px;"></canvas>
                         <div style="color: #333; font-size: 0.9rem;">
-                            Scan this QR code with your phone or other device to watch your movies there.
+                            Scan this QR code with your phone or other device to watch your movies there${name ? ` (${name})` : ''}.
                         </div>
-                    </div>
-                `;
-
-                renderQrToCanvas(document.getElementById('networkQrCanvas'), url, 160, 2);
+                    </div>`;
+                }).join('');
+                networkInfo.querySelectorAll('canvas').forEach((canvas) => renderQrToCanvas(canvas, canvas.dataset.url, 160, 2));
             } catch (error) {
                 console.error('Network info error:', error);
                 networkInfo.innerHTML = '<p style="color: #dc3545;">Failed to load network information</p>';
