@@ -1564,6 +1564,7 @@ class HTMLGenerator:
             video_files=episode_video_files,
             subtitle_files=item.get('subtitle_files', []),
             subtitle_tracks=episode.get('subtitle_tracks', []),
+            original_language=item.get('original_language', ''),
             version=version,
         )
 

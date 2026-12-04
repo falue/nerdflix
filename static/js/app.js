@@ -15,6 +15,7 @@ function getPlayerSettings() {
         tvDetection: 'smarttv',
         displaySimilar: true,
         blurSpoilers: true,
+        preferOriginalLanguage: true,
         libraryView: false
     };
     

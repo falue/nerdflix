@@ -210,7 +210,7 @@
             parentStyle: '',
             disableFullscreen: false,
             showMediaTitle: {{ (player_files|length > 1)|tojson }},
-            preferredAudioLanguage: window.originalLanguage,
+            preferredAudioLanguages: [getPlayerSettings().preferOriginalLanguage && window.originalLanguage],
             controls: controls,
             controlsHideDelay: getPlayerSettings().controlsHideDelay,
             onTimeUpdate: mediaPlayerTimeUpdate,

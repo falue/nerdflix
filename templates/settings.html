@@ -86,6 +86,13 @@
                     </div>
                     <div class="setting-control"><input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
                 </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="preferOriginalLanguage">Prefer original spoken language</label>
+                        <small class="setting-help">Plays the audio track in the title's original language, if there is one. A track picked in the player wins: per file, and per series by its language.</small>
+                    </div>
+                    <input type="checkbox" id="preferOriginalLanguage" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
                 <div class="btn-group">
                     <button onclick="resetPlayerSettings()" class="btn focusable">Reset to defaults</button>
                 </div>
@@ -639,7 +646,8 @@
                 libraryName: 'MEDIA LIBRARY',
                 tvDetection: 'smarttv',
                 displaySimilar: true,
-                blurSpoilers: true
+                blurSpoilers: true,
+                preferOriginalLanguage: true
             };
             
             const saved = UserSettings.getItem('general_settings');
@@ -677,7 +685,8 @@
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv',
                 displaySimilar: !!document.getElementById('displaySimilar').checked,
-                blurSpoilers: !!document.getElementById('blurSpoilers').checked
+                blurSpoilers: !!document.getElementById('blurSpoilers').checked,
+                preferOriginalLanguage: !!document.getElementById('preferOriginalLanguage').checked
             };
 
             updateCurrentUserAgentDisplay(settings.tvDetection);
@@ -711,6 +720,7 @@
             document.getElementById('tvDetection').value = settings.tvDetection;
             document.getElementById('displaySimilar').checked = !!settings.displaySimilar;
             document.getElementById('blurSpoilers').checked = !!settings.blurSpoilers;
+            document.getElementById('preferOriginalLanguage').checked = !!settings.preferOriginalLanguage;
             updateDependentRows();
             document.body.classList.toggle('hideSpoilers', !!settings.blurSpoilers);
             // Arm transition only after first paint so initial blur isn't animated.

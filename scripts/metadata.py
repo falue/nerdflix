@@ -76,6 +76,7 @@ class EpisodeMetadata:
 class SeriesMetadata:
     title: str
     original_title: str = ""
+    original_language: str = ""
     plot: str = ""
     rating: float = 0.0
     votes: int = 0
@@ -158,7 +159,8 @@ class MetadataManager:
         """Fetch TMDB series details + credits + aggregate_credits bundled for _parse_tmdb_series."""
         cache_key = f"tv_details_{tmdb_id}"
         cached = self.load_from_cache('tmdb', cache_key, max_age=self.cache_duration)
-        if cached:
+        # Caches written before original_language was stored get refetched
+        if cached and 'original_language' in cached:
             return cached
         try:
             from tmdbv3api import TV
@@ -207,6 +209,7 @@ class MetadataManager:
             'title': getattr(details, 'name', ''),
             'original_name': getattr(details, 'original_name', ''),
             'original_title': getattr(details, 'original_name', ''),
+            'original_language': getattr(details, 'original_language', ''),
             'overview': getattr(details, 'overview', ''),
             'vote_average': getattr(details, 'vote_average', 0.0),
             'vote_count': getattr(details, 'vote_count', 0),
@@ -803,6 +806,7 @@ class MetadataManager:
         return SeriesMetadata(
             title=data.get('title', data.get('name', '')),  # Try 'title' first, then 'name'
             original_title=data.get('original_title', data.get('original_name', '')),
+            original_language=data.get('original_language', '') or '',
             plot=data.get('overview', ''),
             rating=data.get('vote_average', 0.0),
             votes=data.get('vote_count', 0),

@@ -276,7 +276,14 @@ video.allWebPlayer {
     text-align: center;
 }
 
-.allWebPlayer-container .controls select {
+/* Dropdown lists of the player's selects: dark, to match their white text */
+.allWebPlayer-container select {
+    color-scheme: dark;
+}
+
+.allWebPlayer-container select option {
+    background-color: #222;
+    color: white;
 }
 
 /* MAIN TIMELINE RANGE BAR */

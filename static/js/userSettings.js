@@ -17,6 +17,8 @@
         'keymap',
         'capturedStills',
         'aspect_ratio',
+        'audio_track',
+        'audio_language',
         'nerdflix:hls-quality',
     ]);
 

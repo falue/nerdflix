@@ -173,6 +173,8 @@
     }
 
     function mediaPlayerChooseAudio({ nextAudioStream, selectedOption }) {
+        // Remembered per series by language: episodes may order their tracks differently
+        UserSettings.setEntry('audio_language', String(window.tmdbId), selectedOption?.tags?.language || null);
         return nextAudioStream;
     }
 
@@ -266,7 +268,8 @@
             parentStyle: '',
             disableFullscreen: false,
             showMediaTitle: {{ (video_files|length > 1)|tojson }},
-            preferredAudioLanguage: window.originalLanguage,
+            // Language picked in any episode of this series, then the original language
+            preferredAudioLanguages: [UserSettings.getParsed('audio_language')?.[window.tmdbId], getPlayerSettings().preferOriginalLanguage && window.originalLanguage],
             controls: controls,
             controlsHideDelay: getPlayerSettings().controlsHideDelay,
             onTimeUpdate: mediaPlayerTimeUpdate,

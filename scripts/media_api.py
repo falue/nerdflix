@@ -1626,7 +1626,7 @@ def put_setting(username: str, key: str):
     return jsonify({"ok": True})
 
 
-@app.route("/user/<username>/settings/<key>/<entry>", methods=["PUT"])
+@app.route("/user/<username>/settings/<key>/<path:entry>", methods=["PUT"])
 def put_setting_entry(username: str, key: str, entry: str):
     """Save one entry of a settings map (e.g. one title's progress). Null deletes it."""
     try:

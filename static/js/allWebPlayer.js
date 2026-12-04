@@ -89,6 +89,13 @@
       video.style.objectFit = '';
     }
   }
+  // Audio track chosen per media file: {decoded video path: stream index}
+  const AUDIO_TRACK_STORAGE_KEY = 'audio_track';
+
+  function getAudioTrackEntry(video) {
+    return decodeURIComponent(video.dataset.videoPath || getVideoPath(video));
+  }
+
   function getStoredHlsQuality() {
     try {
       const v = UserSettings.getItem(HLS_QUALITY_STORAGE_KEY);
@@ -133,7 +140,7 @@
     audioStream: null,
     subtitleStream: null,
     subtitleFile: '',
-    preferredAudioLanguage: '',
+    preferredAudioLanguages: [],
     controls: DEFAULT_CONTROLS_LAYOUT.slice(),
     controlsHideDelay: 2500,
     onTimeUpdate: null,
@@ -208,7 +215,7 @@
       audioStream: video.dataset.awpAudioStream,
       subtitleStream: video.dataset.awpSubtitleStream,
       subtitleFile: video.dataset.awpSubtitleFile || '',
-      preferredAudioLanguage: video.dataset.awpPreferredAudioLanguage || '',
+      preferredAudioLanguages: video.dataset.awpPreferredAudioLanguages || '',
       onTimeUpdate: resolveHandler(video.dataset.awpOnTimeupdate),
       onEnded: resolveHandler(video.dataset.awpOnEnded),
       onSelectSubtitleTrack: resolveHandler(video.dataset.awpOnSelectSubtitleTrack),
@@ -267,7 +274,11 @@
     mergedOptions.audioStream = parseOptionalStreamIndex(mergedOptions.audioStream);
     mergedOptions.subtitleStream = parseOptionalStreamIndex(mergedOptions.subtitleStream);
     mergedOptions.subtitleFile = typeof mergedOptions.subtitleFile === 'string' ? mergedOptions.subtitleFile.trim() : '';
-    mergedOptions.preferredAudioLanguage = typeof mergedOptions.preferredAudioLanguage === 'string' ? mergedOptions.preferredAudioLanguage.trim().toLowerCase() : '';
+    // Array or comma separated string, in order of preference; empty entries are dropped
+    const preferredAudioLanguages = mergedOptions.preferredAudioLanguages;
+    mergedOptions.preferredAudioLanguages = (Array.isArray(preferredAudioLanguages) ? preferredAudioLanguages : String(preferredAudioLanguages || '').split(','))
+      .map(getLanguageKey)
+      .filter(Boolean);
     mergedOptions.controls = normalizeControlsLayout(mergedOptions.controls);
     const parsedHideDelay = Number(mergedOptions.controlsHideDelay);
     mergedOptions.controlsHideDelay = Number.isFinite(parsedHideDelay) && parsedHideDelay >= 0
@@ -294,6 +305,23 @@
       return '';
     }
     return language.trim().toLowerCase().split(/[-_]/)[0];
+  }
+
+  // ISO 639-2 codes (B and T) of common languages to ISO 639-1, as TMDB uses
+  const ISO639_2_TO_1 = {
+    eng: 'en', ita: 'it', ger: 'de', deu: 'de', fre: 'fr', fra: 'fr', spa: 'es', por: 'pt',
+    rus: 'ru', jpn: 'ja', chi: 'zh', zho: 'zh', kor: 'ko', ara: 'ar', hin: 'hi', swe: 'sv',
+    nor: 'no', nob: 'nb', nno: 'nn', dan: 'da', fin: 'fi', dut: 'nl', nld: 'nl', pol: 'pl',
+    tur: 'tr', tha: 'th', cze: 'cs', ces: 'cs', slo: 'sk', slk: 'sk', hun: 'hu', rum: 'ro',
+    ron: 'ro', bul: 'bg', hrv: 'hr', srp: 'sr', slv: 'sl', est: 'et', lav: 'lv', lit: 'lt',
+    gre: 'el', ell: 'el', heb: 'he', ukr: 'uk', cat: 'ca', ice: 'is', isl: 'is', per: 'fa',
+    fas: 'fa', vie: 'vi', ind: 'id', may: 'ms', msa: 'ms', tam: 'ta', tel: 'te', ben: 'bn',
+  };
+
+  // Comparable language code: "eng", "en-US" and "en" all give "en"
+  function getLanguageKey(language) {
+    const tag = normalizeLanguageTag(language);
+    return ISO639_2_TO_1[tag] || tag;
   }
 
   function getSelectedStreamParams(state, { excludeSubtitles = false } = {}) {
@@ -1043,28 +1071,19 @@
     }
   }
 
-  function choosePreferredAudioStream(audioStreams, preferredLanguage) {
-    if (!Array.isArray(audioStreams) || audioStreams.length === 0) {
-      return 0;
+  // Track chosen for this file > first preferred language present > default track > first track
+  function chooseAudioStream(video, audioStreams) {
+    const stored = UserSettings.getParsed(AUDIO_TRACK_STORAGE_KEY)?.[getAudioTrackEntry(video)];
+    if (Number.isInteger(stored) && stored < audioStreams.length) {
+      return stored;
     }
-
-    const normalizedPreferredLanguage = normalizeLanguageTag(preferredLanguage);
-    if (normalizedPreferredLanguage) {
-      const preferredIndex = audioStreams.findIndex((stream) => {
-        const language = normalizeLanguageTag(stream?.tags?.language);
-        return language && language === normalizedPreferredLanguage;
-      });
-      if (preferredIndex >= 0) {
-        return preferredIndex;
+    for (const language of playerStates.get(video).options.preferredAudioLanguages) {
+      const index = audioStreams.findIndex((stream) => getLanguageKey(stream?.tags?.language) === language);
+      if (index >= 0) {
+        return index;
       }
     }
-
-    const defaultIndex = audioStreams.findIndex((stream) => Boolean(stream?.disposition?.default));
-    if (defaultIndex >= 0) {
-      return defaultIndex;
-    }
-
-    return 0;
+    return Math.max(audioStreams.findIndex((stream) => stream?.disposition?.default), 0);
   }
 
   function chooseSubtitleFile(subtitleTracks, subtitleFile) {
@@ -1321,7 +1340,14 @@
     }
 
     const videoPath = video.dataset.videoPath || getVideoPath(video);
-    const playbackInfo = await getPlaybackInfo(videoPath, video);
+    let playbackInfo = await getPlaybackInfo(videoPath, video);
+    // A newly loaded file (e.g. the next source) gets its track picked here
+    if (!Number.isInteger(state.selectedAudioStream)) {
+      state.selectedAudioStream = chooseAudioStream(video, playbackInfo.audio_streams || []);
+      if (state.selectedAudioStream > 0) {
+        playbackInfo = await getPlaybackInfo(videoPath, video);
+      }
+    }
 
     state.availableAudioStreams = playbackInfo.audio_streams || [];
     state.availableSubtitleStreams = playbackInfo.subtitle_streams || [];
@@ -2860,8 +2886,9 @@
         nextAudioStream: selectedAudioStream,
         selectedOption: state.availableAudioStreams[selectedAudioStream] || null,
       });
-      const resolvedAudioStream = parseOptionalStreamIndex(selectionResult);
-      await window.AllWebPlayer.setAudioStream(video, resolvedAudioStream ?? selectedAudioStream);
+      const audioStream = parseOptionalStreamIndex(selectionResult) ?? selectedAudioStream;
+      UserSettings.setEntry(AUDIO_TRACK_STORAGE_KEY, getAudioTrackEntry(video), audioStream);
+      await window.AllWebPlayer.setAudioStream(video, audioStream);
       audioSelect.blur();
     });
 
@@ -3013,7 +3040,7 @@
       state.debugLastUpdatedAt = Date.now();
 
       if (!Number.isInteger(state.selectedAudioStream)) {
-        state.selectedAudioStream = choosePreferredAudioStream(state.availableAudioStreams, resolvedOptions.preferredAudioLanguage);
+        state.selectedAudioStream = chooseAudioStream(video, state.availableAudioStreams);
         if (state.selectedAudioStream > 0) {
           playbackInfo = await refreshPlaybackState(video, false) || playbackInfo;
         }
