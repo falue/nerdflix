@@ -8,9 +8,10 @@
     <div class="settings-page">
         <nav class="settings-nav" aria-label="Settings sections">
             <a href="#general">General</a>
-            <a href="#screensaver-player">Screensaver &amp; player</a>
+            <a href="#player">Player</a>
             <a href="#crew-roles">Crew roles</a>
             <a href="#keyboard">Keyboard</a>
+            <a href="#screensaver">Screensaver</a>
             <a href="#users">Users &amp; data</a>
             <a href="#network">Other devices</a>
             <a href="#library">Library &amp; system</a>
@@ -55,36 +56,8 @@
                 </div>
             </section>
 
-            <section class="settings-section" id="screensaver-player">
-                <h2>Screensaver &amp; player</h2>
-                <div class="setting-row">
-                    <div class="setting-text">
-                        <label for="enableScreensaver">Screensaver</label>
-                        <small class="setting-help">The stills gallery starts after a while without input. Start it anytime with <span id="activate_screensaver_hint"></span>.</small>
-                    </div>
-                    <input type="checkbox" id="enableScreensaver" class="switch focusable" onchange="savePlayerSettings()">
-                </div>
-                <div class="setting-row" data-requires="enableScreensaver">
-                    <div class="setting-text">
-                        <label for="screensaverDelay">Screensaver delay</label>
-                        <small class="setting-help">Seconds without input before it starts.</small>
-                    </div>
-                    <div class="setting-control"><input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
-                </div>
-                <div class="setting-row">
-                    <div class="setting-text">
-                        <label for="stillsAutoAdvanceDelay">Still duration</label>
-                        <small class="setting-help">How long each still stays on screen.</small>
-                    </div>
-                    <div class="setting-control"><input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
-                </div>
-                <div class="setting-row">
-                    <div class="setting-text">
-                        <label for="kenBurns">Ken Burns</label>
-                        <small class="setting-help">Slow zoom on stills.</small>
-                    </div>
-                    <input type="checkbox" id="kenBurns" class="switch focusable" onchange="savePlayerSettings()">
-                </div>
+            <section class="settings-section" id="player">
+                <h2>Player</h2>
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="shortSeek">Short seek</label>
@@ -149,6 +122,38 @@
                 </div>
                 <div class="btn-group">
                     <button onclick="resetKeyboardSettings()" class="btn focusable">Reset shortcuts</button>
+                </div>
+            </section>
+
+            <section class="settings-section" id="screensaver">
+                <h2>Screensaver</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="enableScreensaver">Screensaver</label>
+                        <small class="setting-help">The stills gallery starts after a while without input. Start it anytime with <span id="activate_screensaver_hint"></span>.</small>
+                    </div>
+                    <input type="checkbox" id="enableScreensaver" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
+                <div class="setting-row" data-requires="enableScreensaver">
+                    <div class="setting-text">
+                        <label for="screensaverDelay">Screensaver delay</label>
+                        <small class="setting-help">Seconds without input before it starts.</small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="screensaverDelay" min="1" max="3600" step="1" value="30" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="stillsAutoAdvanceDelay">Still duration</label>
+                        <small class="setting-help">How long each still stays on screen.</small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="kenBurns">Ken Burns</label>
+                        <small class="setting-help">Slow zoom on stills.</small>
+                    </div>
+                    <input type="checkbox" id="kenBurns" class="switch focusable" onchange="savePlayerSettings()">
                 </div>
             </section>
 
@@ -1193,8 +1198,10 @@
 
         // Adding a source: folder → type → check & add
         let newSourcePath = '';
+        let preflightRun = null;  // AbortController of the running check
 
         function selectSourceFolder(path) {
+            preflightRun?.abort();
             newSourcePath = path;
             const button = document.getElementById('sourceFolderBtn');
             button.textContent = path || 'Add folder…';
@@ -1205,35 +1212,41 @@
             document.getElementById('addSourceBtn').disabled = true;
         }
 
-        // Preflight (scripts/preflight.py); asks before adding when it finds problems
+        // Preflight (scripts/preflight.py), then asks before adding; a click while checking cancels
         async function checkAndAddSource() {
+            if (preflightRun) return preflightRun.abort();
             const path = newSourcePath;
             const kind = document.getElementById('newSourceKind').value;
             const button = document.getElementById('addSourceBtn');
-            button.disabled = true;
-            button.textContent = 'Checking…';
+            preflightRun = new AbortController();
+            button.textContent = 'Cancel check';
             showNotification('Checking every video in the folder, this can take a minute', 'info');
+            let res, report;
             try {
-                const res = await fetch(`/api/preflight?path=${encodeURIComponent(path)}&kind=${kind}`, { cache: 'no-store' });
-                const report = await res.json();
-                if (!res.ok) {
-                    showNotification(report.error || 'Checking the folder failed', 'error');
-                    return;
-                }
-                const problems = report.groups.filter((group) => group.level !== 'info');
-                if (problems.length && !await confirmPreflight(report, problems)) return;
-                if (await saveSources([...mediaSources, { path, kind }])) {
-                    selectSourceFolder('');
-                    document.getElementById('folderBrowserList').hidden = true;
-                }
+                res = await fetch(`/api/preflight?path=${encodeURIComponent(path)}&kind=${kind}`, { cache: 'no-store', signal: preflightRun.signal });
+                report = await res.json();
+            } catch (e) {
+                const cancelled = e.name === 'AbortError';
+                showNotification(cancelled ? 'Check cancelled' : 'Checking the folder failed', cancelled ? 'info' : 'error');
+                return;
             } finally {
+                preflightRun = null;
                 button.textContent = 'Check & add';
-                button.disabled = !newSourcePath || !document.getElementById('newSourceKind').value;
+            }
+            if (!res.ok) {
+                showNotification(report.error || 'Checking the folder failed', 'error');
+                return;
+            }
+            if (!await confirmPreflight(report)) return;
+            if (await saveSources([...mediaSources, { path, kind }])) {
+                selectSourceFolder('');
+                document.getElementById('folderBrowserList').hidden = true;
             }
         }
 
-        // Resolves true for "Add anyway", false for "Abort" (or a click next to the dialog)
-        function confirmPreflight(report, problems) {
+        // Resolves true for "Add", false for "Abort" (or a click next to the dialog)
+        function confirmPreflight(report) {
+            const problems = report.groups.filter((group) => group.level !== 'info');
             return new Promise((resolve) => {
                 const modal = openModal('Before adding this folder', '');
                 modal.addEventListener('click', (e) => { if (e.target === modal) resolve(false); });
@@ -1246,6 +1259,7 @@
                     return el;
                 };
                 add(body, 'p', `${report.path}: ${report.titles} titles, ${report.videos} videos`);
+                if (!problems.length) add(body, 'p', 'No problems found.');
                 problems.forEach((group) => {
                     const section = add(body, 'div', '', `preflight-${group.level}`);
                     add(section, 'h4', `${group.label}: ${group.items.length}`);
@@ -1258,7 +1272,7 @@
                 });
                 const buttons = add(body, 'div', '', 'btn-group');
                 const abort = add(buttons, 'button', 'Abort', 'btn focusable');
-                const ok = add(buttons, 'button', 'Add anyway', 'btn btn-primary focusable');
+                const ok = add(buttons, 'button', problems.length ? 'Add anyway' : 'Add', 'btn btn-primary focusable');
                 abort.addEventListener('click', () => { closeModal(); resolve(false); });
                 ok.addEventListener('click', () => { closeModal(); resolve(true); });
                 if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
