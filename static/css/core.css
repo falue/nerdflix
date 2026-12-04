@@ -1472,6 +1472,10 @@ body:not(.smart-tv) .tv-only {
     transform: translateY(-75px);
 }
 
+.smart-tv .status-indicator.idling {
+    opacity: 0;
+}
+
 /* On TV the header sits at the bottom of the screen */
 body.smart-tv > header {
     top: auto;
