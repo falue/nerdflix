@@ -1333,7 +1333,8 @@
     );
   }
 
-  async function refreshPlaybackState(video, preserveTime = false) {
+  // startTime: where a fresh attach starts (unless preserveTime keeps the current position)
+  async function refreshPlaybackState(video, preserveTime = false, startTime = null) {
     const state = playerStates.get(video);
     if (!state) {
       return null;
@@ -1361,7 +1362,7 @@
     syncQualitySelect(video);
     renderDebugInfo(video);
 
-    const targetTime = preserveTime ? getDisplayCurrentTime(video) : null;
+    const targetTime = preserveTime ? getDisplayCurrentTime(video) : startTime;
     const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video) : buildPlaybackUrl(video);
     const currentUrl = state.currentPlaybackUrl || video.currentSrc || video.src || video.getAttribute('src') || '';
     if (currentUrl !== nextUrl) {
@@ -3050,10 +3051,10 @@
       if (!Number.isInteger(state.selectedAudioStream)) {
         state.selectedAudioStream = chooseAudioStream(video, state.availableAudioStreams);
         if (state.selectedAudioStream > 0) {
-          playbackInfo = await refreshPlaybackState(video, false) || playbackInfo;
+          playbackInfo = await refreshPlaybackState(video, false, resolvedOptions.startTime) || playbackInfo;
         }
       } else {
-        playbackInfo = await refreshPlaybackState(video, false) || playbackInfo;
+        playbackInfo = await refreshPlaybackState(video, false, resolvedOptions.startTime) || playbackInfo;
       }
 
       video.dataset.playbackMode = playbackInfo.mode || 'transcode_full';
