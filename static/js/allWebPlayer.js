@@ -2380,7 +2380,6 @@
 
     const settingsHeader = document.createElement('div');
     settingsHeader.className = 'settingsHeader';
-    settingsHeader.style.padding = '6px 16px';
 
     const settingsTitle = document.createElement('h3');
     settingsTitle.textContent = 'Playback settings';
@@ -2484,7 +2483,7 @@
     const blurCheckbox = document.createElement('input');
     blurCheckbox.type = 'checkbox';
     blurCheckbox.id = 'blurCheckbox';
-    blurCheckbox.className = 'blurCheckbox';
+    blurCheckbox.className = 'blurCheckbox switch';
 
     const blurLabel = document.createElement('label');
     blurLabel.htmlFor = 'blurCheckbox';
