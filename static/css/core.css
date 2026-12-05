@@ -548,7 +548,7 @@ body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
 }
 
 .split-note ul {
-    margin: 0;
+    padding-left: 20px;
 }
 
 .split-note .btn {
