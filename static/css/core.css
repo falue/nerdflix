@@ -547,14 +547,12 @@ body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
     vertical-align: middle;
 }
 
-.split-note {
-    text-align: center;
+.split-note ul {
+    margin: 0;
 }
 
-.split-note ul {
-    display: inline-block;
-    margin: 0 0 16px;
-    text-align: left;
+.split-note .btn {
+    margin-top: 16px;
 }
 
 /* Media file info: open / show / download a file */
