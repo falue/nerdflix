@@ -7,6 +7,7 @@ Generates HTML pages from media data using Jinja2 templates
 import os
 import re
 import json
+import shutil
 import unicodedata
 import subprocess
 import time
@@ -1336,6 +1337,18 @@ class HTMLGenerator:
                 self._online_thread.start()
             return media_data
 
+    def clear_cache(self) -> None:
+        """Delete everything in the cache folder (TMDB data, images, thumbnails, subtitles,
+        chosen posters, video checks, ...). Build the library afterwards."""
+        self._online_pending = True  # stops a running online part
+        with self._lock:
+            for path in self.metadata_manager.cache_dir.iterdir():
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
+            self._probe_cache = {}
+
     def _update_online(self) -> None:
         """Intake, online part: the build again with downloads (new titles, missing images,
         outdated TMDB data, subtitles). Shown only if something was downloaded."""
@@ -1358,6 +1371,7 @@ class HTMLGenerator:
         """One build (under self._lock): swaps in the new library."""
         self.build_message = 'Reading the media folders'
         self._downloads_at_start = self.metadata_manager.downloads
+        self.store.migrate_layout()
         # Re-read roles + user role overrides so edits apply without a restart
         self._role_settings_cache = None
         media_data = self.load_media_data()
@@ -1373,6 +1387,8 @@ class HTMLGenerator:
             'pages': {},                        # rendered HTML per path
         }
         self._attach_segments(media_data['media_items'])
+        self.store.tidy({self.store.dir(item['dir']).relative_to(self.store.root).as_posix(): item['source']
+                         for item in media_data['media_items']})
         print(f"Library ready: {len(media_data['media_items'])} items{' (local)' if offline.active() else ''}")
         if not (self._segments_thread and self._segments_thread.is_alive()):
             self._segments_thread = threading.Thread(target=self._fetch_segments, daemon=True)

@@ -354,6 +354,7 @@
                 </div>
                 <div class="btn-group">
                     <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-primary focusable">Update library</button>
+                    <button onclick="clearCache()" class="btn focusable" title="Delete all downloaded and computed data">Clear cache</button>
                     <span class="btn-group-spacer"></span>
                     <button onclick="updateApp(this)" class="btn focusable" title="Get the newest version from GitHub">Update ({% if app_version %}v{{ app_version.number }}, {{ app_version.date }}{% else %}version unknown{% endif %})</button>
                     <button onclick="rebootSystem()" class="btn focusable">Reboot</button>
@@ -1404,6 +1405,15 @@
         }
         
         // ===== SYSTEM FUNCTIONS =====
+
+        async function clearCache() {
+            if (!confirm('Delete the whole cache?\n\n'
+                + 'Everything is downloaded and computed again: TMDB info, posters, thumbnails, video checks. '
+                + 'This takes a while and needs internet.\n\n'
+                + 'Also lost: chosen posters, TMDB ID corrections, the "Recent" dates and downloaded subtitles.')) return;
+            const res = await fetch('/api/cache/clear', { method: 'POST' });
+            showNotification(res.ok ? 'Cache cleared, library updating' : 'Clearing the cache failed', res.ok ? 'success' : 'error');
+        }
         
         function rebootSystem() {
             if (!confirm('Are you sure you want to reboot the system? This will stop and restart all services.')) return;

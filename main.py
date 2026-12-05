@@ -435,6 +435,15 @@ class MediaLibraryApp:
                     'message': f'Failed to fetch similar media: {str(e)}'
                 }), 500
 
+        @self.app.route('/api/cache/clear', methods=['POST'])
+        def clear_cache():
+            """Delete the whole cache and build the library again (in the background)."""
+            def clear_and_rebuild():
+                self.generator.clear_cache()
+                self.regenerate_all()
+            threading.Thread(target=clear_and_rebuild, daemon=True).start()
+            return jsonify({'status': 'success'})
+
         @self.app.route('/api/poster')
         def poster_choices():
             """TMDB posters of ?type=&id= (title folder) for the poster picker:

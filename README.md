@@ -101,10 +101,11 @@ Nerdflix keeps its own data per title outside the media folders, in `cache/libra
 cache/library/movies/Movie Name 1 (Year)/
 ├── state.json                         # TMDB id you set, date added, placeholder flag
 ├── poster.jpg, fanart.jpg
+├── poster-custom.jpg                  # poster chosen on the title page
 ├── video or whatever name-thumb.jpg   # episode images (series)
 └── video or whatever name.de.vtt      # extracted / downloaded subtitles
 ```
-Files already in a media folder (your own poster, Kodi files, subtitles) are used first.
+Files already in a media folder (your own poster, Kodi files, subtitles) are used first. The data is kept by type and title folder, not by source: a moved, renamed or re-added source finds its data again. Data of titles that are in no source any more (removed source, deleted title) is deleted after 30 days; titles of an unplugged drive are kept. Settings → Library & system → **Clear cache** deletes the whole cache folder (with a warning: chosen posters, TMDB id fixes, "Recent" dates and downloaded subtitles go too).
 
 With `metadata.kodi_compatible: true` (default) Nerdflix also writes the Kodi/Jellyfin files into the media folders, never replacing files that are already there:
 ```

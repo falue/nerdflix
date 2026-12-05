@@ -2,9 +2,13 @@
 """
 Nerdflix's own per-title data, kept outside the media folders:
 
-    <cache_root>/library/<source id>/<title folder>/
+    <cache_root>/library/<movies|series>/<title folder>/
         state.json      tmdb_id (user override), added_at, fallback (no TMDB match)
         poster.jpg, fanart.jpg, <video>-thumb.jpg, <video>.<lang>.vtt
+
+Keyed by kind and title folder, not by source: a title keeps its data when its
+source is moved, renamed or removed and added again. Data of titles no source
+has any more is deleted after KEEP_DAYS (seen.json: last build that had them).
 
 Files are looked up in the media folder first (the user's own or Kodi's files
 win), then here. Nerdflix always writes here; with Kodi compatibility on (the
@@ -16,6 +20,7 @@ import functools
 import json
 import os
 import shutil
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -30,6 +35,8 @@ LEGACY_STATE_FILES = {'.tmdbId': 'tmdb_id', '.added_at': 'added_at', '.fallback'
 
 
 class TitleStore:
+    KEEP_DAYS = 30  # data of titles that are in no source any more
+
     def __init__(self, config: dict):
         server = config.get('server') or {}
         self.root = Path(server.get('cache_root') or './cache') / 'library'
@@ -60,8 +67,47 @@ class TitleStore:
         SETTINGS_FILE.write_text(json.dumps(self.settings), encoding='utf-8')
 
     def dir(self, media_dir) -> Path:
-        """Store folder of a title folder (or a subfolder of one)."""
-        return self.root / sources.virtual(media_dir)
+        """Store folder of a title folder (or a subfolder of one): <kind>/<path in the source>."""
+        found = sources.locate(media_dir)
+        if found is None:
+            raise ValueError(f'not in a media source: {media_dir}')
+        return self.root / found[0].kind / found[1]
+
+    def migrate_layout(self):
+        """Old layout <source id>/<title folder> into <kind>/<title folder>. Folders of
+        sources removed before are left (their kind is unknown)."""
+        kinds = {source.id: source.kind for source in sources.all_sources()}
+        for old in list(self.root.glob('*/')):
+            if old.name not in sources.KINDS and old.name in kinds:
+                for folder in old.iterdir():
+                    _merge(folder, self.root / kinds[old.name] / folder.name)
+                shutil.rmtree(old)
+
+    def tidy(self, titles: dict):
+        """After a build. `titles`: {store folder of each library title ("movies/Alien (1979)"):
+        source id}. Deletes the data of other titles not seen for KEEP_DAYS, unless their
+        source is only offline (unplugged drive)."""
+        seen_file = self.root / 'seen.json'
+        try:
+            seen = json.loads(seen_file.read_text(encoding='utf-8'))
+        except (FileNotFoundError, ValueError):
+            seen = {}
+        today = date.today().isoformat()
+        seen.update({key: {'source': source_id, 'date': today} for key, source_id in titles.items()})
+        offline = {source.id for source in sources.all_sources() if not sources.is_available(source)}
+        cutoff = (date.today() - timedelta(days=self.KEEP_DAYS)).isoformat()
+        for kind in sources.KINDS:
+            for folder in (self.root / kind).glob('*/'):
+                key = f'{kind}/{folder.name}'
+                record = seen.setdefault(key, {'source': None, 'date': today})
+                if key not in titles and record['source'] not in offline and record['date'] < cutoff:
+                    print(f"Deleting cached data of {key} (in no source for {self.KEEP_DAYS} days)")
+                    shutil.rmtree(folder, ignore_errors=True)
+                    del seen[key]
+        seen_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = seen_file.with_suffix(f'.{os.getpid()}.tmp')
+        tmp.write_text(json.dumps(seen, indent=1), encoding='utf-8')
+        tmp.replace(seen_file)
 
     def state(self, media_dir) -> dict:
         try:
@@ -126,6 +172,27 @@ class TitleStore:
                 shutil.copy2(source, target)
             except OSError as e:  # read-only share etc.
                 print(f"Could not write {target}: {e}")
+
+
+def _merge(src: Path, dst: Path):
+    """Move folder `src` to `dst`. Into an existing one: files it has stay, a state.json
+    keeps the earliest added_at."""
+    if not dst.exists():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
+        return
+    for path in src.iterdir():
+        target = dst / path.name
+        if path.is_dir():
+            _merge(path, target)
+        elif path.name == 'state.json' and target.exists():
+            old, new = json.loads(path.read_text(encoding='utf-8')), json.loads(target.read_text(encoding='utf-8'))
+            if old.get('added_at'):
+                new['added_at'] = min(old['added_at'], new.get('added_at') or old['added_at'])
+            target.write_text(json.dumps({**old, **new}, indent=1), encoding='utf-8')
+        elif not target.exists():
+            path.rename(target)
+    shutil.rmtree(src)
 
 
 @functools.lru_cache(maxsize=None)
