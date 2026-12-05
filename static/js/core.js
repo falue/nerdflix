@@ -139,7 +139,7 @@ class MediaLibrary {
         const type = params.get('type') || '';
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
-        const progress = params.get('progress') === '1';
+        const watched = params.get('watched') || '';
         
         // Clear all filters first
         this.clearFilters();
@@ -148,25 +148,26 @@ class MediaLibrary {
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
             this.applyWatchlistFilter();
-        } else if (progress) {
-            document.getElementById('progress-link').classList.add('active');
-            this.applyInProgress();
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
-        } else if (type) {
-            document.getElementById(type + '-link').classList.add('active');
-            const typeSelect = document.querySelector('select[name="type"]');
-            if (typeSelect) {
-                typeSelect.value = type;
-                this.handleSearch();
-            }
+        } else if (type || watched) {
+            this.markFilterLink({ type, watched });
+            document.querySelector('select[name="type"]').value = type;
+            document.querySelector('select[name="watched"]').value = watched;
+            this.handleSearch();
         } else {
             document.getElementById('library-link').classList.add('active');
             this.handleSearch(); // Show everything
         }
     }
     
+    // The nav link a filter stands for: Movies, Series or In progress
+    markFilterLink({ type, watched }) {
+        const id = type ? `${type}-link` : watched === 'in_progress' ? 'progress-link' : null;
+        if (id) document.getElementById(id).classList.add('active');
+    }
+
     setCurrentMediaFromPage() {
         // Use the media ID set by the template
         if (window.currentMediaId) {
@@ -285,7 +286,6 @@ class MediaLibrary {
         const q = (params.get('q') || '').trim();
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
-        const progress = params.get('progress') === '1';
 
         if (searchInput) searchInput.value = q;
         selects.forEach((select) => { select.value = (params.get(select.name) || '').trim(); });
@@ -309,7 +309,7 @@ class MediaLibrary {
             });
         }
         selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
-        this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist, progress });
+        this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist });
     }
 
     onSearchInput(val) {
@@ -323,19 +323,15 @@ class MediaLibrary {
     }
 
     // Apply filters based on URL parameters
-    applyInitialView({ q, recent, watchlist, progress, ...filters }) {
-        const { type } = filters;
+    applyInitialView({ q, recent, watchlist, ...filters }) {
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
             this.applyWatchlistFilter();
-        } else if (progress) {
-            document.getElementById('progress-link').classList.add('active');
-            this.applyInProgress();
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
         } else if (q || Object.values(filters).some(Boolean)) {
-            if(type) document.getElementById(type+'-link').classList.add('active');
+            this.markFilterLink(filters);
             this.applySearchAndFilters({ q, ...filters });
         } else {
             document.getElementById('library-link').classList.add('active');
@@ -434,43 +430,23 @@ class MediaLibrary {
         return clone;
     }
 
-    // In progress: unfinished movies and, per series, the episode to resume or the
-    // next unwatched one after the last finished episode. Last watched first.
-    applyInProgress() {
-        const mediaGrid = document.querySelector('.media-grid');
-        if (!mediaGrid) return;
-        mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
-        this.restoreOriginalOrder();
-        const progress = this.getProgressData();
+    // In progress: [card, lastUpdated] for an unfinished movie; for a series a card of the
+    // episode to resume or the next unwatched one after the last finished; else null
+    inProgressCard(item, progress) {
         const done = (key) => progress[key]?.watched;
-        const shown = [];  // [card, lastUpdated]
-        mediaGrid.querySelectorAll('.media-item').forEach((item) => {
-            item.style.display = 'none';
-            const id = item.dataset.mediaId;
-            if (item.dataset.mediaType !== 'series') {
-                if (progress[id]?.percentage > 0 && !done(id)) shown.push([item, progress[id].lastUpdated]);
-                return;
-            }
-            const episodes = item.dataset.episodes.split(' ').filter(Boolean);
-            const last = episodes.reduce((a, ep) => (progress[`${id}-${ep}`]?.lastUpdated || '') > (progress[`${id}-${a}`]?.lastUpdated || '') ? ep : a, null);
-            if (!progress[`${id}-${last}`]) return;
-            const ep = done(`${id}-${last}`) ? episodes.slice(episodes.indexOf(last) + 1).find((e) => !done(`${id}-${e}`)) : last;
-            if (!ep) return;
-            const clone = this.buildEpisodeClone(item, ep);
-            clone.classList.remove('watched');
-            clone.querySelector('.progress-bar-item').style.width = `${progress[`${id}-${ep}`]?.percentage || 0}%`;
-            shown.push([clone, progress[`${id}-${last}`].lastUpdated]);
-        });
-        shown.sort((a, b) => (b[1] || '').localeCompare(a[1] || ''));
-        shown.forEach(([card]) => {
-            card.style.display = '';
-            mediaGrid.appendChild(card);
-        });
-        this.orderDirty = true;
-
-        document.querySelector('.found-count').textContent = `${shown.length} in progress`;
-        document.getElementById('nothingFound').style.display = shown.length ? 'none' : 'block';
-        document.getElementById('nothingFoundLink').style.display = 'none';
+        const id = item.dataset.mediaId;
+        if (item.dataset.mediaType !== 'series') {
+            return progress[id]?.percentage > 0 && !done(id) ? [item, progress[id].lastUpdated] : null;
+        }
+        const episodes = item.dataset.episodes.split(' ').filter(Boolean);
+        const last = episodes.reduce((a, ep) => (progress[`${id}-${ep}`]?.lastUpdated || '') > (progress[`${id}-${a}`]?.lastUpdated || '') ? ep : a, null);
+        if (!progress[`${id}-${last}`]) return null;
+        const ep = done(`${id}-${last}`) ? episodes.slice(episodes.indexOf(last) + 1).find((e) => !done(`${id}-${e}`)) : last;
+        if (!ep) return null;
+        const clone = this.buildEpisodeClone(item, ep);
+        clone.classList.remove('watched');
+        clone.querySelector('.progress-bar-item').style.width = `${progress[`${id}-${ep}`]?.percentage || 0}%`;
+        return [clone, progress[`${id}-${last}`].lastUpdated];
     }
     
     // Per-card search text (cast, crew, plot, ...) lives in one cached JSON
@@ -582,6 +558,8 @@ class MediaLibrary {
 
         const mediaItems = document.querySelectorAll('.media-item');
         let found = 0;
+        const progress = watched === 'in_progress' && this.getProgressData();
+        const inProgress = [];  // [card, lastUpdated]
 
         mediaItems.forEach((item) => {
             const itemType = item.dataset.mediaType || '';
@@ -613,10 +591,6 @@ class MediaLibrary {
                 }
             }
             if (ok && watched === 'watched' && !isWatched) ok = false;
-            if (ok && watched === 'in_progress') {
-                const progressPercent = parseInt(item.querySelector('.progress-bar-item')?.style.width?.replace('%', '') || '0');
-                if (progressPercent <= 0 || isWatched) ok = false;
-            }
             if (ok && query) {
                 if (startsWith) {
                     // For letter filtering, check if title starts with the letter
@@ -657,12 +631,27 @@ class MediaLibrary {
                 }
             }
 
+            if (ok && progress) {
+                const entry = this.inProgressCard(item, progress);
+                if (entry) inProgress.push(entry);
+                ok = false;  // shown below
+            }
+
             item.style.display = ok ? '' : 'none';
             if (ok) found++;
         });
 
-        // Sort visible items by search priority (title matches first)
-        if (query && !startsWith) {
+        if (progress) {
+            // Last watched first
+            inProgress.sort((a, b) => (b[1] || '').localeCompare(a[1] || ''));
+            inProgress.forEach(([card]) => {
+                card.style.display = '';
+                mediaGrid.appendChild(card);
+            });
+            this.orderDirty = true;
+            found = inProgress.length;
+        } else if (query && !startsWith) {
+            // Sort visible items by search priority (title matches first)
             const mediaGridEl = document.querySelector('.media-grid');
             if (mediaGridEl) {
                 const visibleItems = Array.from(mediaGridEl.querySelectorAll('.media-item'))
@@ -670,26 +659,6 @@ class MediaLibrary {
                 visibleItems.sort((a, b) =>
                     (parseInt(b.dataset.searchPriority || '0') - parseInt(a.dataset.searchPriority || '0'))
                     || (parseInt(a.dataset.origIndex, 10) - parseInt(b.dataset.origIndex, 10)));
-                visibleItems.forEach(el => mediaGridEl.appendChild(el));
-                this.orderDirty = true;
-            }
-        }
-
-        // When filtering by "in progress", sort visible items by lastUpdated desc
-        if (watched === 'in_progress') {
-            const progressData = this.getProgressData();
-            const mediaGridEl = document.querySelector('.media-grid');
-            if (mediaGridEl) {
-                const visibleItems = Array.from(mediaGridEl.querySelectorAll('.media-item'))
-                    .filter(el => el.style.display !== 'none');
-                visibleItems.sort((a, b) => {
-                    const aTs = progressData[a.dataset.mediaId]?.lastUpdated || '';
-                    const bTs = progressData[b.dataset.mediaId]?.lastUpdated || '';
-                    if (!aTs && !bTs) return 0;
-                    if (!aTs) return 1;
-                    if (!bTs) return -1;
-                    return new Date(bTs) - new Date(aTs);
-                });
                 visibleItems.forEach(el => mediaGridEl.appendChild(el));
                 this.orderDirty = true;
             }
@@ -956,10 +925,6 @@ class MediaLibrary {
         if (ok && filters.source && item.dataset.source !== filters.source) ok = false;
         if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;
-        if (ok && filters.watched === 'in_progress') {
-            const progressPercent = parseInt(progressBar?.style.width?.replace('%', '') || '0');
-            if (progressPercent <= 0 || isWatched) ok = false;
-        }
         if (ok && filters.query) {
             ok = itemSearch.includes(filters.query);
         }
@@ -982,13 +947,12 @@ class MediaLibrary {
         return unwatchedItems;
     }
 
-    // What the dice picks from: the cards of the In progress or Watchlist view (shown
-    // again first, a previous roll hid them), else the unwatched titles of the filters
+    // What the dice picks from: the cards of the Watchlist view or the In progress filter
+    // (shown again first, a previous roll hid them), else the unwatched titles of the filters
     diceCandidates() {
-        const view = document.querySelector('#progress-link.active, #watchlist-link.active');
-        if (!view) return this.getFilteredUnwatchedItems();
-        if (view.id === 'progress-link') this.applyInProgress();
-        else this.applyWatchlistFilter();
+        if (document.getElementById('watchlist-link').classList.contains('active')) this.applyWatchlistFilter();
+        else if (this.selectedFilters().watched === 'in_progress') this.handleSearch();
+        else return this.getFilteredUnwatchedItems();
         return [...document.querySelectorAll('.media-grid .media-item')].filter((card) => card.style.display !== 'none');
     }
     

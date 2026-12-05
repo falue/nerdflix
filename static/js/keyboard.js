@@ -9,7 +9,8 @@ const defaultKeymap = {
     'navigate_movies': {value: '2', modifiers: [], comment: 'Navigate to Movies'},
     'navigate_series': {value: '3', modifiers: [], comment: 'Navigate to Series'},
     'navigate_recent': {value: '4', modifiers: [], comment: 'Navigate to Recent'},
-    'navigate_watchlist': {value: '5', modifiers: [], comment: 'Navigate to Watchlist'},
+    'navigate_progress': {value: '5', modifiers: [], comment: 'Navigate to In progress'},
+    'navigate_watchlist': {value: '6', modifiers: [], comment: 'Navigate to Watchlist'},
     'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
     'activate_screensaver': {value: 'x', modifiers: [], comment: 'Activate the stills screensaver'},
     
@@ -157,6 +158,9 @@ function navigateToSection(section) {
         case 'recent':
             window.location.href = `${baseUrl}/index.html?recent=1`;
             break;
+        case 'progress':
+            window.location.href = `${baseUrl}/index.html?watched=in_progress`;
+            break;
         case 'watchlist':
             window.location.href = `${baseUrl}/index.html?watchlist=1`;
             break;
@@ -303,6 +307,10 @@ function setupGlobalKeyboardShortcuts() {
                     navigateToSection('recent');
                     break;
                     
+                case 'navigate_progress':
+                    navigateToSection('progress');
+                    break;
+
                 case 'navigate_watchlist':
                     navigateToSection('watchlist');
                     break;
