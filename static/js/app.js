@@ -270,7 +270,6 @@ function detectCurrentMedia() {
         if (mediaTitle && mediaActions) {
             currentMediaInfo = {
                 title: mediaTitle,
-                path: path,
                 type: path.includes('/series/') ? 'series' : 'movie'
             };
             mediaActions.style.display = 'block';

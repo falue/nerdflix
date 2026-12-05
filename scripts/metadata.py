@@ -423,27 +423,27 @@ class MetadataManager:
         self.save_to_cache('tmdb', key, {'miss': True})
 
     def search_movie_tmdb(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[Dict]:
-        """Best TMDB search result. With a year: released within a year of it (TMDB filters
-        by the year, so the right film is not lost among same-named ones), else one with
-        exactly this title (a folder with a wrong year)."""
+        """Best TMDB search result: released within a year of `year` first (searched by the year:
+        the right film is not lost among same-named ones), then with exactly this title (a folder
+        with a wrong year), each in TMDB's order."""
         if not self.tmdb:
             return None
 
         def exact(result):
             return _same_title(title, result.get('title')) or _same_title(title, result.get('original_title'))
 
-        def fits(result):
+        def near(result):
             released = str(result.get('release_date') or '')[:4]
-            return not year or (released.isdigit() and abs(int(released) - year) <= 1) or exact(result)
+            return bool(year) and released.isdigit() and abs(int(released) - year) <= 1
 
         cache_key = f"movie_{title}_{year or ''}"
-        if not force_refresh:
-            cached = self.load_from_cache('tmdb', cache_key)
-            # Earlier searches also kept results from other years: search again
-            if cached and isinstance(cached, dict) and cached.get('id') and fits(cached):
-                return cached
-            if self._is_recent_miss(cache_key):
-                return None
+        cached = None if force_refresh else self.load_from_cache('tmdb', cache_key)
+        earlier = cached if isinstance(cached, dict) and cached.get('id') else None
+        # Picks of earlier search code (without 'by_year') are searched again
+        if earlier and earlier.get('by_year'):
+            return earlier
+        if not earlier and not force_refresh and self._is_recent_miss(cache_key):
+            return None
 
         try:
             for search_year in (year, year - 1, year + 1, None) if year else (None,):
@@ -451,18 +451,18 @@ class MetadataManager:
                     'api_key': self.tmdb.api_key, 'language': self.tmdb.language, 'query': title, 'year': search_year})
                 response.raise_for_status()
                 results = response.json().get('results') or []
-                # By year: the best result only; without: one with exactly this title first
-                # (TMDB ranks the more popular "Hilda Hurricane" before "Hilda")
-                result = next((r for r in (results[:1] if search_year else sorted(results, key=lambda r: not exact(r)))
-                               if fits(r)), None)
+                # "Die Hard" (1990): TMDB ranks Die Hard (1988) before Die Hard 2
+                result = next((r for r in sorted(results, key=lambda r: (not near(r), not exact(r)))
+                               if near(r) or exact(r) or not year), None)
                 if result:
                     movie_dict = {key: result.get(key) for key in ('id', 'title', 'original_title', 'release_date',
                                   'poster_path', 'backdrop_path', 'overview', 'vote_average', 'vote_count')}
-                    self.save_to_cache('tmdb', cache_key, movie_dict)
+                    self.save_to_cache('tmdb', cache_key, {**movie_dict, 'by_year': True})
                     return movie_dict
             self._save_miss(cache_key)
         except Exception as e:
             print(f"TMDB search error for {title}: {e}")
+            return earlier  # offline: the earlier pick
         return None
 
     def get_movie_details_tmdb(self, tmdb_id: int, force_refresh: bool = False) -> Optional[Dict]:
