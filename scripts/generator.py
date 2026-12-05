@@ -1254,6 +1254,9 @@ class HTMLGenerator:
             'description': getattr(metadata, 'plot', '') if metadata else '',
             'director': directors_with_ids[0] if directors_with_ids else {},
             'tmdb_id': getattr(metadata, 'tmdb_id', None) if metadata else None,
+            # Unmatched folder with several films: the folders "Split into folders" makes
+            'split': None if item.is_series or getattr(metadata, 'tmdb_id', None)
+                     else list(self.crawler.split_plan(Path(item.path), item.video_files) or []),
             'runtime': getattr(metadata, 'runtime', 0) if metadata else 0,
             'cast': cast_list,
             'crew': getattr(metadata, 'crew', []) if metadata else [],
@@ -1678,6 +1681,8 @@ class HTMLGenerator:
             description=item['description'],
             director=item['director'],
             tmdb_id=item.get('tmdb_id'),
+            split=item.get('split'),
+            split_dir=item['dir'],
             runtime=item['runtime'],
             cast=item['cast'],
             crew=item.get('crew', []),

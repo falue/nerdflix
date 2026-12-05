@@ -306,6 +306,18 @@ class MediaLibraryApp:
                         yield json.dumps(event) + '\n'
             return Response(lines(), mimetype='application/x-ndjson')
 
+        @self.app.route('/api/split-folder', methods=['POST'])
+        def split_folder():
+            """Several films in one folder ({path}) into a folder each (MediaCrawler.split_folder),
+            then the library is updated if it is in a source: {folders: [name]}."""
+            try:
+                folders = self.crawler.split_folder(Path(request.get_json(force=True)['path']))
+            except (KeyError, ValueError, OSError) as e:
+                return jsonify({'error': str(e)}), 400
+            if sources.kind_of(folders[0]):
+                self.regenerate_all()  # the quick local part; returns before the online part
+            return jsonify({'folders': [f.name for f in folders]})
+
         @self.app.route('/api/reveal', methods=['POST'])
         def reveal_in_finder():
             """Show folders or files ({paths}) in the Finder of this Mac."""

@@ -32,6 +32,25 @@ const Preflight = {
         button.style.setProperty('--progress', `${100 * checked / total}%`);
     },
 
+    // "Split into folders" (a button with data-path): a folder with several films into a folder
+    // per film (/api/split-folder). Resolves the new folder names, null if it failed.
+    async split(button) {
+        button.disabled = true;
+        button.textContent = 'Splitting…';
+        const res = await fetch('/api/split-folder', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: button.dataset.path }),
+        });
+        const result = await res.json();
+        if (res.ok) {
+            button.textContent = `Split into ${result.folders.length} folders`;
+            return result.folders;
+        }
+        showNotification(result.error || 'Splitting the folder failed', 'error');
+        button.disabled = false;
+        button.textContent = 'Split into folders';
+        return null;
+    },
+
     // Resolves true for "Add" (adding: a source is about to be added), else false.
     // errorsOnly: warnings are not shown. Healthy files (after the health check) get a checkmark. "Check health" runs the check again with the
     // health check and shows its report in the same dialog.
@@ -69,17 +88,23 @@ const Preflight = {
                     const list = add(details, 'ul');
                     group.items.forEach((item) => {
                         const li = add(list, 'li');
-                        if (!report.can_reveal || !item.paths.length) {
+                        if (report.can_reveal && item.paths.length) {
+                            const link = add(li, 'a', item.text, 'focusable');
+                            link.href = '#';
+                            link.title = 'Show in Finder';
+                            link.addEventListener('click', (e) => {
+                                e.preventDefault();
+                                fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: item.paths }) });
+                            });
+                        } else {
                             li.textContent = item.text;
-                            return;
                         }
-                        const link = add(li, 'a', item.text, 'focusable');
-                        link.href = '#';
-                        link.title = 'Show in Finder';
-                        link.addEventListener('click', (e) => {
-                            e.preventDefault();
-                            fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: item.paths }) });
-                        });
+                        if (item.split?.length) {
+                            const split = add(li, 'button', 'Split into folders', 'btn btn-sm focusable split-folder');
+                            split.dataset.path = item.paths[0];
+                            split.title = item.split.join('\n');
+                            split.addEventListener('click', () => this.split(split));
+                        }
                     });
                 });
 

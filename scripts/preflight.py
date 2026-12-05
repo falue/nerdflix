@@ -37,7 +37,7 @@ GROUPS = {
     'unhealthy': ('error', 'Damaged or incomplete', 'Playback can stop or show errors. Replace the file.'),
     'copying': ('warn', 'Still being copied or downloaded', 'Added once the copy is finished; not checked yet.'),
     'collection': ('warn', 'Several movies in one folder', 'Shown as one title that plays them one after another. '
-                   'To list them separately, give each movie its own folder named "Title (Year)".'),
+                   'To list them separately, give each movie its own folder named "Title (Year)" ("Split into folders" does that).'),
     'as_series': ('warn', 'Will be added as a series', 'The file names have episode numbers (S01E01, 1x01). '
                   'If it is a movie, remove them from the file names.'),
     'no_episodes': ('warn', 'No episode numbers in the file names', 'Episodes are numbered in file name order. '
@@ -59,8 +59,8 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
     root = Path(os.path.expanduser(str(folder)))
     found = defaultdict(list)  # group key -> items
 
-    def report(key, text, *paths):
-        found[key].append({'text': text, 'paths': [str(p) for p in paths]})
+    def report(key, text, *paths, **more):
+        found[key].append({'text': text, 'paths': [str(p) for p in paths], **more})
     titles, videos, names = 0, [], defaultdict(list)  # names: normalized title -> [(folder, year)]
 
     for entry in sorted(root.iterdir()):
@@ -87,7 +87,9 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
             if is_series:
                 report('as_series', name, entry)
             elif len(mains) > 1 and not all(PARTS.search(v.filename) for v in mains):
-                report('collection', f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})', entry)
+                # split: the folders "Split into folders" makes (MediaCrawler.split_folder)
+                report('collection', f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})', entry,
+                       split=list(crawler.split_plan(entry, video_files) or []))
         elif not any(crawler.parse_filename(v.filename)[2] or SEASON_DOT_EPISODE.search(Path(v.filename).stem)
                      or EPISODE_NUMBER.search(v.filename) for v in video_files):
             report('no_episodes', name, entry)

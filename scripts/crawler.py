@@ -6,6 +6,7 @@ Scans media directories for video files and extracts metadata
 
 import os
 import re
+import shutil
 import unicodedata
 import json
 import yaml
@@ -55,6 +56,7 @@ SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
 # Disc structures (a movie in many pieces next to menus): not read yet, the files inside are skipped
 DISC_FOLDERS = ('VIDEO_TS', 'BDMV')
 PARTS = re.compile(r'(?:^|[^a-z0-9])(?:cd|dis[ck]|part|pt)[\s._-]*\d', re.I)  # one movie split into files
+TRACK_NUMBER = re.compile(r'^\d{1,3}[\s._-]+')  # "01 Raiders of the Lost Ark 1981.mp4"
 # Folder names: "(1999" wins over a bare year, which must not start the name ("2001 A Space Odyssey (1968)")
 PAREN_YEAR = re.compile(r'\(((?:19|20)\d{2})(?!\d)')
 # A number inside a title, as in numbered series folders: "Alien 04 Resurrection", "Hellraiser VII Deader"
@@ -296,12 +298,64 @@ class MediaCrawler:
             v.is_series = is_series
         # Then without a number inside the title ("Alien 04 Resurrection": "Alien Resurrection",
         # "Resurrection", "Alien"), only with a year to check the match against ("Film 2" would
-        # be "Film"); series last without a year: TMDB matches their year exactly
+        # be "Film"); the part before " - " ("Bride of Re-Animator - Horror HP Lovecraft"); series last
+        # without a year: TMDB matches their year exactly
         sequel = year and SEQUEL_NUMBER.match(title)
         variants = [((t or '').strip(' -:'), year) for t in (f'{sequel[1]} {sequel[2] or ""}', sequel[2], sequel[1])] if sequel else []
+        if year and ' - ' in title:
+            variants.append((title.partition(' - ')[0], year))
         candidates = [(title, year), (file_title, file_year or year), *variants] + ([(title, None)] if is_series else [])
         search_titles = list(dict.fromkeys(t for t in candidates if t[0]))
         return title, year, is_series, search_titles
+
+    def split_plan(self, directory: Path, video_files: List[VideoFile]) -> Optional[Dict[str, List[Path]]]:
+        """Several films in one movie folder ("Indiana Jones Series" with "01 Raiders of the Lost Ark
+        1981.mp4", "02 Temple of Doom 1984.mp4"): new folder name "Title (Year)" -> its files (the video,
+        subtitles etc. of the same year and title, or track number if all videos have one), else None.
+        Every main video needs a title and year in its name, and another title or year. After classify()."""
+        mains = [v for v in video_files if not v.extra]
+        if len(mains) < 2 or any(v.is_series or PARTS.search(v.filename) for v in mains):
+            return None
+        numbered = all(TRACK_NUMBER.match(v.filename) for v in mains)
+
+        def film(filename):
+            """(key, year), title"""
+            title, year = self.parse_name(Path(filename).stem)
+            number = TRACK_NUMBER.match(title)
+            if numbered:
+                title = TRACK_NUMBER.sub('', title)
+            key = int(number[0].rstrip(' ._-')) if numbered and number else re.sub(r'\W', '', title.casefold())
+            return (key, year), title
+        titles = dict(film(v.filename) for v in mains)
+        if len(titles) < len(mains) or not all(year and title for (_, year), title in titles.items()):
+            return None
+        plan = {f'{title} ({year})': [] for (_, year), title in titles.items()}
+        for path in sorted(directory.rglob('*')):
+            if path.is_file() and (key := film(path.name)[0]) in titles:
+                plan[f'{titles[key]} ({key[1]})'].append(path)
+        return plan
+
+    def split_folder(self, directory: Path) -> List[Path]:
+        """Moves each film of split_plan into its own folder next to `directory` (its files
+        straight into it); `directory` is removed if only hidden files are left. Returns the
+        new folders."""
+        video_files, _ = self.list_files(directory)
+        plan = video_files and not self.classify(directory, video_files, 'movies')[2] and self.split_plan(directory, video_files)
+        if not plan:
+            raise ValueError(f'{directory.name}: not several films with a year each')
+        targets = [directory.parent / name for name in plan]
+        if taken := [target.name for target in targets if target.exists()]:
+            raise ValueError(f'Already exists: {", ".join(taken)}')
+        moves = [(path, target / path.name) for target, files in zip(targets, plan.values()) for path in files]
+        if len({destination for _, destination in moves}) < len(moves):
+            raise ValueError(f'{directory.name}: files with the same name')
+        for target in targets:
+            target.mkdir()
+        for path, destination in moves:
+            path.rename(destination)
+        if not any(p.is_file() and not p.name.startswith('.') for p in directory.rglob('*')):
+            shutil.rmtree(directory)
+        return targets
 
     def _number_episodes(self, video_files, parsed, relative):
         """Season/episode of a series' videos; extras become season 0, numbered in file order."""
