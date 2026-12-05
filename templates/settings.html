@@ -1233,7 +1233,8 @@
             renderSources();
         }
 
-        // Shows the progress of a library build below the sources; '' hides it
+        // Adding or removing a source and the library build that follows: one line with a
+        // spinner below the sources; '' hides it
         function showLibraryStatus(text) {
             const line = document.getElementById('libraryStatus');
             line.textContent = text;
@@ -1297,6 +1298,7 @@
             });
             const data = await res.json();
             if (!res.ok) {
+                showLibraryStatus('');
                 showNotification(data.error || 'Saving sources failed', 'error');
                 return false;
             }
@@ -1348,6 +1350,7 @@
             const kind = document.getElementById('newSourceKind').value;
             const report = await runPreflight(document.getElementById('addSourceBtn'), { path, kind });
             if (!report || !await Preflight.show(report, { title: 'Before adding this folder', adding: true })) return;
+            showLibraryStatus('Adding the folder…');
             if (await saveSources([...mediaSources, { path, kind }])) {
                 selectSourceFolder('');
                 document.getElementById('folderBrowserList').hidden = true;

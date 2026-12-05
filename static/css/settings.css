@@ -282,11 +282,29 @@ input[type="number"].setting-input {
     font-size: 15px;
 }
 
-/* Library build progress */
+/* Adding a source / library build progress, with a spinner */
 .library-status {
     flex: 1 1 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
     color: var(--accent);
+}
+
+.library-status::before {
+    content: '';
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: library-status-spin .8s linear infinite;
+}
+
+@keyframes library-status-spin {
+    to { transform: rotate(360deg); }
 }
 
 .library-status[hidden] {

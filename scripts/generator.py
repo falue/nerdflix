@@ -1373,6 +1373,8 @@ class HTMLGenerator:
     def _build(self) -> Dict[str, Any]:
         """One build (under self._lock): swaps in the new library."""
         self.build_message = 'Reading the media folders'
+        if offline.active() and self.status_callback:
+            self.status_callback('generating', {'message': 'Updating library: reading the media folders'})
         self._downloads_at_start = self.metadata_manager.downloads
         self.store.migrate_layout()
         # Re-read roles + user role overrides so edits apply without a restart
