@@ -320,11 +320,14 @@ class MediaLibrary {
             });
         }
         selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
-        // A roll's winner stays until a click anywhere but on it or the dice, or Escape
+        // A roll's winner stays until a click anywhere but on it or the dice, Escape, or
+        // Back (the TV remote's too): the winner has its own history entry
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.media-grid.dice-confetti .media-item, .dice-btn')) this.leaveDice();
         });
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.leaveDice(); });
+        // A remote's Back sent as Escape must not also go back a page
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.leaveDice()) e.preventDefault(); });
+        window.addEventListener('popstate', () => this.leaveDice());
         this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist });
     }
 
@@ -552,7 +555,7 @@ class MediaLibrary {
         });
 
         const newUrl = `${window.location.pathname}?${params.toString()}`;
-        window.history.replaceState({}, '', newUrl);
+        window.history.replaceState(history.state, '', newUrl);  // keeps a dice winner's entry
     }
 
     applySearchAndFilters(filters) {
@@ -975,10 +978,11 @@ class MediaLibrary {
         return [...document.querySelectorAll('.media-grid .media-item')].filter((card) => card.style.display !== 'none');
     }
     
-    // Back to the view the dice was rolled in
+    // Back to the view the dice was rolled in; true if there was a winner
     leaveDice() {
         const grid = document.querySelector('.media-grid.dice-confetti');
-        if (!grid) return;
+        if (!grid) return false;
+        const entry = history.state?.dice;
         if (document.getElementById('watchlist-link').classList.contains('active')) {
             this.applyWatchlistFilter();
         } else if (document.getElementById('recent-link').classList.contains('active')) {
@@ -987,6 +991,8 @@ class MediaLibrary {
         } else {
             this.handleSearch();
         }
+        if (entry) history.back();  // its popstate finds no winner any more
+        return true;
     }
 
     async rollTheDice(amount) {
@@ -1027,6 +1033,7 @@ class MediaLibrary {
         console.log("Winner item found!");
         if (winnerItem) {
             mediaGrid.classList.add('dice-confetti');
+            if (!history.state?.dice) history.pushState({ dice: true }, '');
         }
     }
     
