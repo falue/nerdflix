@@ -519,7 +519,7 @@ class HTMLGenerator:
                 path.write_bytes(image)
         for entry in (item, *item['copies']):  # choose_copy builds the card from the copies
             poster = self._poster_file(entry['dir'])
-            old, entry['poster_url'] = entry['poster_url'], self._image_url(poster) if poster else '/static/images/no-poster.jpg'
+            old, entry['poster_url'] = entry['poster_url'], self._image_url(poster) if poster else '/static/images/no_poster.jpg'
             if entry.get('video_poster_url') == old:  # no fanart: the player shows the poster
                 entry['video_poster_url'] = entry['poster_url']
         self.library['pages'].clear()
@@ -1104,7 +1104,7 @@ class HTMLGenerator:
             # Placeholder (/static/images/...) or not downloaded yet (TMDB)
             poster_url = metadata.poster_url if metadata.poster_url.startswith('/static/images/') else f"https://image.tmdb.org/t/p/w500{metadata.poster_url}"
         else:
-            poster_url = "/static/images/no-poster.jpg"
+            poster_url = "/static/images/no_poster.jpg"
         fanart_url = self._image_url(fanart) if fanart else None
         # Video player poster should work offline: only local fanart/poster
         video_poster_url = fanart_url or (poster_url if poster else None)
