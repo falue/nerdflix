@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
+import re
 import requests
 from tmdbv3api import TMDb, Movie, TV
 
@@ -346,6 +347,8 @@ class MetadataManager:
                     crew.append({'name': name, 'job': job, 'department': dept})
 
             poster_url = next((t.text for t in root.findall('thumb') if t.get('aspect') in (None, 'poster')), None)
+            if poster_url == '/static/images/no_poster.jpg':
+                return None  # a placeholder written without a TMDB match: match again
             fanart_url = root.findtext('fanart/thumb') or root.findtext('fanart')
             imdb_id = next((u.text for u in root.findall('uniqueid') if u.get('type') == 'imdb'), None) or root.findtext('imdbid')
 
@@ -415,71 +418,47 @@ class MetadataManager:
         self.save_to_cache('tmdb', key, {'miss': True})
 
     def search_movie_tmdb(self, title: str, year: Optional[int] = None, force_refresh: bool = False) -> Optional[Dict]:
-        """Search for movie on TMDB"""
+        """Best TMDB search result. With a year: released within a year of it (TMDB filters
+        by the year, so the right film is not lost among same-named ones), else one with
+        exactly this title (a folder with a wrong year)."""
         if not self.tmdb:
             return None
-        
+
+        def same(a, b):
+            return re.sub(r'\W', '', (a or '').casefold()) == re.sub(r'\W', '', (b or '').casefold())
+
+        def fits(result):
+            released = str(result.get('release_date') or '')[:4]
+            return (not year or (released.isdigit() and abs(int(released) - year) <= 1)
+                    or same(title, result.get('title')) or same(title, result.get('original_title')))
+
         cache_key = f"movie_{title}_{year or ''}"
         if not force_refresh:
             cached = self.load_from_cache('tmdb', cache_key)
-            if cached and isinstance(cached, dict) and cached.get('id'):
+            # Earlier searches also kept results from other years: search again
+            if cached and isinstance(cached, dict) and cached.get('id') and fits(cached):
                 return cached
             if self._is_recent_miss(cache_key):
                 return None
 
         try:
-            movie = Movie()
-            raw_results = movie.search(term=title)
-            try:
-                results = list(raw_results) if raw_results else []
-            except Exception:
-                results = []
-            
-            # Filter by year if provided
-            if year:
-                filtered = [
-                    r for r in results
-                    if getattr(r, 'release_date', None)
-                    and str(getattr(r, 'release_date')).startswith(str(year))
-                ]
-                if not filtered:
-                    filtered = [
-                        r for r in results
-                        if getattr(r, 'release_date', None)
-                        and str(getattr(r, 'release_date')).startswith(str(year - 1))
-                    ]
-                if not filtered:
-                    filtered = [
-                        r for r in results
-                        if getattr(r, 'release_date', None)
-                        and str(getattr(r, 'release_date')).startswith(str(year + 1))
-                    ]
-                if filtered:
-                    results = filtered
-            
-            if results:
-                result = results[0]
-                movie_dict = {
-                    'id': getattr(result, 'id', None),
-                    'title': getattr(result, 'title', ''),
-                    'release_date': getattr(result, 'release_date', ''),
-                    'poster_path': getattr(result, 'poster_path', ''),
-                    'backdrop_path': getattr(result, 'backdrop_path', ''),
-                    'overview': getattr(result, 'overview', ''),
-                    'vote_average': getattr(result, 'vote_average', 0),
-                    'vote_count': getattr(result, 'vote_count', 0)
-                }
-                
-                # Only cache valid results with a real TMDB id
-                if movie_dict.get('id'):
+            for search_year in (year, year - 1, year + 1, None) if year else (None,):
+                response = requests.get('https://api.themoviedb.org/3/search/movie', timeout=15, params={
+                    'api_key': self.tmdb.api_key, 'language': self.tmdb.language, 'query': title, 'year': search_year})
+                response.raise_for_status()
+                results = response.json().get('results') or []
+                # By year: the best result only; without (last): any with exactly this title
+                result = next((r for r in (results[:1] if search_year else results) if fits(r)), None)
+                if result:
+                    movie_dict = {key: result.get(key) for key in ('id', 'title', 'original_title', 'release_date',
+                                  'poster_path', 'backdrop_path', 'overview', 'vote_average', 'vote_count')}
                     self.save_to_cache('tmdb', cache_key, movie_dict)
                     return movie_dict
             self._save_miss(cache_key)
         except Exception as e:
             print(f"TMDB search error for {title}: {e}")
-        
         return None
-    
+
     def get_movie_details_tmdb(self, tmdb_id: int, force_refresh: bool = False) -> Optional[Dict]:
         """Get detailed movie info from TMDB"""
         if not self.tmdb:

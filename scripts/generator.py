@@ -911,10 +911,16 @@ class HTMLGenerator:
                     metadata = create(item.title, item.year)
                 self.metadata_manager.save_metadata(metadata, item.path)
             else:
-                # Download missing images
-                if not (self.store.find(media_dir, 'poster.jpg') and self.store.find(media_dir, 'fanart.jpg')):
-                    print(f"Downloading missing images for {item.title}...")
-                    self.metadata_manager.save_metadata(metadata, item.path)
+                # Another TMDB match than at the last build (better search): its images replace the old ones
+                tmdb_id = getattr(metadata, 'tmdb_id', None)
+                rematched = bool(tmdb_id) and state.get('match') not in (None, tmdb_id)
+                if rematched:
+                    (self.store.dir(media_dir) / self.CUSTOM_POSTER).unlink(missing_ok=True)
+                if rematched or not (self.store.find(media_dir, 'poster.jpg') and self.store.find(media_dir, 'fanart.jpg')):
+                    print(f"Downloading images for {item.title}...")
+                    self.metadata_manager.save_metadata(metadata, item.path, replace_images=rematched)
+                if tmdb_id and state.get('match') != tmdb_id:
+                    self.store.update_state(media_dir, match=tmdb_id)
 
             # Copy embedded text subtitles to .vtt only for directly playable files:
             # for transcoded (HLS) files the player reads embedded streams live.

@@ -54,6 +54,8 @@ SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
 PARTS = re.compile(r'(?:^|[^a-z0-9])(?:cd|dis[ck]|part|pt)[\s._-]*\d', re.I)  # one movie split into files
 # Folder names: "(1999" wins over a bare year, which must not start the name ("2001 A Space Odyssey (1968)")
 PAREN_YEAR = re.compile(r'\(((?:19|20)\d{2})(?!\d)')
+# A number inside a title, as in numbered series folders: "Alien 04 Resurrection", "Hellraiser VII Deader"
+SEQUEL_NUMBER = re.compile(r'^(.+?)\s+(?:\d{1,2}|[IVX]+)(?:\s+(.*))?$')
 BARE_YEAR = re.compile(r'(?<=.)\b((?:19|20)\d{2})\b')
 # Where a folder name's title ends besides the year: season, release tag or [
 FOLDER_TITLE_END = re.compile(
@@ -287,8 +289,12 @@ class MediaCrawler:
             v.title = title
             v.year = parsed[id(v)][1] or year
             v.is_series = is_series
-        # Series last without a year: TMDB matches their year exactly (first air date)
-        candidates = [(title, year), (file_title, file_year or year)] + ([(title, None)] if is_series else [])
+        # Then without a number inside the title ("Alien 04 Resurrection": "Alien Resurrection",
+        # "Resurrection", "Alien"), only with a year to check the match against ("Film 2" would
+        # be "Film"); series last without a year: TMDB matches their year exactly
+        sequel = year and SEQUEL_NUMBER.match(title)
+        variants = [((t or '').strip(' -:'), year) for t in (f'{sequel[1]} {sequel[2] or ""}', sequel[2], sequel[1])] if sequel else []
+        candidates = [(title, year), (file_title, file_year or year), *variants] + ([(title, None)] if is_series else [])
         search_titles = list(dict.fromkeys(t for t in candidates if t[0]))
         return title, year, is_series, search_titles
 
