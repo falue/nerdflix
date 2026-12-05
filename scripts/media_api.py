@@ -87,7 +87,7 @@ USE_VIDEOTOOLBOX = os.environ.get("NERDFLIX_USE_VIDEOTOOLBOX", "0").strip().lowe
 VIDEOTOOLBOX_VIDEO_CODEC = "h264_videotoolbox"
 
 ALLOWED_VIDEO_EXTENSIONS = {
-    ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4", ".m4v", ".ts", ".mpeg", ".mpg"
+    ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".mp4", ".m4v", ".ts", ".mpeg", ".mpg", ".vob", ".m2ts", ".mts", ".3gp"
 }
 
 ALLOWED_SUBTITLE_EXTENSIONS = {

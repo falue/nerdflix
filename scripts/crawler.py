@@ -52,6 +52,8 @@ EXTRA_SIZE = 0.1  # a movie's video under this share of its largest one is an ex
 SEASON_DIR = re.compile(r'(?:^|[^a-z0-9])(?:season|series|staffel|s)[\s._-]*(\d{1,2})(?:$|[^0-9])', re.I)
 EPISODE_NUMBER = re.compile(r'(?:^|[^a-z0-9])(?:episode|ep)[\s._-]*(\d{1,3})(?:$|[^0-9])', re.I)
 SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
+# Disc structures (a movie in many pieces next to menus): not read yet, the files inside are skipped
+DISC_FOLDERS = ('VIDEO_TS', 'BDMV')
 PARTS = re.compile(r'(?:^|[^a-z0-9])(?:cd|dis[ck]|part|pt)[\s._-]*\d', re.I)  # one movie split into files
 # Folder names: "(1999" wins over a bare year, which must not start the name ("2001 A Space Odyssey (1968)")
 PAREN_YEAR = re.compile(r'\(((?:19|20)\d{2})(?!\d)')
@@ -237,6 +239,8 @@ class MediaCrawler:
         files still being copied are left out."""
         video_files, subtitle_files = [], []
         for file_path in directory.rglob('*'):
+            if any(part.upper() in DISC_FOLDERS for part in file_path.relative_to(directory).parts[:-1]):
+                continue
             if file_path.is_file() and not copying(file_path):
                 if self.is_video_file(file_path.name):
                     video_file = self.create_video_file(file_path)

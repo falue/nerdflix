@@ -32,6 +32,10 @@ video_formats:
   - mpg
   - mpeg
   - 3gp
+  - vob
+  - m2ts
+  - mts
+  - ts
 
 # Subtitle formats
 subtitle_formats:

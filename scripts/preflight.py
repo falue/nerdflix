@@ -21,11 +21,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from scripts import sources
-from scripts.crawler import EPISODE_NUMBER, PARTS, SEASON_DOT_EPISODE, MediaCrawler, copy_in_progress
+from scripts.crawler import DISC_FOLDERS, EPISODE_NUMBER, PARTS, SEASON_DOT_EPISODE, MediaCrawler, copy_in_progress
 
 # Video formats the scan does not read, with what to do (by file extension)
 UNSUPPORTED = {
-    **dict.fromkeys(('vob', 'iso', 'img', 'm2ts', 'mts', 'ts'), 'DVD or Blu-ray files are not supported: convert them to one MKV or MP4 file (e.g. with HandBrake)'),
+    **dict.fromkeys(('iso', 'img'), 'disc images are not supported: convert them to one MKV or MP4 file (e.g. with MakeMKV or HandBrake)'),
     **dict.fromkeys(('rmvb', 'rm', 'divx', 'ogm'), 'this video format is not supported: convert it to MKV or MP4'),
     **dict.fromkeys(('rar', 'zip', '7z'), 'packed in an archive: unpack it'),
 }
@@ -140,6 +140,8 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
 
 
 def _missing_video_reason(folder: Path) -> str:
+    if any((folder / name).is_dir() for name in DISC_FOLDERS):
+        return 'DVD or Blu-ray disc folder (VIDEO_TS, BDMV) is not supported: convert it to one MKV or MP4 file (e.g. with MakeMKV or HandBrake)'
     extensions = sorted({p.suffix.lower().lstrip('.') for p in folder.rglob('*') if p.is_file() and not p.name.startswith('.')} - {''})
     if not extensions:
         return 'empty folder'
@@ -155,18 +157,20 @@ def _probe(path: Path, health: bool):
 
 def _video_health(path: Path):
     """None, or the first error from reading every packet (finds cut off and damaged
-    files) and decoding a few pictures at 5 points. Damage inside a picture is only
-    found at those points; decoding everything would take minutes per file."""
+    files) and decoding the keyframes of 2 seconds at 5 points. Damage inside a picture
+    is only found there; decoding everything would take minutes per file."""
     def first_error(*command):
         result = subprocess.run(command, capture_output=True, text=True)
-        # Without the "[matroska @ 0x...] " in front
-        return next((re.sub(r'^(\[[^]]*\] )+', '', line) for line in result.stderr.splitlines() if line.strip()), None), result.stdout
+        # Not from the null output ("[null @ 0x...]": e.g. VOB timestamps), without the "[matroska @ 0x...] " in front
+        return next((re.sub(r'^(\[[^]]*\] )+', '', line) for line in result.stderr.splitlines()
+                     if line.strip() and not line.startswith('[null @')), None), result.stdout
     error, _ = first_error('ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-map', '0', '-c', 'copy', '-f', 'null', '-')
     if error:
         return error
     _, duration = first_error('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(path))
-    intervals = ','.join(f'{float(duration or 0) * p:.1f}%+#3' for p in (0, .25, .5, .75, .97))
-    error, _ = first_error('ffprobe', '-v', 'error', '-select_streams', 'v:0', '-read_intervals', intervals,
+    intervals = ','.join(f'{float(duration or 0) * p:.1f}%+2' for p in (0, .25, .5, .75, .97))
+    # Keyframes only: files without an index (MPEG-TS, VOB) start reading between keyframes
+    error, _ = first_error('ffprobe', '-v', 'error', '-skip_frame', 'nokey', '-select_streams', 'v:0', '-read_intervals', intervals,
                            '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', str(path))
     return error
 
