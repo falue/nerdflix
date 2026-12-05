@@ -210,11 +210,16 @@ class MediaLibrary {
         window.location.href = window.TvMode?.on && !info ? `${page}#play` : page;
     }
 
+    // Letter button of a title: its first letter (accents dropped), "0" for a digit, else "#"
+    letterOf(title) {
+        const ch = title.trim().charAt(0).normalize('NFD').charAt(0).toLowerCase();
+        return /[a-z]/.test(ch) ? ch : /\d/.test(ch) ? '0' : '#';
+    }
+
     markAvailableLetters() {
         const available = new Set();
         document.querySelectorAll('.media-item .media-title').forEach(el => {
-            const ch = (el.getAttribute('title') || '').trim().charAt(0).toLowerCase();
-            if (ch) available.add(ch);
+            available.add(this.letterOf(el.getAttribute('title') || ''));
         });
         document.querySelectorAll('.filters.letters .letter').forEach(btn => {
             const ch = (btn.textContent || '').trim().charAt(0).toLowerCase();
@@ -593,8 +598,7 @@ class MediaLibrary {
             if (ok && watched === 'watched' && !isWatched) ok = false;
             if (ok && query) {
                 if (startsWith) {
-                    // For letter filtering, check if title starts with the letter
-                    ok = itemTitle.startsWith(query);
+                    ok = this.letterOf(itemTitle) === query;
                 } else {
                     // For regular search, calculate relevance score
                     const titleMatch = itemTitle.includes(query);

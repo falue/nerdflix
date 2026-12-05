@@ -66,32 +66,10 @@
     </div>
 
     <div class="filters letters">
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('a')">A</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('b')">B</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('c')">C</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('d')">D</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('e')">E</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('f')">F</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('g')">G</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('h')">H</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('i')">I</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('j')">J</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('k')">K</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('l')">L</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('m')">M</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('n')">N</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('o')">O</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('p')">P</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('q')">Q</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('r')">R</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('s')">S</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('t')">T</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('u')">U</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('v')">V</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('w')">W</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('x')">X</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('y')">Y</button>
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('z')">Z</button>
+        {# "#": anything but a letter or digit, "0": digits #}
+        {% for letter in '#0abcdefghijklmnopqrstuvwxyz' %}
+        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('{{ letter }}')">{{ letter|upper }}</button>
+        {% endfor %}
     </div>
 </div>
 
