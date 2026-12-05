@@ -113,6 +113,11 @@ def _tmdb_image(url: Optional[str], size: str = 'original') -> Optional[str]:
     return url if url.startswith('http') else f"https://image.tmdb.org/t/p/{size}{url}"
 
 
+def _same_title(a, b) -> bool:
+    """Equal titles, case and punctuation ignored"""
+    return re.sub(r'\W', '', (a or '').casefold()) == re.sub(r'\W', '', (b or '').casefold())
+
+
 def _names(items) -> List[str]:
     """Names from a list of strings or {'name': ...} dicts."""
     return [i.get('name') if isinstance(i, dict) else str(i) for i in items or [] if i and (not isinstance(i, dict) or i.get('name'))]
@@ -424,13 +429,12 @@ class MetadataManager:
         if not self.tmdb:
             return None
 
-        def same(a, b):
-            return re.sub(r'\W', '', (a or '').casefold()) == re.sub(r'\W', '', (b or '').casefold())
+        def exact(result):
+            return _same_title(title, result.get('title')) or _same_title(title, result.get('original_title'))
 
         def fits(result):
             released = str(result.get('release_date') or '')[:4]
-            return (not year or (released.isdigit() and abs(int(released) - year) <= 1)
-                    or same(title, result.get('title')) or same(title, result.get('original_title')))
+            return not year or (released.isdigit() and abs(int(released) - year) <= 1) or exact(result)
 
         cache_key = f"movie_{title}_{year or ''}"
         if not force_refresh:
@@ -447,8 +451,10 @@ class MetadataManager:
                     'api_key': self.tmdb.api_key, 'language': self.tmdb.language, 'query': title, 'year': search_year})
                 response.raise_for_status()
                 results = response.json().get('results') or []
-                # By year: the best result only; without (last): any with exactly this title
-                result = next((r for r in (results[:1] if search_year else results) if fits(r)), None)
+                # By year: the best result only; without: one with exactly this title first
+                # (TMDB ranks the more popular "Hilda Hurricane" before "Hilda")
+                result = next((r for r in (results[:1] if search_year else sorted(results, key=lambda r: not exact(r)))
+                               if fits(r)), None)
                 if result:
                     movie_dict = {key: result.get(key) for key in ('id', 'title', 'original_title', 'release_date',
                                   'poster_path', 'backdrop_path', 'overview', 'vote_average', 'vote_count')}
@@ -1118,15 +1124,19 @@ class MetadataManager:
         cache_key = f"tv_search_{title}_{year or ''}"
         try:
             cached = None if force_refresh else self.load_from_cache('tmdb', cache_key)
-            if cached and cached.get('id'):
-                tmdb_id = cached['id']
+            earlier = (cached or {}).get('id')
+            # Without a year, picks made before exact names came first are searched again
+            if earlier and (year or cached.get('by_name')):
+                tmdb_id = earlier
             elif not force_refresh and self._is_recent_miss(cache_key):
                 return None
             else:
-                # Search for series
-                from tmdbv3api import TV
-                tv = TV()
-                search_results = tv.search(title)
+                try:
+                    search_results = TV().search(title)
+                except requests.ConnectionError:
+                    if not earlier:
+                        raise
+                    search_results = []  # Offline: keep the earlier pick
 
                 # Convert to list if it's an AsObj
                 results = list(search_results) if hasattr(search_results, '__iter__') else []
@@ -1134,12 +1144,19 @@ class MetadataManager:
                 # Filter by year if provided
                 if year:
                     results = [r for r in results if hasattr(r, 'first_air_date') and getattr(r, 'first_air_date', '').startswith(str(year))]
+                else:
+                    # One with exactly this name first (TMDB ranks "Hilda Hurricane" before "Hilda")
+                    results = sorted(results, key=lambda r: not (_same_title(title, getattr(r, 'name', ''))
+                                                                 or _same_title(title, getattr(r, 'original_name', ''))))
 
-                tmdb_id = getattr(results[0], 'id', None) if results else None
-                if not tmdb_id:
+                if results:
+                    tmdb_id = getattr(results[0], 'id', None)
+                    self.save_to_cache('tmdb', cache_key, {'id': tmdb_id, 'by_name': True})
+                elif earlier:
+                    tmdb_id = earlier
+                else:
                     self._save_miss(cache_key)
                     return None
-                self.save_to_cache('tmdb', cache_key, {'id': tmdb_id})
 
             details_data = self._fetch_series_tmdb_data(tmdb_id)
             if not details_data:
