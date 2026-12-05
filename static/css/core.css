@@ -551,6 +551,12 @@ body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
     text-align: center;
 }
 
+.split-note ul {
+    display: inline-block;
+    margin: 0 0 16px;
+    text-align: left;
+}
+
 /* Media file info: open / show / download a file */
 .file-actions {
     display: inline-flex;

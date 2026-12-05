@@ -62,7 +62,8 @@
             </div>
             {% if split %}
             <div class="split-note">
-                <p>This folder holds {{split|length}} films: {{split|join(', ')}}.</p>
+                <p>This folder holds {{split|length}} films. To make use of Nerdflix' system, each film must be in its own folder.</p>
+                <ul>{% for film in split %}<li>{{film}}</li>{% endfor %}</ul>
                 <button class="btn focusable" data-path="{{split_dir}}"
                         onclick="Preflight.split(this).then((folders) => folders && location.assign('/movies.html?recent=1'))">Split into folders on disk and update library</button>
             </div>
