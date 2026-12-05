@@ -531,6 +531,22 @@ body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
     flex: none;
 }
 
+.btn-sm {
+    height: 30px;
+}
+
+.btn-sm.btn-icon {
+    width: 30px;
+}
+
+/* Media file info: open / show / download a file */
+.file-actions {
+    display: inline-flex;
+    gap: 6px;
+    margin-left: 8px;
+    vertical-align: middle;
+}
+
 /* ===== Library: search & filters ===== */
 body > main {
     padding-top: var(--header-h);
