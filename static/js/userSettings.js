@@ -143,6 +143,13 @@
         if (_initCalled) return _readyPromise;
         _initCalled = true;
 
+        // ?user=<name>: a link from "Continue elsewhere" brings its user along
+        const url = new URL(location.href);
+        if (url.searchParams.has('user')) {
+            setUsername(url.searchParams.get('user'));
+            url.searchParams.delete('user');
+            history.replaceState(history.state, '', url);
+        }
         let username = getUsername();
 
         if (!username) {

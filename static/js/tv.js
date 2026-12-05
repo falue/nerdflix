@@ -233,12 +233,12 @@ const TvMode = {
         else this.play();
     },
 
-    // Pauses and shows a QR code that opens this title at the paused time on another device
+    // Pauses and shows a QR code that opens this title at the paused time, as the same user, on another device
     async handOver() {
         const video = this.video();
         if (document.fullscreenElement) await document.exitFullscreen();  // or the dialog opens behind it
         video.pause();
-        const seconds = Math.floor(video.currentTime);
+        const seconds = Math.floor(AllWebPlayer.currentTime(video));
         // A TV browser on the server itself knows only localhost: hand out the LAN address
         let origin = location.origin;
         if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
@@ -247,7 +247,7 @@ const TvMode = {
             if (ip) origin = `${location.protocol}//${ip}:${info.port}`;
         }
         const qr = qrcode(0, 'M');
-        qr.addData(`${origin}${location.pathname}?t=${seconds}`);
+        qr.addData(`${origin}${location.pathname}?${new URLSearchParams({ t: seconds, user: UserSettings.getUsername() })}`);
         qr.make();
         const modal = openModal(`Continue at ${this.formatTime(seconds)}`, `
             <div class="handover">${qr.createImgTag(8, 2, 'QR code')}
