@@ -13,9 +13,11 @@ knows where a source lives on disk. The default sources have the ids
 media/<kind>/... layout.
 """
 
+import functools
 import json
 import os
 import re
+import socket
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -160,6 +162,20 @@ def resolve(virtual_path: str) -> Path:
     if candidate != source.real and not candidate.startswith(source.real + os.sep):
         raise ValueError('path escapes its source')
     return Path(candidate)
+
+
+@functools.lru_cache
+def place(path: str) -> str:
+    """A folder for people, by its drive: "FatBastard/…/Series", "Macintosh HD/…/series"."""
+    folder = Path(os.path.realpath(path))
+    mount = folder
+    while not os.path.ismount(mount):
+        mount = mount.parent
+    # The startup drive: its name from /Volumes (macOS), else this computer's
+    drive = mount.name or next((v.name for v in Path('/Volumes').glob('*') if os.path.realpath(v) == '/'),
+                               socket.gethostname().split('.')[0])
+    inside = folder.relative_to(mount).parts
+    return '/'.join([drive, *(['…'] if len(inside) > 1 else []), *inside[-1:]])
 
 
 def kind_of(media_dir) -> Optional[str]:
