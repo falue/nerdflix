@@ -276,7 +276,8 @@
                         <small class="setting-help">Posters, plots, cast and similar titles. Free at themoviedb.org (account settings, API). Titles found without a key get their info on the next "Update library".</small>
                     </div>
                     <div class="setting-control key-control">
-                        <input type="text" id="tmdb_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                        <input type="text" id="tmdb_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+                        <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" class="btn focusable get-key">Get one</a>
                         <button type="button" onclick="checkApiKey('tmdb', this)" class="btn focusable">Check</button>
                     </div>
                 </div>
@@ -286,7 +287,8 @@
                         <small class="setting-help">For "Get new subtitles…" in the player. Free at opensubtitles.com (API consumers).</small>
                     </div>
                     <div class="setting-control key-control">
-                        <input type="text" id="opensubtitles_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
+                        <input type="text" id="opensubtitles_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+                        <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener" class="btn focusable get-key">Get one</a>
                         <button type="button" onclick="checkApiKey('opensubtitles', this)" class="btn focusable" title="Logs in with the key, username and password below">Check</button>
                     </div>
                 </div>

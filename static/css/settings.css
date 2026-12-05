@@ -132,10 +132,17 @@
     gap: 8px;
 }
 
-/* API key input with its Check button */
+/* API key input with its Check button; "Get one" while it is empty */
 .key-control {
     flex: 1 1 300px;
     max-width: 520px;
+}
+.get-key {
+    flex: none;
+    white-space: nowrap;
+}
+.key-control:has(.api-key:not(:placeholder-shown)) .get-key {
+    display: none;
 }
 
 .setting-input {
