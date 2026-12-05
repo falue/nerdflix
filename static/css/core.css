@@ -862,9 +862,35 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
     white-space: nowrap;
 }
 
-.media-item.watched .media-status::after,
-.episode-link.watched .media-status::after {
-    content: '✓ Watched';
+/* Watched: a corner triangle with a check on the poster or episode image */
+.episode-link {
+    position: relative;
+}
+
+.media-item.watched::after,
+.episode-link.watched::after {
+    content: '✓';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 30px;
+    height: 30px;
+    padding: 2px 4px 0 0;
+    box-sizing: border-box;
+    text-align: right;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    background: var(--accent);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    border-top-right-radius: 6px;
+    pointer-events: none;
+    transition: transform .25s ease;
+}
+
+.media-item.watched:hover::after {
+    transform: translateY(-3px);
 }
 
 .media-director {
