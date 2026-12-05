@@ -22,8 +22,8 @@
         {% if is_episode_page %}
         <nav class="breadcrumb" aria-label="Breadcrumb">
             <a href="/media/series/{{media_id|urlencode}}/index.html" class="season-nav-link focusable">{{title}}</a><span>›</span>
-            <span>{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</span><span>›</span>
-            <span>{% if current_season == 0 %}Extra {{current_episode}}{% else %}Episode {{current_episode}}{% endif %}</span>
+            {% if current_season == 0 %}<span>Extras</span>
+            {% else %}<span>Season {{current_season}}</span><span>›</span><span>Episode {{current_episode}}</span>{% endif %}
         </nav>
         <div class="page-title-row">
             <h1 class="page-title">{{current_episode_title or title}}<span id="episode-title"></span></h1>
