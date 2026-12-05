@@ -1645,6 +1645,7 @@ body.smart-tv:not(.tv-watch) .video-container {
     font: inherit;
     font-size: 15px;
     cursor: pointer;
+    transition: bottom .2s;
 }
 
 .allWebPlayer-container > .segment-button[hidden] {
@@ -1676,6 +1677,11 @@ body.smart-tv:not(.tv-watch) .video-container {
 
 .allWebPlayer-container.is-filled:has(> .watch-actions) > .segment-button {
     bottom: 10em;
+}
+
+/* Down to the bottom while the controls are hidden */
+.allWebPlayer-container.is-fullscreen:has(> .controls:not(.is-visible)) > .segment-button {
+    bottom: 2em;
 }
 
 /* ===== Responsive ===== */

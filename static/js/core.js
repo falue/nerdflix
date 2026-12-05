@@ -442,7 +442,7 @@ class MediaLibrary {
         mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
         this.restoreOriginalOrder();
         const progress = this.getProgressData();
-        const done = (key) => progress[key]?.watched || progress[key]?.percentage >= 95;
+        const done = (key) => progress[key]?.watched;
         const shown = [];  // [card, lastUpdated]
         mediaGrid.querySelectorAll('.media-item').forEach((item) => {
             item.style.display = 'none';
@@ -615,7 +615,7 @@ class MediaLibrary {
             if (ok && watched === 'watched' && !isWatched) ok = false;
             if (ok && watched === 'in_progress') {
                 const progressPercent = parseInt(item.querySelector('.progress-bar-item')?.style.width?.replace('%', '') || '0');
-                if (progressPercent <= 0 || progressPercent >= 95) ok = false;
+                if (progressPercent <= 0 || isWatched) ok = false;
             }
             if (ok && query) {
                 if (startsWith) {
@@ -715,8 +715,9 @@ class MediaLibrary {
     }
     
     
-    saveProgress(mediaId, currentTime, duration) {
-        const aboutFinished = Math.round((currentTime / duration) * 100) >= 95;
+    // Finished at the credits (TheIntroDB), else at 95%
+    saveProgress(mediaId, currentTime, duration, credits) {
+        const aboutFinished = credits ? currentTime >= credits : Math.round((currentTime / duration) * 100) >= 95;
         const progress = {
             percentage: Math.round((currentTime / duration) * 100),
             timeWatched: Math.floor(currentTime),  // never past the end of the file
@@ -896,7 +897,7 @@ class MediaLibrary {
     
     isWatched(mediaId) {
         const progress = this.getMediaProgress(mediaId);
-        return progress.watched === true || progress.percentage >= 95;
+        return progress.watched === true;
     }
     
     showNotification(message) {
@@ -957,7 +958,7 @@ class MediaLibrary {
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;
         if (ok && filters.watched === 'in_progress') {
             const progressPercent = parseInt(progressBar?.style.width?.replace('%', '') || '0');
-            if (progressPercent <= 0 || progressPercent >= 95) ok = false;
+            if (progressPercent <= 0 || isWatched) ok = false;
         }
         if (ok && filters.query) {
             ok = itemSearch.includes(filters.query);

@@ -40,10 +40,10 @@ const Segments = {
                 return;
             }
             if (skip) this.show(skip, inIntro);
-            const credits = action !== 'none' && t >= segments.credits;
+            const credits = action !== 'none' && t >= segments.credits + settings.creditsDelay;
             if (credits === inCredits) return;
             inCredits = credits;
-            if (action === 'controls') AllWebPlayer.pinControls(video, credits);
+            if (action === 'controls' && credits) AllWebPlayer.showControls(video);
             if (next) this.show(next, credits);
             if (action === 'auto' && credits) {
                 // A bar fills the button while it counts down

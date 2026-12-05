@@ -120,6 +120,12 @@
                         <option value="auto">Continue to the next episode</option>
                     </select>
                 </div>
+                <div class="setting-row" data-requires="creditsAction!=none">
+                    <div class="setting-text">
+                        <label for="creditsDelay">Delay after the credits start</label>
+                    </div>
+                    <div class="setting-control"><input type="number" id="creditsDelay" min="0" max="120" value="3" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
+                </div>
                 <div class="setting-row" data-requires="creditsAction=auto">
                     <div class="setting-text">
                         <label for="creditsCountdown">Countdown to the next episode</label>
@@ -679,12 +685,12 @@
         
         
         // Rows that only matter while a switch is on (data-requires="<switch id>")
-        // or a select has a value (data-requires="<select id>=<value>")
+        // or a select has (not) a value (data-requires="<select id>=<value>" / "<select id>!=<value>")
         function updateDependentRows() {
             document.querySelectorAll('[data-requires]').forEach((row) => {
-                const [id, value] = row.dataset.requires.split('=');
+                const [, id, not, value] = row.dataset.requires.match(/^(\w+)(?:(!?)=(.*))?$/);
                 const control = document.getElementById(id);
-                row.hidden = value ? control.value !== value : !control.checked;
+                row.hidden = value === undefined ? !control.checked : (control.value === value) !== !not;
             });
         }
 
@@ -703,6 +709,7 @@
                 autoSkipIntros: !!document.getElementById('autoSkipIntros').checked,
                 creditsAction: document.getElementById('creditsAction').value,
                 creditsCountdown: Math.max(1, parseInt(document.getElementById('creditsCountdown').value, 10) || 10),
+                creditsDelay: Math.max(0, parseInt(document.getElementById('creditsDelay').value, 10) || 0),
                 stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 4500,
                 enableScreensaver: !!document.getElementById('enableScreensaver').checked,
                 screensaverDelay: Number.isFinite(screensaverDelayRaw) && screensaverDelayRaw >= 1 ? screensaverDelayRaw : 30,
@@ -741,6 +748,7 @@
             document.getElementById('autoSkipIntros').checked = !!settings.autoSkipIntros;
             document.getElementById('creditsAction').value = settings.creditsAction;
             document.getElementById('creditsCountdown').value = settings.creditsCountdown;
+            document.getElementById('creditsDelay').value = settings.creditsDelay;
             document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
             document.getElementById('enableScreensaver').checked = !!settings.enableScreensaver;
             document.getElementById('screensaverDelay').value = settings.screensaverDelay;

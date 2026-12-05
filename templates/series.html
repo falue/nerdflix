@@ -167,12 +167,12 @@
             window.mediaLibrary.clearProgress(window.currentMediaId);
             return;
         }
-        window.mediaLibrary.saveProgress(window.currentMediaId, currentTime, totalDuration);
+        window.mediaLibrary.saveProgress(window.currentMediaId, currentTime, totalDuration, mediaPlayerConfig.segments?.credits);
     }
 
     function mediaPlayerEnded() {
         console.log("Media ended");
-        // mediaPlayerTimeUpdate already "marks as watched" when progress reaches 100%
+        // mediaPlayerTimeUpdate already "marks as watched" at the credits or 95%
     }
 
     function mediaPlayerSelectSubtitleTrack({ nextSubtitleStream, nextSubtitleFile, selectedOption }) {

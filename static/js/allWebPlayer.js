@@ -2134,7 +2134,7 @@
     }
 
     setControlsVisible(video, true);
-    if (state.controlsHovered || state.controlsPinned) {
+    if (state.controlsHovered) {
       return;
     }
     state.hideControlsTimer = setTimeout(() => {
@@ -3181,13 +3181,10 @@
       const v = resolveVideoArg(video);
       return v ? getDisplayCurrentTime(v) : 0;
     },
-    // Pinned controls stay visible in fullscreen until unpinned
-    pinControls: (video, pinned) => {
+    // Shows the controls for the usual delay, as a mouse move does
+    showControls: (video) => {
       const v = resolveVideoArg(video);
-      const state = v && playerStates.get(v);
-      if (!state) return;
-      state.controlsPinned = pinned;
-      scheduleControlsHide(v);
+      if (v && playerStates.has(v)) scheduleControlsHide(v);
     },
     hideControls: (video) => {
       const v = resolveVideoArg(video);

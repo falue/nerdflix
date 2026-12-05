@@ -328,6 +328,20 @@
                             <span>{{file.subtitle_files|length}} available</span>
                         </div>
                         {% endif %}
+
+                        {% if segments and segments.intro and not file.extra %}
+                        <div>
+                            <span class="detail-label">Intro</span>
+                            <span>{{segments.intro[0]|format_time}} – {{segments.intro[1]|format_time}}</span>
+                        </div>
+                        {% endif %}
+
+                        {% if segments and segments.credits and not file.extra %}
+                        <div>
+                            <span class="detail-label">Credits</span>
+                            <span>from {{segments.credits|format_time}}</span>
+                        </div>
+                        {% endif %}
                     </div>
                     {% endfor %}
                     </div>
