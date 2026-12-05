@@ -809,6 +809,8 @@ class MediaLibraryApp:
         """Build the library (scan, fetch metadata and images); start transcoding if enabled"""
         print("Building library...")
         media_data = self.generator.build_library()
+        # Ends the progress shown in open pages (status pill, settings)
+        self.emit_status('idling', {'message': 'Library ready', 'libraryUpdated': True})
         if self.transcoder.enabled and media_data['media_items']:
             print("Starting transcoding manager...")
             self.transcoder.start()
