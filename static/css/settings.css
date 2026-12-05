@@ -13,7 +13,7 @@
 
 .settings-nav {
     position: sticky;
-    top: 24px;
+    top: var(--header-h);  /* where it starts: it never moves */
     display: flex;
     flex-direction: column;
     gap: 2px;
