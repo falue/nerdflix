@@ -7,6 +7,7 @@ Generates HTML pages from media data using Jinja2 templates
 import os
 import re
 import json
+import unicodedata
 import subprocess
 import time
 import threading
@@ -372,7 +373,7 @@ class HTMLGenerator:
                             local_info = (tmdb_to_local or {}).get(mid)
                             movies.append({
                                 'id': mid,
-                                'title': m.get('title'),
+                                'title': self._title_of(m),
                                 'release_date': m.get('release_date'),
                                 'local_info': local_info,
                                 'tmdb_kind': kind,  # 'movie' | 'series' for template links
@@ -415,7 +416,7 @@ class HTMLGenerator:
                     local_info = tmdb_to_local.get(mid) if tmdb_to_local else None
                     movies.append({
                         'id': mid,
-                        'title': m.get('title'),
+                        'title': self._title_of(m),
                         'release_date': m.get('release_date'),
                         'local_info': local_info,
                     })
@@ -451,7 +452,7 @@ class HTMLGenerator:
             release_date = getattr(md, 'release_date', None) or (str(it.year) if it.year else '')
             entry = {
                 'id': it_tmdb_id,
-                'title': getattr(md, 'title', None) or it.title,
+                'title': self._title_of(md, it.title),
                 'release_date': release_date,
                 'local_info': {
                     'title': it.title,
@@ -781,6 +782,15 @@ class HTMLGenerator:
         else:
             return f"{minutes}m"
     
+    def _title_of(self, data, fallback=None):
+        """Title of TMDB data (dict or metadata) in its original language or translated
+        (library setting); `fallback` without data"""
+        if not data:
+            return fallback
+        get = data.get if isinstance(data, dict) else lambda key: getattr(data, key, None)
+        original = self.store.original_titles and (get('original_title') or get('original_name'))
+        return original or get('title') or get('name') or fallback
+
     def _progress(self, step: str, n: int, total: int):
         """Build progress for the status line, at most twice a second"""
         now = time.monotonic()
@@ -929,7 +939,8 @@ class HTMLGenerator:
             # Process media item
             items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
 
-        items.sort(key=lambda x: x['title'])
+        # Accents next to their letter ("Á bout" with the A's), case ignored
+        items.sort(key=lambda x: unicodedata.normalize('NFD', x['title']).casefold())
         self._save_probe_cache({vf.path for item in all_media_items for vf in item.video_files})
 
         all_genres = {g for item in items for g in item.get('genres') or []}
@@ -1086,7 +1097,9 @@ class HTMLGenerator:
             str(item_id or ''),
             str(getattr(metadata, 'plot', '') if metadata else ''),
             str(getattr(metadata, 'tagline', '') if metadata else ''),
+            # Both languages, whichever the cards show
             str(getattr(metadata, 'original_title', '') if metadata else ''),
+            str(getattr(metadata, 'title', '') if metadata else ''),
             str(processed_director or ''),
             ", ".join([p['name'] for p in production_designers]),
         ]
@@ -1112,17 +1125,13 @@ class HTMLGenerator:
         search_parts.extend(_names(getattr(metadata, 'studios', []) if metadata else []))
         search_text = " ".join([p for p in search_parts if p]).lower()
 
-        # Build item data
-        # Use TMDB title if available, otherwise fall back to item title
-        display_title = getattr(metadata, 'title', None) if metadata else None
-        if not display_title:
-            display_title = item.title
-            
+        display_title = self._title_of(metadata, item.title)
+
         processed = {
             'id': item_id,
             'dir': item.path,  # title folder on disk (any source)
             'source': sources.locate(item.path)[0].id,
-            'title': display_title,  # Use TMDB title when available
+            'title': display_title,
             'year': display_year,
             'type': 'series' if item.is_series else 'movie',
             'is_series': item.is_series,
@@ -1212,7 +1221,7 @@ class HTMLGenerator:
                     for sim_item in similar_items:
                         # Handle both dict and object structures
                         sim_id = sim_item.get('id') if isinstance(sim_item, dict) else getattr(sim_item, 'id', None)
-                        sim_name = sim_item.get('name') if isinstance(sim_item, dict) else getattr(sim_item, 'name', None)
+                        sim_name = self._title_of(sim_item)
                         sim_first_air_date = sim_item.get('first_air_date') if isinstance(sim_item, dict) else getattr(sim_item, 'first_air_date', None)
                         
                         local_info = tmdb_to_local.get(sim_id) if tmdb_to_local and sim_id else None
@@ -1230,7 +1239,7 @@ class HTMLGenerator:
                     for sim_item in similar_items:
                         # Handle both dict and object structures
                         sim_id = sim_item.get('id') if isinstance(sim_item, dict) else getattr(sim_item, 'id', None)
-                        sim_title = sim_item.get('title') if isinstance(sim_item, dict) else getattr(sim_item, 'title', None)
+                        sim_title = self._title_of(sim_item)
                         sim_release_date = sim_item.get('release_date') if isinstance(sim_item, dict) else getattr(sim_item, 'release_date', None)
                         
                         local_info = tmdb_to_local.get(sim_id) if tmdb_to_local and sim_id else None

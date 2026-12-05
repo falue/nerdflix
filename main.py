@@ -220,18 +220,20 @@ class MediaLibraryApp:
                 for src in sources.all_sources()
             ])
 
-        @self.app.route('/api/kodi', methods=['GET'])
-        def get_kodi():
-            return jsonify({'enabled': get_store().kodi})
+        @self.app.route('/api/library-settings', methods=['GET'])
+        def get_library_settings():
+            return jsonify(self.generator.store.settings)
 
-        @self.app.route('/api/kodi', methods=['PUT'])
-        def put_kodi():
-            """Kodi/Jellyfin files in the media folders on or off; on writes them now (library update)."""
-            enabled = bool(request.get_json(force=True).get('enabled'))
-            get_store().set_kodi(enabled)
-            if enabled:
+        @self.app.route('/api/library-settings', methods=['PUT'])
+        def put_library_settings():
+            """Change {kodi_compatible?, original_titles?}. A library update follows when Kodi files
+            are switched on (writes them now) or the title language changes."""
+            changes = request.get_json(force=True)
+            store = self.generator.store  # the builds' instance; get_store() reads the file
+            store.save_settings(**changes)
+            if store.kodi and changes.get('kodi_compatible') or 'original_titles' in changes:
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
-            return get_kodi()
+            return get_library_settings()
 
         @self.app.route('/api/keys', methods=['GET'])
         def get_api_keys():

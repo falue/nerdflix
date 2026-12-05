@@ -312,12 +312,19 @@
                         <label for="kodiCompatible">Write Kodi / Jellyfin files</label>
                         <small class="setting-help">Also puts movie.nfo / tvshow.nfo, poster.jpg, fanart.jpg, episode thumbnails and downloaded subtitles into the media folders, so Kodi or Jellyfin show the same information. Switching it on updates the library right away; switching it off keeps the files already written.</small>
                     </div>
-                    <input type="checkbox" id="kodiCompatible" class="switch focusable" onchange="saveKodi(this)">
+                    <input type="checkbox" id="kodiCompatible" class="switch focusable" onchange="saveLibrarySetting(this, 'kodi_compatible')">
                 </div>
             </section>
 
             <section class="settings-section" id="library">
                 <h2>Library &amp; system</h2>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="originalTitles">Original titles</label>
+                        <small class="setting-help">Show and sort titles in their original language ("Le fabuleux destin d'Amélie Poulain"), else in English. Search finds both.</small>
+                    </div>
+                    <input type="checkbox" id="originalTitles" class="switch focusable" onchange="saveLibrarySetting(this, 'original_titles')">
+                </div>
                 <div class="setting-row setting-row-stack">
                     <div class="setting-text">
                         <span class="setting-label">Media sources</span>
@@ -964,7 +971,7 @@
             watchSources();
             setupSourceAdd();
             loadApiKeys();
-            loadKodi();
+            loadLibrarySettings();
             loadRoleSettings();
             generateKeyboardFields();
         });
@@ -1176,24 +1183,28 @@
             }
         }
 
-        // ===== KODI =====
+        // ===== LIBRARY SETTINGS (Kodi files, original titles) =====
         // Stored on the server (user/library_settings.json, scripts/store.py).
-        async function loadKodi() {
-            document.getElementById('kodiCompatible').checked = (await (await fetch('/api/kodi', { cache: 'no-store' })).json()).enabled;
+        async function loadLibrarySettings() {
+            const settings = await (await fetch('/api/library-settings', { cache: 'no-store' })).json();
+            document.getElementById('kodiCompatible').checked = settings.kodi_compatible;
+            document.getElementById('originalTitles').checked = settings.original_titles;
         }
 
-        async function saveKodi(input) {
-            const res = await fetch('/api/kodi', {
+        async function saveLibrarySetting(input, key) {
+            const res = await fetch('/api/library-settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ enabled: input.checked }),
+                body: JSON.stringify({ [key]: input.checked }),
             });
             if (!res.ok) {
                 input.checked = !input.checked;
                 showNotification('Saving failed', 'error');
                 return;
             }
-            showNotification(input.checked ? 'Kodi / Jellyfin files on; updating the library' : 'Kodi / Jellyfin files off', 'success');
+            const message = key === 'original_titles' ? (input.checked ? 'Original titles; updating the library' : 'English titles; updating the library')
+                : input.checked ? 'Kodi / Jellyfin files on; updating the library' : 'Kodi / Jellyfin files off';
+            showNotification(message, 'success');
         }
 
         // ===== MEDIA SOURCES =====

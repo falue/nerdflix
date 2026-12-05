@@ -34,16 +34,25 @@ class TitleStore:
         server = config.get('server') or {}
         self.root = Path(server.get('cache_root') or './cache') / 'library'
         try:
-            saved = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
+            self.settings = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
         except (FileNotFoundError, ValueError):
-            saved = {}
-        self.kodi = bool(saved.get('kodi_compatible', (config.get('metadata') or {}).get('kodi_compatible', True)))
+            self.settings = {}
+        self.settings.setdefault('kodi_compatible', bool((config.get('metadata') or {}).get('kodi_compatible', True)))
+        self.settings.setdefault('original_titles', True)  # titles in their original language, else in tmdb.language
 
-    def set_kodi(self, on: bool):
-        """The settings page switch; applies from the next write on."""
-        self.kodi = on
+    @property
+    def kodi(self) -> bool:
+        return self.settings['kodi_compatible']
+
+    @property
+    def original_titles(self) -> bool:
+        return self.settings['original_titles']
+
+    def save_settings(self, **changes):
+        """Settings page switches (keys of self.settings); apply from the next write or build on."""
+        self.settings.update({k: bool(v) for k, v in changes.items() if k in self.settings})
         SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        SETTINGS_FILE.write_text(json.dumps({'kodi_compatible': on}), encoding='utf-8')
+        SETTINGS_FILE.write_text(json.dumps(self.settings), encoding='utf-8')
 
     def dir(self, media_dir) -> Path:
         """Store folder of a title folder (or a subfolder of one)."""
