@@ -845,7 +845,7 @@ class MetadataManager:
                 'language': self.tmdb.language or 'en'
             }
             
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=15)
             if response.status_code == 200:
                 data = response.json()
                 self.save_to_cache('tmdb', cache_key, data)
@@ -1229,7 +1229,7 @@ class MetadataManager:
 
         cache_key = f"person_movies_{person_id}_{'_'.join(sorted(job_set))}"
         cached = self.load_from_cache('tmdb', cache_key)
-        if cached and 'original_title' in cached[0]:
+        if cached is not None and (not cached or 'original_title' in cached[0]):
             return cached
         cached = cached or []  # older cache without original titles: used if the download fails
 
@@ -1240,7 +1240,7 @@ class MetadataManager:
                 'api_key': self.tmdb.api_key,
                 'language': 'en-US',
             }
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=15)
             if response.status_code != 200:
                 print(f"TMDB person movie_credits API error for {person_id}: {response.status_code}")
                 return cached

@@ -33,6 +33,7 @@ from scripts import sources
 from scripts.store import get_store
 from scripts import user
 from scripts import updater
+from scripts import offline
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
     """Return display dimensions, factoring in the sample aspect ratio.
@@ -93,6 +94,8 @@ class HTMLGenerator:
         self._lock = threading.Lock()
         self.library = None  # set by build_library()
         self._segments_thread = None  # TheIntroDB download after a build
+        self._online_thread = None  # online part of the build (_update_online)
+        self._online_pending = False
         self.status_callback = None  # (status, details) for build progress, set by main.py
         self._progress_at = 0
         self.build_message = 'Reading the media folders'  # what the running build does (startup page)
@@ -815,12 +818,16 @@ class HTMLGenerator:
 
     def _progress(self, step: str, n: int, total: int):
         """Build progress for the startup page and the status line (at most twice a second),
-        with the downloads of this build (new titles, outdated TMDB data)"""
+        with the downloads of this build (new titles, outdated TMDB data). Stops the online
+        part when a new build is waiting."""
+        if self._online_pending and not offline.active():
+            raise _Superseded
         downloads = self.metadata_manager.downloads - self._downloads_at_start
         message = f'{step} {n}/{total}' + (f' · downloading from TMDB ({downloads} so far)' if downloads else '')
         self.build_message = message[0].upper() + message[1:]
         now = time.monotonic()
-        if self.status_callback and (n == total or now - self._progress_at >= .5):
+        # The online part shows up only once it downloads something
+        if self.status_callback and (offline.active() or downloads) and (n == total or now - self._progress_at >= .5):
             self._progress_at = now
             self.status_callback('generating', {'message': f'Updating library: {message}'})
 
@@ -876,15 +883,15 @@ class HTMLGenerator:
             self._progress('reading titles', n, len(all_media_items))
             print(f"Processing: {item.title}")
             
-            # Placeholder metadata (no TMDB match yet): retry the match, unless the
-            # user set a TMDB id, which always wins
+            # Placeholder metadata (no TMDB match yet): retry the match (searches that found
+            # nothing are repeated after metadata.cache_duration), unless the user set a TMDB id
             media_dir = Path(item.path)
             state = self.store.state(media_dir)
             if state.get('fallback') and state.get('tmdb_id'):
                 self.store.update_state(media_dir, fallback=None)
             if state.get('fallback') and not state.get('tmdb_id'):
                 print(f"Retrying TMDB match for {item.title}...")
-                retry_metadata = self._tmdb_match(item, force_refresh=True)
+                retry_metadata = self._tmdb_match(item)
 
                 if retry_metadata:
                     print(f"Found TMDB metadata for {item.title}")
@@ -916,7 +923,10 @@ class HTMLGenerator:
                 rematched = bool(tmdb_id) and state.get('match') not in (None, tmdb_id)
                 if rematched:
                     (self.store.dir(media_dir) / self.CUSTOM_POSTER).unlink(missing_ok=True)
-                if rematched or not (self.store.find(media_dir, 'poster.jpg') and self.store.find(media_dir, 'fanart.jpg')):
+                # Missing images; a fanart only if TMDB has one (else every build downloads again)
+                missing = not self.store.find(media_dir, 'poster.jpg') or (
+                    getattr(metadata, 'fanart_url', None) and not self.store.find(media_dir, 'fanart.jpg'))
+                if rematched or missing:
                     print(f"Downloading images for {item.title}...")
                     self.metadata_manager.save_metadata(metadata, item.path, replace_images=rematched)
                 if tmdb_id and state.get('match') != tmdb_id:
@@ -940,7 +950,8 @@ class HTMLGenerator:
 
             # Download missing subtitles from OpenSubtitles (movies only)
             preferred_langs = (self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de'])
-            download_enabled = bool(self.config.get('metadata', {}).get('download_subtitles', True))
+            # Not in the local build: a failed search would still count as searched
+            download_enabled = bool(self.config.get('metadata', {}).get('download_subtitles', True)) and not offline.active()
             if download_enabled and (not item.is_series):
                 if not self.subtitle_manager.opensubtitles_api_key:
                     if not warned_missing_os_key:
@@ -1313,31 +1324,60 @@ class HTMLGenerator:
     # ----- Library in memory, pages rendered on request -------------------------
 
     def build_library(self) -> Dict[str, Any]:
-        """(Re)scan the library and keep everything the pages need in memory.
-        Pages are rendered from it on request (render_page); nothing is written."""
+        """(Re)scan the library and keep everything the pages need in memory; pages are
+        rendered from it on request (render_page). Only from what is on disk, without
+        downloads (seconds, works offline); the online part follows in the background."""
+        self._online_pending = True  # also stops a running online part; it starts over after this
         with self._lock:
-            self.build_message = 'Reading the media folders'
-            self._downloads_at_start = self.metadata_manager.downloads
-            # Re-read roles + user role overrides so edits apply without a restart
-            self._role_settings_cache = None
-            media_data = self.load_media_data()
-            for item in media_data['media_items']:
-                if item['type'] == 'series':
-                    self._prepare_series(item)
-            # Swapped in one assignment, so requests see the old or the new library
-            self.library = {
-                'data': media_data,
-                'items': {(item['type'], item['id']): item for item in media_data['media_items']},
-                'search_index': json.dumps({item['id']: item['search_text'] for item in media_data['media_items']}),
-                'version': str(int(time.time())),  # cache-busting for static assets
-                'pages': {},                        # rendered HTML per path
-            }
-            self._attach_segments(media_data['media_items'])
-            print(f"Library ready: {len(media_data['media_items'])} items")
-            if not (self._segments_thread and self._segments_thread.is_alive()):
-                self._segments_thread = threading.Thread(target=self._fetch_segments, daemon=True)
-                self._segments_thread.start()
+            with offline.no_downloads():
+                media_data = self._build()
+            if self._online_thread is None:
+                self._online_thread = threading.Thread(target=self._update_online, daemon=True)
+                self._online_thread.start()
             return media_data
+
+    def _update_online(self) -> None:
+        """Intake, online part: the build again with downloads (new titles, missing images,
+        outdated TMDB data, subtitles). Shown only if something was downloaded."""
+        while True:
+            with self._lock:
+                if not self._online_pending:
+                    self._online_thread = None
+                    return
+                self._online_pending = False
+                downloads = self.metadata_manager.downloads
+                try:
+                    self._build()
+                except _Superseded:
+                    continue
+                if self.metadata_manager.downloads > downloads and self.status_callback:
+                    self.status_callback('idling', {'message': 'Library updated with new info from TMDB',
+                                                    'libraryUpdated': True})
+
+    def _build(self) -> Dict[str, Any]:
+        """One build (under self._lock): swaps in the new library."""
+        self.build_message = 'Reading the media folders'
+        self._downloads_at_start = self.metadata_manager.downloads
+        # Re-read roles + user role overrides so edits apply without a restart
+        self._role_settings_cache = None
+        media_data = self.load_media_data()
+        for item in media_data['media_items']:
+            if item['type'] == 'series':
+                self._prepare_series(item)
+        # Swapped in one assignment, so requests see the old or the new library
+        self.library = {
+            'data': media_data,
+            'items': {(item['type'], item['id']): item for item in media_data['media_items']},
+            'search_index': json.dumps({item['id']: item['search_text'] for item in media_data['media_items']}),
+            'version': str(int(time.time())),  # cache-busting for static assets
+            'pages': {},                        # rendered HTML per path
+        }
+        self._attach_segments(media_data['media_items'])
+        print(f"Library ready: {len(media_data['media_items'])} items{' (local)' if offline.active() else ''}")
+        if not (self._segments_thread and self._segments_thread.is_alive()):
+            self._segments_thread = threading.Thread(target=self._fetch_segments, daemon=True)
+            self._segments_thread.start()
+        return media_data
 
     @staticmethod
     def _segment_targets(items: List[Dict]):
@@ -1691,6 +1731,10 @@ class HTMLGenerator:
 
 
 # Served until the first library build finishes (server start)
+class _Superseded(Exception):
+    """The online part of a build stops: a new build is waiting."""
+
+
 LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Nerdflix</title><style>
 body{background:#0b0b0d;display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden}
 .status{color:#8d8b85;font:15px system-ui,sans-serif;min-height:1.2em;margin:0}

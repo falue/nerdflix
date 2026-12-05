@@ -94,7 +94,7 @@ media/
 **Best folder names:** Folder name `Movie Name (Year)` - TMDB uses this for matching. Name of the video file does not matter. Remove any additional information like resolution, codec, etc. for best matching.
 
 ## Data Generation
-The crawler scans the media folders and the generator fetches metadata for each movie/series and keeps the library in memory. Pages are rendered from it on request; the file watcher rebuilds it when files change (about 2 seconds).
+The crawler scans the media folders and the generator keeps the library in memory. Each build first uses only what is on disk (no downloads, a few seconds, works offline); then the same build runs again in the background with downloads (metadata and images for new titles, outdated TMDB data, subtitles), and its result is shown if something was downloaded. Pages are rendered from the library on request; the file watcher rebuilds it when files change (about 2 seconds).
 
 Nerdflix keeps its own data per title outside the media folders, in `cache/library/` (`server.cache_root` in `config.yaml`):
 ```
