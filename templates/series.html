@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions %}
+{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions, handover_button %}
 {% macro episode_card(episode, season, current=False) -%}
 {% set num = episode.get('episode', 1) %}
 <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{progress_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
@@ -99,6 +99,7 @@
                 {{ tv_play_buttons() }}
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
+                {{ handover_button() }}
             </div>
             {% else %}
             <div class="detail-actions">

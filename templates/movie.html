@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions %}
+{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions, handover_button %}
 <div class="detail-page">
     <div class="page-head">
         {% if current_extra %}
@@ -61,6 +61,7 @@
                 {{ tv_play_buttons() }}
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
+                {{ handover_button() }}
             </div>
             {% if split %}
             <div class="split-note">
