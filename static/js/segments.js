@@ -16,6 +16,14 @@ const Segments = {
 
         const skip = intro && this.button(container, 'Skip intro', () => AllWebPlayer.seek(video, intro[1]));
         const next = (action === 'next' || action === 'auto') && this.button(container, 'Next episode ▸', () => this.go(nextHref));
+        if (!skip && !next) return;
+        // The buttons sit just above the controls, however tall those are (CSS --controls-top)
+        const controls = container.querySelector(':scope > .controls');
+        const place = () => container.style.setProperty('--controls-top',
+            `${container.getBoundingClientRect().bottom - controls.getBoundingClientRect().top}px`);
+        const observer = new ResizeObserver(place);
+        observer.observe(container);
+        observer.observe(controls);
         let autoSkipped = false;
         let inCredits = false;
         let countdown = null;
