@@ -116,6 +116,12 @@ function seekBy(seconds, toSpeech = false) {
     window.AllWebPlayer.skipBy(v, seconds, toSpeech);
 }
 
+// The short seek of the arrow keys: direction -1 | 1
+function seekShort(direction) {
+    const settings = getPlayerSettings();
+    seekBy(direction * settings.shortSeek, settings.seekToSpeech);
+}
+
 function toggleCaptions() {
     const v = getPlayerElement();
     if (!v || !window.AllWebPlayer) return;
@@ -325,17 +331,11 @@ function setupGlobalKeyboardShortcuts() {
                 
                 // ===== VIDEO PLAYER ACTIONS =====
                 case 'seek_backward_short':
-                    if (hasVideoPlayer) {
-                        const settings = getPlayerSettings();
-                        seekBy(-settings.shortSeek, settings.seekToSpeech);
-                    }
+                    if (hasVideoPlayer) seekShort(-1);
                     break;
                     
                 case 'seek_forward_short':
-                    if (hasVideoPlayer) {
-                        const settings = getPlayerSettings();
-                        seekBy(settings.shortSeek, settings.seekToSpeech);
-                    }
+                    if (hasVideoPlayer) seekShort(1);
                     break;
                     
                 case 'seek_backward_long':
@@ -657,6 +657,8 @@ function setupScreensaverIdleTrigger() {
 document.addEventListener('DOMContentLoaded', function() {
     setupGlobalKeyboardShortcuts();
     setupScreensaverIdleTrigger();
+    // Fullscreen on touch: double tap left / right = short seek
+    document.addEventListener('awp:sidedoubletap', (e) => seekShort(e.detail.direction));
     const keymap = getKeymap();
     // console.log('🎹 Global keyboard controller initialized');
     // console.log('📋 Current keymap:', keymap);

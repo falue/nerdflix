@@ -2762,12 +2762,13 @@
         clearTimeout(videoClickTimer);
         videoClickTimer = null;
       }
-      // Fullscreen on touch: a double tap on the left or right third seeks 5s
+      // Fullscreen on touch: a double tap on the left or right third is left to the
+      // host page as 'awp:sidedoubletap' (detail.direction -1 | 1)
       if (lastPointerType === 'touch' && container.classList.contains('is-fullscreen')) {
         const box = video.getBoundingClientRect();
         const third = Math.floor(3 * (event.clientX - box.left) / box.width);
         if (third !== 1) {
-          skipBy(video, third < 1 ? -5 : 5);
+          video.dispatchEvent(new CustomEvent('awp:sidedoubletap', { bubbles: true, detail: { direction: third < 1 ? -1 : 1 } }));
           return;
         }
       }
