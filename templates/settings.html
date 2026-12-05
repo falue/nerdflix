@@ -94,6 +94,39 @@
                     </div>
                     <input type="checkbox" id="preferOriginalLanguage" class="switch focusable" onchange="savePlayerSettings()">
                 </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="skipIntroButton">Skip intro button</label>
+                        <small class="setting-help">Shown during intros. Intro and credits times come from TheIntroDB, downloaded with the library update; titles without an entry show nothing.</small>
+                    </div>
+                    <input type="checkbox" id="skipIntroButton" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
+                <div class="setting-row" data-requires="skipIntroButton">
+                    <div class="setting-text">
+                        <label for="autoSkipIntros">Always skip intros automatically</label>
+                        <small class="setting-help">Except on the first episode of a season.</small>
+                    </div>
+                    <input type="checkbox" id="autoSkipIntros" class="switch focusable" onchange="savePlayerSettings()">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="creditsAction">At the credits</label>
+                        <small class="setting-help">Movies show the player controls for the episode choices.</small>
+                    </div>
+                    <select id="creditsAction" class="setting-input focusable" onchange="savePlayerSettings()">
+                        <option value="none">Do nothing</option>
+                        <option value="controls">Show the player controls</option>
+                        <option value="next">Show a "Next episode" button</option>
+                        <option value="auto">Continue to the next episode</option>
+                    </select>
+                </div>
+                <div class="setting-row" data-requires="creditsAction=auto">
+                    <div class="setting-text">
+                        <label for="creditsCountdown">Countdown to the next episode</label>
+                        <small class="setting-help">Any key or click on the player stops it.</small>
+                    </div>
+                    <div class="setting-control"><input type="number" id="creditsCountdown" min="1" max="120" value="10" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">s</span></div>
+                </div>
                 <div class="btn-group">
                     <button onclick="resetPlayerSettings()" class="btn focusable">Reset to defaults</button>
                 </div>
@@ -644,38 +677,14 @@
         
         // ===== PLAYER SETTINGS FUNCTIONS =====
         
-        function getPlayerSettings() {
-            const defaults = {
-                shortSeek: 5,
-                seekToSpeech: true,
-                longSeek: 30,
-                controlsHideDelay: 2500,
-                stillsAutoAdvanceDelay: 4500,
-                enableScreensaver: true,
-                screensaverDelay: 30,
-                kenBurns: false,
-                libraryName: 'MEDIA LIBRARY',
-                tvDetection: 'smarttv',
-                displaySimilar: true,
-                blurSpoilers: true,
-                preferOriginalLanguage: true
-            };
-            
-            const saved = UserSettings.getItem('general_settings');
-            if (saved) {
-                try {
-                    return { ...defaults, ...JSON.parse(saved) };
-                } catch (e) {
-                    console.warn('Invalid player settings, using defaults');
-                }
-            }
-            return defaults;
-        }
         
         // Rows that only matter while a switch is on (data-requires="<switch id>")
+        // or a select has a value (data-requires="<select id>=<value>")
         function updateDependentRows() {
             document.querySelectorAll('[data-requires]').forEach((row) => {
-                row.hidden = !document.getElementById(row.dataset.requires).checked;
+                const [id, value] = row.dataset.requires.split('=');
+                const control = document.getElementById(id);
+                row.hidden = value ? control.value !== value : !control.checked;
             });
         }
 
@@ -685,10 +694,15 @@
             const stillsAutoAdvanceRaw = parseInt(document.getElementById('stillsAutoAdvanceDelay').value, 10);
             const screensaverDelayRaw = parseInt(document.getElementById('screensaverDelay').value, 10);
             const settings = {
+                ...getPlayerSettings(),
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
                 seekToSpeech: !!document.getElementById('seekToSpeech').checked,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
                 controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
+                skipIntroButton: !!document.getElementById('skipIntroButton').checked,
+                autoSkipIntros: !!document.getElementById('autoSkipIntros').checked,
+                creditsAction: document.getElementById('creditsAction').value,
+                creditsCountdown: Math.max(1, parseInt(document.getElementById('creditsCountdown').value, 10) || 10),
                 stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 4500,
                 enableScreensaver: !!document.getElementById('enableScreensaver').checked,
                 screensaverDelay: Number.isFinite(screensaverDelayRaw) && screensaverDelayRaw >= 1 ? screensaverDelayRaw : 30,
@@ -723,6 +737,10 @@
             document.getElementById('seekToSpeech').checked = !!settings.seekToSpeech;
             document.getElementById('longSeek').value = settings.longSeek;
             document.getElementById('controlsHideDelay').value = settings.controlsHideDelay;
+            document.getElementById('skipIntroButton').checked = !!settings.skipIntroButton;
+            document.getElementById('autoSkipIntros').checked = !!settings.autoSkipIntros;
+            document.getElementById('creditsAction').value = settings.creditsAction;
+            document.getElementById('creditsCountdown').value = settings.creditsCountdown;
             document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
             document.getElementById('enableScreensaver').checked = !!settings.enableScreensaver;
             document.getElementById('screensaverDelay').value = settings.screensaverDelay;

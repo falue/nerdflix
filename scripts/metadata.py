@@ -873,6 +873,42 @@ class MetadataManager:
         
         return None
     
+    # ===== TheIntroDB: intro and credits times, by TMDB id =====
+    INTRODB_URL = 'https://api.theintrodb.org/v4/media'
+    INTRODB_MAX_AGE = 14 * 86400  # s; stored answers (also "nothing known") are asked again after this
+    INTRODB_INTERVAL = 0.35       # s between requests; the anonymous limit is 30 per 10 s
+
+    def player_segments(self, key: str) -> Optional[Dict]:
+        """Stored times in seconds: {'intro': [start, end] | None, 'credits': start | None};
+        None when nothing is known."""
+        data = self.load_from_cache('introdb', key) or {}
+        intro = next((s for s in data.get('intro', []) if s.get('end_ms')), None)
+        credits = next((s['start_ms'] for s in data.get('credits', []) if s.get('start_ms')), None)
+        if not intro and not credits:
+            return None
+        return {
+            'intro': [(intro['start_ms'] or 0) / 1000, intro['end_ms'] / 1000] if intro else None,
+            'credits': credits / 1000 if credits else None,
+        }
+
+    def segments_stale(self, key: str) -> bool:
+        return self.load_from_cache('introdb', key, max_age=self.INTRODB_MAX_AGE) is None
+
+    def fetch_segments(self, key: str, params: Dict) -> bool:
+        """Store TheIntroDB's answer for a movie or episode. False when it can't be
+        asked now (offline, rate or usage limit); a stored older answer stays."""
+        try:
+            resp = requests.get(self.INTRODB_URL, params=params, timeout=15)
+        except requests.RequestException:
+            return False
+        if resp.status_code == 404:  # unknown title or no submissions yet
+            self.save_to_cache('introdb', key, {'miss': True})
+        elif resp.ok:
+            self.save_to_cache('introdb', key, resp.json())
+        else:
+            return False
+        return True
+
     def _parse_tmdb_episode(self, data: Dict) -> EpisodeMetadata:
         """Parse TMDB episode data into EpisodeMetadata"""
         return EpisodeMetadata(

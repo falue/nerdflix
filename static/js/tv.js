@@ -167,7 +167,8 @@ const TvMode = {
         const video = this.video();
         if (!video) return;  // a series overview has no player
         if (!this.on) {
-            if (this.handedOver) this.continueHere(video);
+            // A handed-over link or the credits' "Next episode" (#play)
+            if (this.handedOver || location.hash === '#play') this.continueHere(video);
             return;
         }
         AllWebPlayer.getState(video).container.append(document.querySelector('.watch-actions'));
@@ -181,7 +182,7 @@ const TvMode = {
         document.getElementById('tv-restart-button').style.display = resumeAt > 0 ? '' : 'none';
     },
 
-    // A handed-over link plays right away if the browser allows it; fullscreen
+    // Plays right away if the browser allows it; fullscreen
     // needs a user gesture, so the first tap anywhere enters it (and plays)
     continueHere(video) {
         video.play().catch(() => {});

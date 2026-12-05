@@ -2134,7 +2134,7 @@
     }
 
     setControlsVisible(video, true);
-    if (state.controlsHovered) {
+    if (state.controlsHovered || state.controlsPinned) {
       return;
     }
     state.hideControlsTimer = setTimeout(() => {
@@ -3175,6 +3175,19 @@
       if (!state) return;
       state.container.classList.toggle('is-filled', filled);
       syncFullscreenState(v);
+    },
+    // Media time in seconds (video.currentTime is offset while transcoding)
+    currentTime: (video) => {
+      const v = resolveVideoArg(video);
+      return v ? getDisplayCurrentTime(v) : 0;
+    },
+    // Pinned controls stay visible in fullscreen until unpinned
+    pinControls: (video, pinned) => {
+      const v = resolveVideoArg(video);
+      const state = v && playerStates.get(v);
+      if (!state) return;
+      state.controlsPinned = pinned;
+      scheduleControlsHide(v);
     },
     hideControls: (video) => {
       const v = resolveVideoArg(video);

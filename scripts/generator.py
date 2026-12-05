@@ -90,6 +90,7 @@ class HTMLGenerator:
         # Serializes library builds (watcher, websocket commands)
         self._lock = threading.Lock()
         self.library = None  # set by build_library()
+        self._segments_thread = None  # TheIntroDB download after a build
 
         try:
             with open(self.config_path, 'r') as f:
@@ -1267,8 +1268,53 @@ class HTMLGenerator:
                 'version': str(int(time.time())),  # cache-busting for static assets
                 'pages': {},                        # rendered HTML per path
             }
+            self._attach_segments(media_data['media_items'])
             print(f"Library ready: {len(media_data['media_items'])} items")
+            if not (self._segments_thread and self._segments_thread.is_alive()):
+                self._segments_thread = threading.Thread(target=self._fetch_segments, daemon=True)
+                self._segments_thread.start()
             return media_data
+
+    @staticmethod
+    def _segment_targets(items: List[Dict]):
+        """(cache key, TheIntroDB query, dict that shows the times) for each movie with
+        one main file and each episode outside season 0."""
+        for item in items:
+            tmdb_id = item.get('tmdb_id')
+            if not tmdb_id:
+                continue
+            if item['type'] == 'movie':
+                if sum(1 for vf in item['video_files'] if not vf.get('extra')) == 1:
+                    yield f"movie_{tmdb_id}", {'tmdb_id': tmdb_id}, item
+                continue
+            for vf in item['video_files']:
+                if vf.get('season') and vf.get('episode') is not None:
+                    query = {'tmdb_id': tmdb_id, 'season': vf['season'], 'episode': vf['episode']}
+                    yield f"tv_{tmdb_id}_{vf['season']}_{vf['episode']}", query, vf
+
+    def _attach_segments(self, items: List[Dict]) -> None:
+        """Intro/credits times from the TheIntroDB cache, as 'segments'."""
+        for key, _, target in self._segment_targets(items):
+            target['segments'] = self.metadata_manager.player_segments(key)
+
+    def _fetch_segments(self) -> None:
+        """Intake, online part: download missing and outdated TheIntroDB times for the
+        whole library, then show them on its pages. Stops at the first failure (offline)."""
+        manager = self.metadata_manager
+        fetched = 0
+        for key, query, _ in self._segment_targets(self.library['data']['media_items']):
+            if not manager.segments_stale(key):
+                continue
+            if not manager.fetch_segments(key, query):
+                print("TheIntroDB not reachable or limit reached; the rest follows with the next update")
+                break
+            fetched += 1
+            time.sleep(manager.INTRODB_INTERVAL)
+        if fetched:
+            library = self.library  # may be a newer build by now
+            self._attach_segments(library['data']['media_items'])
+            library['pages'].clear()
+            print(f"TheIntroDB: {fetched} titles/episodes updated")
 
     def _prepare_series(self, item: Dict):
         """Group a series' episodes by season with TMDB episode data and images."""
@@ -1430,6 +1476,7 @@ class HTMLGenerator:
             extras=extras,
             current_extra=extras[extra - 1] if extra else None,
             player_files=[extras[extra - 1]] if extra else [vf for vf in item['video_files'] if not vf.get('extra')],
+            segments=None if extra else item.get('segments'),
             media_id=item['id'],
             title=item['title'],
             year=item['year'],
@@ -1552,6 +1599,11 @@ class HTMLGenerator:
             current_episode=episode.get('episode', 1),
             current_episode_title=episode.get('title'),
             current_episode_description=episode.get('plot'),
+            # Player: intro/credits times; the next episode (same season, like the page's links)
+            segments={**episode['segments'],
+                      'nextHref': f"s{season:02d}e{episode.get('episode', 1) + 1:02d}.html"
+                      if any(ep.get('episode') == episode.get('episode', 1) + 1 for ep in season_episodes) else None,
+                      'firstOfSeason': episode is season_episodes[0]} if episode.get('segments') else None,
             video_poster_url=episode.get('thumb_url') or item.get('video_poster_url'),
             current_season_episodes=season_episodes,
             is_episode_page=True,

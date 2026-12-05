@@ -10,7 +10,14 @@ function getPlayerSettings() {
         seekToSpeech: true,
         longSeek: 30,
         controlsHideDelay: 2500,
+        skipIntroButton: true,
+        autoSkipIntros: false,      // except on the first episode of a season
+        creditsAction: 'none',      // none | controls | next | auto (next episode after a countdown)
+        creditsCountdown: 10,       // s, for creditsAction 'auto'
         stillsAutoAdvanceDelay: 4500,
+        enableScreensaver: true,
+        screensaverDelay: 30,
+        kenBurns: false,
         libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv',
         displaySimilar: true,

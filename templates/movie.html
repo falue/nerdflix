@@ -98,7 +98,7 @@
 {% if crew_by_job and crew_by_job.get('Director of Photography') %}
     {% set cinematographer = crew_by_job['Director of Photography'][0].name %}
 {% endif %}
-<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'cinematographer': cinematographer, 'subtitleLanguages': subtitle_language_names, 'preferredSubtitleLanguages': preferred_subtitle_languages}|tojson }}</script>
+<script id="media-player-config" type="application/json">{{ {'subtitleTracks': subtitle_tracks, 'originalLanguage': (original_language|default('', true)), 'title': title, 'year': year, 'segments': segments, 'cinematographer': cinematographer, 'subtitleLanguages': subtitle_language_names, 'preferredSubtitleLanguages': preferred_subtitle_languages}|tojson }}</script>
 <script>
     const mediaPlayerConfig = JSON.parse(document.getElementById('media-player-config').textContent);
     window.subtitleTracks = mediaPlayerConfig.subtitleTracks;
@@ -225,6 +225,7 @@
         });
         // Video gets found but without this it does not set tabindex:
         if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+        Segments.attach(AllWebPlayer.getVideo(), mediaPlayerConfig.segments);
         TvMode.playerReady();
     });
 </script>

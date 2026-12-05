@@ -88,33 +88,6 @@ function isTypingContext(element) {
            element.contentEditable === 'true' || element.isContentEditable;
 }
 
-function getPlayerSettings() {
-    const defaults = {
-        shortSeek: 5,
-        seekToSpeech: true,
-        longSeek: 30,
-        controlsHideDelay: 2500,
-        stillsAutoAdvanceDelay: 4500,
-        enableScreensaver: true,
-        screensaverDelay: 30,
-        kenBurns: false,
-        libraryName: 'MEDIA LIBRARY',
-        tvDetection: 'smarttv'
-    };
-    
-    const saved = window.UserSettings && window.UserSettings.isReady()
-        ? window.UserSettings.getItem('general_settings')
-        : null;
-    if (saved) {
-        try {
-            return { ...defaults, ...JSON.parse(saved) };
-        } catch (e) {
-            console.warn('Invalid player settings, using defaults');
-        }
-    }
-    return defaults;
-}
-
 // ===== VIDEO PLAYER SPECIFIC FUNCTIONS =====
 // The new allWebPlayer exposes an API on `window.AllWebPlayer` that handles
 // HLS bucket seeking, subtitle select sync, fullscreen class toggling, etc.
