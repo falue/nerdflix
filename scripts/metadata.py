@@ -55,6 +55,7 @@ class MovieMetadata:
     production_companies: List[str] = None
     production_countries: List[str] = None
     aspect_ratio: Optional[str] = None
+    collection: Optional[str] = None  # TMDB film series ("Alien Collection")
 
 
 @dataclass
@@ -485,6 +486,7 @@ class MetadataManager:
             return None
         
         cache_key = f"movie_details_{tmdb_id}"
+        cached = None  # also the answer when a refresh fails (offline)
         if not force_refresh:
             cached = self.load_from_cache('tmdb', cache_key)
             if cached:
@@ -497,6 +499,7 @@ class MetadataManager:
                     needs_refresh = (
                         any(isinstance(c, dict) and not c.get('id') for c in pcs)
                         or any(isinstance(c, dict) and not c.get('iso_3166_1') for c in pcc)
+                        or 'collection' not in cached
                     )
                     if not needs_refresh:
                         return cached
@@ -516,6 +519,7 @@ class MetadataManager:
                               'budget', 'revenue', 'tagline', 'homepage', 'status', 'imdb_id']:
                     if hasattr(details, attr):
                         details_dict[attr] = getattr(details, attr)
+                details_dict['collection'] = (getattr(details, 'belongs_to_collection', None) or {}).get('name')
                 # Handle genres
                 if hasattr(details, 'genres'):
                     details_dict['genres'] = []
@@ -594,7 +598,7 @@ class MetadataManager:
         except Exception as e:
             print(f"TMDB details error for {tmdb_id}: {e}")
         
-        return None
+        return cached
     
     def _parse_tmdb_movie(self, data: Dict) -> MovieMetadata:
         """Parse TMDB movie data into MovieMetadata"""
@@ -725,7 +729,8 @@ class MetadataManager:
             spoken_languages=spoken_languages,
             production_companies=production_companies,
             production_countries=production_countries,
-            aspect_ratio=aspect_ratio
+            aspect_ratio=aspect_ratio,
+            collection=data.get('collection'),
         )
     
     def _parse_tmdb_series(self, data: Dict) -> SeriesMetadata:

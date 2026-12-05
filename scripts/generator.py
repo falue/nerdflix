@@ -965,8 +965,12 @@ class HTMLGenerator:
             # Process media item
             items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
 
-        # Accents next to their letter ("Á bout" with the A's), case ignored
-        items.sort(key=lambda x: unicodedata.normalize('NFD', x['title']).casefold())
+        # Accents next to their letter ("Á bout" with the A's), case ignored. A film series
+        # (TMDB collection) sorts under its name, by release: Alien, Aliens, Alien³, ...
+        def sort_key(x):
+            name = x['collection'].removesuffix(' Collection') if x['collection'] else x['title']
+            return unicodedata.normalize('NFD', name).casefold(), x['release_date'] if x['collection'] else ''
+        items.sort(key=sort_key)
         self._save_probe_cache({vf.path for item in all_media_items for vf in item.video_files})
 
         all_genres = {g for item in items for g in item.get('genres') or []}
@@ -1162,6 +1166,8 @@ class HTMLGenerator:
             # The translated title below an original one (library setting)
             'title_translation': translated if self.store.show_translations and translated and translated != display_title else '',
             'year': display_year,
+            'collection': getattr(metadata, 'collection', None),
+            'release_date': getattr(metadata, 'release_date', None) or '',
             'type': 'series' if item.is_series else 'movie',
             'is_series': item.is_series,
             'added_at': getattr(item, 'added_at', None),
