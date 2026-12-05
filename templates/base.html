@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{title or "Media Library"}}</title>
+    <title>{% block page_title %}{{title or "Media Library"}}{% endblock %}</title>
     <link rel="stylesheet" href="/static/css/core.css?v={{version}}">
     <link rel="stylesheet" href="/static/css/stills.css?v={{version}}">
     <link rel="stylesheet" href="/static/css/allWebPlayer.css?v={{version}}">
@@ -147,11 +147,7 @@
             const settings = getPlayerSettings();
             const libraryName = settings ? settings.libraryName : 'Media Library';
             
-            // Update page title if it's the default
-            const currentTitle = document.title;
-            if (currentTitle === 'Media Library' || currentTitle === '{{title or "Media Library"}}') {
-                document.title = libraryName;
-            }
+            {% if not title %}document.title = libraryName;  // pages without a title of their own{% endif %}
             
             // Update header logo
             const logo = document.querySelector('.logo');

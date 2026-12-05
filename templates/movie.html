@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block page_title %}{% if current_extra %}{{current_extra.title}} · {% endif %}{{title}}{% endblock %}
+
 {% block extra_css %}
 <!-- <link rel="stylesheet" href="/static/vendor/videojs/video-js.min.css"> -->
 {% endblock %}

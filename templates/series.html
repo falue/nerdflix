@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block page_title %}{% if is_episode_page %}{% if current_season == 0 %}{{current_episode_title or "Extra " ~ current_episode}}{% else %}S{{ "%02d"|format(current_season) }}E{{ "%02d"|format(current_episode) }}{% if current_episode_title %} {{current_episode_title}}{% endif %}{% endif %} · {% endif %}{{title}}{% endblock %}
+
 {% block extra_css %}
 {% endblock %}
 
