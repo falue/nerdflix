@@ -321,14 +321,14 @@
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="originalTitles">Original titles</label>
-                        <small class="setting-help">Show and sort titles in their original language, else in English. Titles not written in Latin letters stay English. Search finds both.</small>
+                        <small class="setting-help">Show and sort titles in their original language, else in English. Search finds both.</small>
                     </div>
                     <input type="checkbox" id="originalTitles" class="switch focusable" onchange="saveLibrarySetting(this, 'original_titles')">
                 </div>
-                <div class="setting-row">
+                <div class="setting-row" data-requires="originalTitles">
                     <div class="setting-text">
-                        <label for="showTranslations">Show translated titles</label>
-                        <small class="setting-help">A second line with the English title below titles shown in another language.</small>
+                        <label for="showTranslations">Translated titles in second line</label>
+                        <small class="setting-help">The English title below titles in another language.</small>
                     </div>
                     <input type="checkbox" id="showTranslations" class="switch focusable" onchange="saveLibrarySetting(this, 'show_translations')">
                 </div>
@@ -1197,9 +1197,11 @@
             document.getElementById('kodiCompatible').checked = settings.kodi_compatible;
             document.getElementById('originalTitles').checked = settings.original_titles;
             document.getElementById('showTranslations').checked = settings.show_translations;
+            updateDependentRows();
         }
 
         async function saveLibrarySetting(input, key) {
+            updateDependentRows();
             const res = await fetch('/api/library-settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },

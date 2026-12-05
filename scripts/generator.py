@@ -805,15 +805,13 @@ class HTMLGenerator:
             return f"{minutes}m"
     
     def _title_of(self, data, fallback=None):
-        """Title of TMDB data (dict or metadata): the original one when it is in Latin letters
-        (library setting), else the translated one; `fallback` without data"""
+        """Title of TMDB data (dict or metadata): the original one (library setting), else the
+        translated one; `fallback` without data"""
         if not data:
             return fallback
         get = data.get if isinstance(data, dict) else lambda key: getattr(data, key, None)
         original = self.store.original_titles and (get('original_title') or get('original_name'))
-        if original and all(unicodedata.name(c, '').startswith('LATIN') for c in original if c.isalpha()):
-            return original
-        return get('title') or get('name') or fallback
+        return original or get('title') or get('name') or fallback
 
     def _progress(self, step: str, n: int, total: int):
         """Build progress for the startup page and the status line (at most twice a second),
