@@ -271,7 +271,12 @@ class MediaLibrary {
         this.filterBy((document.querySelector('.search-input')?.value || '').trim());
     }
 
-    // Number of active filters, on the TV "Filters" button
+    // TV and desktop with the search in the header: the filters show on demand
+    toggleFilters() {
+        document.querySelector('.search-section').classList.toggle('filters-open');
+    }
+
+    // Number of active filters, on the "Filters" button
     updateFilterCount() {
         const count = document.querySelector('.filter-count');
         if (count) count.textContent = Object.values(this.selectedFilters()).filter(Boolean).length || '';

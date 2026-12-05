@@ -51,10 +51,6 @@ const TvMode = {
         if (i >= 0 && i < cols.length) this.setCols(cols[i]);
     },
 
-    toggleFilters() {
-        document.querySelector('.search-section').classList.toggle('filters-open');
-    },
-
     async restoreFocus() {
         const folder = sessionStorage.getItem(this.FOCUS_KEY);
         if (!folder) return;

@@ -634,6 +634,69 @@ body > main {
     color: var(--muted);
 }
 
+/* Filters button: on TV, and on desktop with the search in the header */
+.filters-toggle {
+    display: none;
+}
+.smart-tv .filters-toggle {
+    display: inline-flex;
+}
+
+/* Desktop: the search bar sits in the header's empty .header-tools slot, its
+   filters open below it. Without anchor positioning it stays above the grid. */
+@supports (anchor-name: --a) {
+    @media (min-width: 1400px) {
+        body:not(.smart-tv) .header-content nav {
+            flex: none;
+        }
+        /* The other pages' header search */
+        body:not(.smart-tv):has(.search-section) #nav-search-container {
+            display: none;
+        }
+        body:not(.smart-tv) .header-tools {
+            flex: 1;
+            align-self: stretch;
+            anchor-name: --header-tools;
+        }
+        body:not(.smart-tv) .search-section {
+            position: fixed;
+            z-index: 100;
+            position-anchor: --header-tools;
+            top: anchor(top);
+            bottom: anchor(bottom);
+            left: anchor(left);
+            right: anchor(right);
+            display: flex;
+            align-items: center;
+            padding: 0;
+        }
+        body:not(.smart-tv) .search-bar {
+            flex: 1;
+        }
+        body:not(.smart-tv) .search-bar :is(.search-field, .btn) {
+            height: 44px;
+        }
+        body:not(.smart-tv) .filters-toggle {
+            display: inline-flex;
+        }
+        body:not(.smart-tv) .search-section:not(.filters-open) .filters:not(.letters) {
+            display: none;
+        }
+        body:not(.smart-tv) .search-section .filters:not(.letters) {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            width: max-content;
+            margin-top: 34px;
+            padding: 12px;
+            border: 1px solid var(--line-2);
+            border-radius: 16px;
+            background: var(--surface);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, .6);
+        }
+    }
+}
+
 /* A–Z rail, fixed on the right edge */
 .filters.letters {
     position: fixed;
