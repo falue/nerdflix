@@ -745,7 +745,7 @@ body:not(.smart-tv) .filters.letters {
     display: grid;
     place-items: center;
     width: 32px;
-    height: calc((100vh - var(--header-h) - 16px) / 26);
+    height: calc((100vh - var(--header-h) - 16px) / 28);
     max-height: 32px;
     min-height: 14px;
     padding: 0;
@@ -760,6 +760,11 @@ body:not(.smart-tv) .filters.letters {
 .filters .letter:hover {
     color: #fff;
     background: var(--surface-2);
+}
+
+/* The letter of the cards at the top of the screen */
+.filters .letter.current {
+    color: var(--accent);
 }
 
 .filters .letter.disabled {
@@ -786,6 +791,7 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
     display: flex;
     flex-direction: column;
     gap: 10px;
+    scroll-margin-top: calc(var(--header-h) + 16px);  /* letter rail: below the header */
     border-radius: 8px;
     cursor: pointer;
     position: relative;

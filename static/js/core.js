@@ -27,6 +27,7 @@ class MediaLibrary {
         this.loadUserProgress();
         this.initSearchAndFiltersFromUrl();
         this.markAvailableLetters();
+        this.trackLetter();
     }
     
     setupEventListeners() {
@@ -223,8 +224,7 @@ class MediaLibrary {
             available.add(this.letterOf(el.getAttribute('title') || ''));
         });
         document.querySelectorAll('.filters.letters .letter').forEach(btn => {
-            const ch = (btn.textContent || '').trim().charAt(0).toLowerCase();
-            if (!available.has(ch)) {
+            if (!available.has(btn.dataset.letter)) {
                 btn.classList.remove('focusable');
                 btn.classList.add('disabled');
                 btn.setAttribute('tabindex', '-1');
@@ -247,8 +247,49 @@ class MediaLibrary {
         this.applySearchAndFilters(filters);
     }
 
-    startsWith(letter) {
-        this.applySearchAndFilters({ q: letter, ...this.selectedFilters(), startsWith: true });
+    // Cards shown by the filters, in grid order
+    visibleCards() {
+        return [...document.querySelectorAll('.media-grid .media-item')].filter((card) => card.style.display !== 'none');
+    }
+
+    cardLetter(card) {
+        return this.letterOf(card.querySelector('.media-title')?.getAttribute('title') || '');
+    }
+
+    // Letter rail: scrolls to the first shown card with that letter
+    jumpToLetter(letter) {
+        const card = this.visibleCards().find((card) => this.cardLetter(card) === letter);
+        if (!card) return;
+        card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (window.TvMode?.on) card.focus({ preventScroll: true });
+    }
+
+    // Letter rail: highlights the letter of the first card below the header while scrolling
+    trackLetter() {
+        const buttons = document.querySelectorAll('.filters.letters .letter');
+        if (!buttons.length) return;
+        let pending = false;
+        const update = () => {
+            pending = false;
+            const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 0;
+            const cards = this.visibleCards();
+            // Cards are in rows from top to bottom: binary search for the first one not above the header
+            let lo = 0, hi = cards.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >> 1;
+                if (cards[mid].getBoundingClientRect().bottom > top) hi = mid;
+                else lo = mid + 1;
+            }
+            const letter = cards[lo] && this.cardLetter(cards[lo]);
+            buttons.forEach((btn) => btn.classList.toggle('current', btn.dataset.letter === letter));
+        };
+        const schedule = () => {
+            if (!pending) requestAnimationFrame(update);
+            pending = true;
+        };
+        document.addEventListener('scroll', schedule, { capture: true, passive: true });
+        window.addEventListener('resize', schedule);
+        schedule();
     }
 
     handleSearch() {
@@ -559,7 +600,7 @@ class MediaLibrary {
     }
 
     applySearchAndFilters(filters) {
-        const { q, type, genre, year, watched, source, startsWith } = filters;
+        const { q, type, genre, year, watched, source } = filters;
         if (q && !this.searchLoaded) {
             this.searchReady.then(() => this.applySearchAndFilters(filters));
             return;
@@ -572,7 +613,7 @@ class MediaLibrary {
         const query = (q || '').toLowerCase();
         // A ranked search orders all visible cards itself; anything else
         // starts from the original (alphabetic) order.
-        if (query && !startsWith) this.removeEpisodeClones();
+        if (query) this.removeEpisodeClones();
         else this.restoreOriginalOrder();
 
         const mediaItems = document.querySelectorAll('.media-item');
@@ -611,45 +652,41 @@ class MediaLibrary {
             }
             if (ok && watched === 'watched' && !isWatched) ok = false;
             if (ok && query) {
-                if (startsWith) {
-                    ok = this.letterOf(itemTitle) === query;
-                } else {
-                    // For regular search, calculate relevance score
-                    const titleMatch = itemTitle.includes(query);
-                    const altMatch = itemAlt.includes(query);
-                    const searchMatch = itemSearch.includes(query);
-                    ok = titleMatch || altMatch || searchMatch;
-                    if (ok) {
-                        // Shown titles starting with the query first, then other-language titles
-                        // starting with it, then other title matches, then the rest
-                        let score = itemTitle.startsWith(query) ? 10000 : itemAlt.startsWith(query) ? 5000
-                            : altMatch && !titleMatch ? 1000 : 0;
-                        if (titleMatch) {
-                            score += 1000; // Base score for title match
-                            // Bonus for exact word match (word boundary)
-                            const wordRegex = new RegExp(`\\b${query}\\b`, 'i');
-                            if (wordRegex.test(itemTitle)) {
-                                score += 500;
-                            }
-                            // Bonus for match at start of title
-                            if (itemTitle.startsWith(query)) {
-                                score += 300;
-                            }
-                            // Bonus for shorter titles (more precise match)
-                            score += Math.max(0, 200 - itemTitle.length);
-                            // Bonus for earlier match in title
-                            const titleIndex = itemTitle.indexOf(query);
-                            if (titleIndex >= 0) {
-                                score += Math.max(0, 100 - titleIndex);
-                            }
+                // For regular search, calculate relevance score
+                const titleMatch = itemTitle.includes(query);
+                const altMatch = itemAlt.includes(query);
+                const searchMatch = itemSearch.includes(query);
+                ok = titleMatch || altMatch || searchMatch;
+                if (ok) {
+                    // Shown titles starting with the query first, then other-language titles
+                    // starting with it, then other title matches, then the rest
+                    let score = itemTitle.startsWith(query) ? 10000 : itemAlt.startsWith(query) ? 5000
+                        : altMatch && !titleMatch ? 1000 : 0;
+                    if (titleMatch) {
+                        score += 1000; // Base score for title match
+                        // Bonus for exact word match (word boundary)
+                        const wordRegex = new RegExp(`\\b${query}\\b`, 'i');
+                        if (wordRegex.test(itemTitle)) {
+                            score += 500;
                         }
-                        // Bonus for earlier match in search text (director before cast, etc.)
-                        const searchIndex = itemSearch.indexOf(query);
-                        if (searchIndex >= 0) {
-                            score += Math.max(0, 50 - (searchIndex / 10));
+                        // Bonus for match at start of title
+                        if (itemTitle.startsWith(query)) {
+                            score += 300;
                         }
-                        item.dataset.searchPriority = score.toString();
+                        // Bonus for shorter titles (more precise match)
+                        score += Math.max(0, 200 - itemTitle.length);
+                        // Bonus for earlier match in title
+                        const titleIndex = itemTitle.indexOf(query);
+                        if (titleIndex >= 0) {
+                            score += Math.max(0, 100 - titleIndex);
+                        }
                     }
+                    // Bonus for earlier match in search text (director before cast, etc.)
+                    const searchIndex = itemSearch.indexOf(query);
+                    if (searchIndex >= 0) {
+                        score += Math.max(0, 50 - (searchIndex / 10));
+                    }
+                    item.dataset.searchPriority = score.toString();
                 }
             }
 
@@ -672,7 +709,7 @@ class MediaLibrary {
             });
             this.orderDirty = true;
             found = inProgress.length;
-        } else if (query && !startsWith) {
+        } else if (query) {
             // Sort visible items by search priority (title matches first)
             const mediaGridEl = document.querySelector('.media-grid');
             if (mediaGridEl) {

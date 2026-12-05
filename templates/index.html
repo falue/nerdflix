@@ -68,7 +68,7 @@
     <div class="filters letters">
         {# "#": anything but a letter or digit, "0": digits #}
         {% for letter in '#0abcdefghijklmnopqrstuvwxyz' %}
-        <button class="btn letter focusable" onclick="mediaLibrary.startsWith('{{ letter }}')">{{ letter|upper }}</button>
+        <button class="btn letter focusable" data-letter="{{ letter }}" onclick="mediaLibrary.jumpToLetter(this.dataset.letter)">{{ letter|upper }}</button>
         {% endfor %}
     </div>
 </div>
