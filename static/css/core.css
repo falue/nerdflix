@@ -1376,6 +1376,22 @@ details.data-section > summary:hover {
     border-bottom: 1px solid var(--line-2);
 }
 
+/* 3+ files: each folded under its name */
+.file-details > summary {
+    padding: 10px 0;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.file-details[open] > summary {
+    color: #fff;
+}
+
+.file-details > .file-block {
+    padding-bottom: 16px;
+}
+
 .file-block + .file-block {
     margin-top: 24px;
     padding-top: 24px;
@@ -1717,18 +1733,6 @@ body.smart-tv:not(.tv-watch) .video-container {
 
 .smart-tv .movie-details {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-}
-
-.smart-tv details.data-section > summary {
-    cursor: default;
-}
-
-.smart-tv details.data-section > summary::after {
-    content: none;
-}
-
-.smart-tv .section-body {
-    animation: none;
 }
 
 .smart-tv .list-filter {

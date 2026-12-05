@@ -176,6 +176,7 @@
                     <summary class="focusable">Media File Info</summary>
                     <div class="section-body">
                     {% for file in video_files %}
+                    {% if video_files|length > 2 %}<details class="file-details"><summary class="focusable">{{file.filename}}</summary>{% endif %}
                     <div class="info-rows file-block">
                         <div>
                             <span class="detail-label">Source File</span>
@@ -345,6 +346,7 @@
                         </div>
                         {% endif %}
                     </div>
+                    {% if video_files|length > 2 %}</details>{% endif %}
                     {% endfor %}
                     </div>
                 </details>

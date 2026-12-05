@@ -127,13 +127,6 @@ const TvMode = {
     initTitlePage() {
         // Episodes play, like posters
         document.querySelectorAll('.episode-link, .ep-nav').forEach((a) => { a.hash = 'play'; });
-        // Every section open, no collapsing; their name lists are read by scrolling
-        document.querySelectorAll('details.data-section').forEach((d) => {
-            d.removeAttribute('name');
-            d.open = true;
-            d.querySelector('summary').addEventListener('click', (e) => e.preventDefault());
-            d.querySelectorAll('.section-body .focusable').forEach((el) => el.classList.remove('focusable'));
-        });
         document.addEventListener('sn:willunfocus', (e) => this.scrollInstead(e));
         document.addEventListener('sn:navigatefailed', (e) => this.scrollInstead(e));
         window.addEventListener('popstate', () => this.applyMode());
