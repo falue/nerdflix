@@ -639,14 +639,14 @@ body > main {
     position: fixed;
     top: var(--header-h);
     bottom: 0;
-    right: 8px;
+    right: 2px;
     z-index: 50;
     flex-direction: column;
     flex-wrap: nowrap;
     justify-content: center;
     gap: 0;
     margin: 0;
-    padding: 8px 0;
+    padding: 8px 6px;  /* room for the focus outline, which overflow-y would clip */
     overflow-y: auto;
     transition: opacity .3s ease;
 }
@@ -896,6 +896,12 @@ body:has(.filters.letters) main .container {
     z-index: 1;
     transform: scale(1.15);
     transform-origin: center 200px;
+}
+
+/* TV: small enough to fit the screen below the search bar */
+.smart-tv .media-grid:is(.wheel-of-the-worst, .dice-confetti) {
+    grid-template-columns: repeat(auto-fit, 16%);
+    padding-top: 48px;  /* the winner is scaled up */
 }
 
 @keyframes diceShake {
@@ -1542,7 +1548,7 @@ body.smart-tv > main {
     color: var(--accent);
 }
 
-.smart-tv .media-grid:not(.library-view) {
+.smart-tv .media-grid:not(.library-view, .wheel-of-the-worst, .dice-confetti) {
     grid-template-columns: repeat(var(--tv-cols), minmax(0, 1fr));
     gap: 32px 20px;
 }

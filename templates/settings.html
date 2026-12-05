@@ -43,6 +43,15 @@
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
+                        <label for="tvCols">Posters per row in TV mode</label>
+                        <small class="setting-help">For this device; also under Filters in TV mode.</small>
+                    </div>
+                    <select id="tvCols" class="setting-input focusable" onchange="TvMode.setCols(Number(this.value))">
+                        {% for n in [8, 10, 12, 16] %}<option value="{{n}}">{{n}}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
                         <label for="displaySimilar">Show similar titles</label>
                         <small class="setting-help">"From director …" and "Viewers also watched" lists on movie and series pages. Which crew jobs appear there is set under Crew roles.</small>
                     </div>
@@ -755,6 +764,7 @@
             document.getElementById('kenBurns').checked = !!settings.kenBurns;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
+            document.getElementById('tvCols').value = localStorage.getItem(TvMode.COLS_KEY) || TvMode.DEFAULT_COLS;
             document.getElementById('displaySimilar').checked = !!settings.displaySimilar;
             document.getElementById('blurSpoilers').checked = !!settings.blurSpoilers;
             document.getElementById('preferOriginalLanguage').checked = !!settings.preferOriginalLanguage;

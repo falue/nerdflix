@@ -981,9 +981,19 @@ class MediaLibrary {
         
         return unwatchedItems;
     }
+
+    // What the dice picks from: the cards of the In progress or Watchlist view (shown
+    // again first, a previous roll hid them), else the unwatched titles of the filters
+    diceCandidates() {
+        const view = document.querySelector('#progress-link.active, #watchlist-link.active');
+        if (!view) return this.getFilteredUnwatchedItems();
+        if (view.id === 'progress-link') this.applyInProgress();
+        else this.applyWatchlistFilter();
+        return [...document.querySelectorAll('.media-grid .media-item')].filter((card) => card.style.display !== 'none');
+    }
     
     async rollTheDice(amount) {
-        const unwatchedItems = this.getFilteredUnwatchedItems();
+        const unwatchedItems = this.diceCandidates();
         const availableItems = unwatchedItems.length;
         let diceRolls = availableItems >= amount ? amount : availableItems;
 
@@ -1023,14 +1033,7 @@ class MediaLibrary {
         }
     }
     
-    pickRandomMovie(precomputedItems = null, updateLastRandom = true) {
-        const unwatchedItems = precomputedItems || this.getFilteredUnwatchedItems();
-        
-        if (unwatchedItems.length === 0) {
-            this.showNotification('No unwatched movies found in current view');
-            return;
-        }
-        
+    pickRandomMovie(unwatchedItems, updateLastRandom) {
         // Pick a random unwatched item, avoiding the same one as last time
         let selectedItem;
         if (unwatchedItems.length === 1) {
