@@ -25,8 +25,15 @@ const Preflight = {
         return report;
     },
 
+    // Shows "<text> n/N" on a button, filled from the left as far as it got
+    progress(button, text, checked, total) {
+        button.textContent = `${text} ${checked}/${total}`;
+        button.classList.add('progressing');
+        button.style.setProperty('--progress', `${100 * checked / total}%`);
+    },
+
     // Resolves true for "Add" (adding: a source is about to be added), else false.
-    // errorsOnly: warnings are not shown. "Check health" runs the check again with the
+    // errorsOnly: warnings are not shown. Healthy files (after the health check) get a checkmark. "Check health" runs the check again with the
     // health check and shows its report in the same dialog.
     show(report, { title = 'Media check', adding = false, errorsOnly = false } = {}) {
         return new Promise((resolve) => {
@@ -49,10 +56,10 @@ const Preflight = {
             };
             const render = () => {
                 body.replaceChildren();
-                const problems = report.groups.filter((group) => errorsOnly ? group.level === 'error' : group.level !== 'info');
+                const problems = report.groups.filter((group) => group.level === 'error' || (!errorsOnly && group.level === 'warn'));
                 add(body, 'p', `${report.path}: ${report.titles} titles, ${report.videos} videos${report.health ? ', health checked' : ''}`);
                 if (!problems.length) add(body, 'p', 'No problems found.');
-                problems.forEach((group) => {
+                [...problems, ...report.groups.filter((group) => group.level === 'ok')].forEach((group) => {
                     const section = add(body, 'div', '', `preflight-${group.level}`);
                     add(section, 'h4', `${group.label}: ${group.items.length}`);
                     if (group.solution) add(section, 'p', group.solution);
@@ -82,15 +89,16 @@ const Preflight = {
                     health.addEventListener('click', async () => {
                         if (run) return run.abort();
                         run = new AbortController();
-                        health.textContent = 'Cancel health check';
+                        this.progress(health, 'Cancel health check', 0, report.videos);
                         try {
                             report = { ...await this.run({ path: report.path, kind: report.kind, entries: report.entries, health: true },
-                                (checked, total) => { health.textContent = `Cancel health check ${checked}/${total}`; }, run.signal),
+                                (checked, total) => this.progress(health, 'Cancel health check', checked, total), run.signal),
                                 entries: report.entries };
                             run = null;
                             render();
                         } catch (e) {
                             run = null;
+                            health.classList.remove('progressing');
                             health.textContent = 'Check health of the video files';
                             if (e.name !== 'AbortError') showNotification(e.message, 'error');
                         }

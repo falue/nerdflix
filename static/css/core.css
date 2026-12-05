@@ -1704,6 +1704,13 @@ body.smart-tv:not(.tv-watch) .video-container {
 
 .source-preflight .preflight-error h4 { color: #e57373; }
 .source-preflight .preflight-warn h4 { color: #ffb74d; }
+.source-preflight .preflight-ok h4 { color: #81c784; }
+.source-preflight .preflight-ok li::before { content: '✓ '; color: #81c784; }
+
+/* Preflight.progress: the done part of a running check */
+.btn.progressing {
+    background-image: linear-gradient(to right, rgba(255, 255, 255, .2) var(--progress), transparent 0);
+}
 
 .source-preflight summary {
     padding: 4px 0;

@@ -1310,12 +1310,13 @@
             button.textContent = 'Cancel check';
             showNotification('Checking every video in the folder, this can take a minute', 'info');
             try {
-                return await Preflight.run(check, (checked, total) => { button.textContent = `Cancel check ${checked}/${total}`; }, preflightRun.signal);
+                return await Preflight.run(check, (checked, total) => Preflight.progress(button, 'Cancel check', checked, total), preflightRun.signal);
             } catch (e) {
                 const cancelled = e.name === 'AbortError';
                 showNotification(cancelled ? 'Check cancelled' : e.message, cancelled ? 'info' : 'error');
             } finally {
                 preflightRun = null;
+                button.classList.remove('progressing');
                 button.textContent = label;
             }
         }

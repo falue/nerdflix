@@ -17,7 +17,7 @@ import os
 import re
 import subprocess
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from scripts import sources
@@ -45,6 +45,7 @@ GROUPS = {
     'duplicate': ('warn', 'Possible duplicates', 'Both are listed. If they are the same, keep one.'),
     'in_library': ('warn', 'Already in the library', 'Only the copy in the source added first is shown. '
                    'Delete one copy if you do not need both.'),
+    'healthy': ('ok', 'Healthy', None),
     'codecs': ('info', 'Video codecs (anything but h264 is converted while playing)', None),
 }
 
@@ -110,17 +111,24 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
         codecs = Counter()
         pool = ThreadPoolExecutor(8)
         try:
-            for checked, (path, (codec, error, damage)) in enumerate(zip(videos, pool.map(lambda v: _probe(v, health), videos)), 1):
+            # Counted as they finish: one slow video does not hold up the count
+            futures = {pool.submit(_probe, v, health): v for v in videos}
+            for checked, future in enumerate(as_completed(futures), 1):
+                path, (codec, error, damage) = futures[future], future.result()
                 if error:
                     report('broken', f'{path.relative_to(root)}: {error}', path)
                 else:
                     codecs[codec] += 1
                 if damage:
                     report('unhealthy', f'{path.relative_to(root)}: {damage}', path)
+                elif health and not error:
+                    report('healthy', str(path.relative_to(root)), path)
                 yield {'checked': checked, 'total': len(videos)}
         finally:
             # Also when the caller stops early: videos not opened yet are skipped
             pool.shutdown(cancel_futures=True)
+        for key in ('broken', 'unhealthy', 'healthy'):
+            found[key].sort(key=lambda item: item['text'])
         for codec, n in codecs.most_common():
             report('codecs', f'{codec}: {n}')
 
