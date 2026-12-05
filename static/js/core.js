@@ -886,6 +886,23 @@ class MediaLibrary {
         this.showNotification('Marked as watched');
     }
     
+    // A series as a whole: all its episodes here watched, or (all watched) unwatched again.
+    // One save for all of them.
+    toggleSeriesWatched(card) {
+        const seriesId = card.dataset.mediaId;
+        const watched = !card.classList.contains('watched');
+        const progress = this.getProgressData();
+        const lastUpdated = new Date().toISOString();
+        card.dataset.episodes.split(/\s+/).filter(Boolean).forEach((code) => {
+            if (watched) progress[`${seriesId}-${code}`] = { percentage: 100, timeWatched: 0, watched: true, lastUpdated };
+            else delete progress[`${seriesId}-${code}`];
+        });
+        UserSettings.setItem('media_progress', progress);
+        this.updateProgressIndicator(seriesId, watched ? 100 : 0);
+        this.updateWatchedStatus(seriesId, watched);
+        this.showNotification(watched ? 'Series marked as watched' : 'Series marked as unwatched');
+    }
+
     isWatched(mediaId) {
         const progress = this.getMediaProgress(mediaId);
         return progress.watched === true;
@@ -1101,9 +1118,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // Hidden power-user shortcut: right-click an episode or a movie card to toggle watched.
-    // markAsWatched() toggles (mark ↔ clear) and persists to localStorage itself —
-    // do NOT write progressData again here or a stale snapshot will clobber it.
+    // Hidden power-user shortcut: right-click an episode or a movie card to toggle watched,
+    // a series card for all its episodes. These save the progress themselves.
     document.querySelectorAll('.episode-link, .media-item[data-media-type="movie"]').forEach(el => {
         el.addEventListener('contextmenu', (e) => {
             e.preventDefault();
@@ -1111,6 +1127,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (mediaId) {
                 window.mediaLibrary.markAsWatched(mediaId);
             }
+        });
+    });
+    document.querySelectorAll('.media-item[data-media-type="series"][data-episodes]').forEach(card => {
+        card.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            window.mediaLibrary.toggleSeriesWatched(card);
         });
     });
     
