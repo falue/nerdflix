@@ -2175,21 +2175,24 @@ input[type="checkbox"].switch:focus-visible {
     content: ' ✓';
 }
 
-/* Subtitle search (openSubtitleSearch in app.js) */
-.subtitle-search {
+/* Subtitle search (openSubtitleSearch in app.js), also for the TMDB match (chooseTmdbMatch) */
+.subtitle-search,
+.tmdb-search {
     display: flex;
     gap: .5rem;
     width: min(640px, 80vw);
 }
 
 .subtitle-search input,
-.subtitle-search select {
+.subtitle-search select,
+.tmdb-search input {
     background: var(--surface-2);
     border: 1px solid var(--line-2);
     padding: .5rem .7rem;
 }
 
-.subtitle-search input {
+.subtitle-search input,
+.tmdb-search input {
     flex: 1;
 }
 
@@ -2228,7 +2231,7 @@ input[type="checkbox"].switch:focus-visible {
 }
 
 /* Download icon on the right; installed ones have a delete button there */
-.subtitle-search-results button:not(:disabled, .subtitle-delete)::after,
+.subtitle-search-results:not(.tmdb-results) button:not(:disabled, .subtitle-delete)::after,
 .subtitle-delete {
     flex: none;
     width: 1.2rem;
@@ -2237,7 +2240,7 @@ input[type="checkbox"].switch:focus-visible {
     mask: url(../images/download.svg) center / contain no-repeat;
 }
 
-.subtitle-search-results button:not(:disabled, .subtitle-delete)::after {
+.subtitle-search-results:not(.tmdb-results) button:not(:disabled, .subtitle-delete)::after {
     content: '';
 }
 
@@ -2258,6 +2261,15 @@ input[type="checkbox"].switch:focus-visible {
 
 .subtitle-search-results small {
     color: var(--muted);
+}
+
+.tmdb-results img {
+    flex: none;
+    width: 46px;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+    border-radius: 4px;
+    background: var(--surface-2);
 }
 
 /* TV mode: QR code to continue on another device */

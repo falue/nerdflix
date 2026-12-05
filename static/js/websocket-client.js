@@ -149,42 +149,6 @@ function regenerateAll() {
     }
 }
 
-function showTmdbIdDialog() {
-    if (!window.currentMediaInfo) return;
-    
-    const currentTmdbId = prompt(
-        `Enter TMDB ID for "${window.currentMediaInfo.title}":\n\nYou can enter:\n- A pure number (e.g., 1236153)\n- A TMDB URL (e.g., https://www.themoviedb.org/movie/1236153-mercy)`,
-        ''
-    );
-    
-    if (currentTmdbId !== null) {
-        let tmdbId = currentTmdbId.trim();
-        
-        if (tmdbId.includes('themoviedb.org/')) {
-            const match = tmdbId.match(/\/(\d+)(?:-[^\/]*)?(?:\/|$)/);
-            if (match) {
-                tmdbId = match[1];
-            } else {
-                alert('Invalid TMDB URL format');
-                return;
-            }
-        }
-        
-        if (!/^\d+$/.test(tmdbId)) {
-            alert('TMDB ID must be a valid number');
-            return;
-        }
-        
-        if (statusClient) {
-            statusClient.socket.emit('command', {
-                command: 'set_tmdb_id',
-                media_path: window.currentMediaInfo.path,
-                tmdb_id: parseInt(tmdbId)
-            });
-        }
-    }
-}
-
 // ===== WEBSOCKET INITIALIZATION =====
 
 function initializeWebSocketClient() {
@@ -196,5 +160,4 @@ function initializeWebSocketClient() {
 
 // Export functions for global access
 window.regenerateAll = regenerateAll;
-window.showTmdbIdDialog = showTmdbIdDialog;
 window.initializeWebSocketClient = initializeWebSocketClient;

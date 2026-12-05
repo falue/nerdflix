@@ -284,11 +284,74 @@ function detectCurrentMedia() {
     }
 }
 
-function searchOnTmdb() {
+// "Change TMDB match": searches TMDB (prefilled with the folder name: "Title (Year)"; a TMDB
+// id or link finds that one) and matches the title to the picked result
+function chooseTmdbMatch() {
     if (!currentMediaInfo) return;
-    
-    const url = `https://www.themoviedb.org/search/${currentMediaInfo.type == 'series' ? 'tv' : 'movie'}?query=${encodeURIComponent(currentMediaInfo.title).replace(/\s*\(\d{4}\)\s*$/, '').trim()}`;
-    window.open(url, '_blank');
+    const title = { type: currentMediaInfo.type, id: currentMediaInfo.title };
+    const modal = openModal('TMDB match', `
+        <form class="tmdb-search"><input type="search" name="q" class="focusable" aria-label="Title (Year), TMDB id or link"></form>
+        <p class="subtitle-search-status"></p>
+        <ul class="nf-modal-list subtitle-search-results tmdb-results"></ul>`);
+    const form = modal.querySelector('form');
+    const status = modal.querySelector('.subtitle-search-status');
+    const list = modal.querySelector('.tmdb-results');
+    form.q.value = currentMediaInfo.title;
+    let searchId = 0;
+
+    async function search() {
+        const id = ++searchId;
+        status.textContent = 'Searching…';
+        list.replaceChildren();
+        const response = await fetch(`/api/tmdb-match?${new URLSearchParams({ ...title, q: form.q.value })}`);
+        const data = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
+        if (id !== searchId) return;  // a newer search is running
+        if (!response.ok) {
+            status.textContent = data.error;
+            return;
+        }
+        status.textContent = data.results.length ? '' : 'Nothing found.';
+        list.append(...data.results.map((result) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'focusable';
+            const poster = button.appendChild(document.createElement('img'));
+            poster.alt = '';
+            if (result.poster) poster.src = result.poster;
+            const text = button.appendChild(document.createElement('span'));
+            text.appendChild(document.createElement('span')).textContent = `${result.title}${result.year ? ` (${result.year})` : ''}`;
+            text.appendChild(document.createElement('small')).textContent = [
+                result.id === data.current && 'Current match',
+                result.original_title !== result.title && result.original_title,
+                `TMDB ${result.id}`,
+            ].filter(Boolean).join(' · ');
+            button.addEventListener('click', () => choose(result));
+            const item = document.createElement('li');
+            item.append(button);
+            return item;
+        }));
+        if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+    }
+
+    async function choose(result) {
+        status.textContent = 'Matching and downloading…';
+        list.replaceChildren();
+        const response = await fetch('/api/tmdb-match', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...title, tmdb_id: result.id }),
+        });
+        if (!response.ok) {
+            status.textContent = `Matching failed (HTTP ${response.status})`;
+            return;
+        }
+        location.reload();
+    }
+
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        search();
+    });
+    search();
+    form.q.focus();
 }
 
 // ===== WATCHED & WATCHLIST FUNCTIONS =====
@@ -694,7 +757,7 @@ window.chooseCopy = chooseCopy;
 window.showUserSwitcher = showUserSwitcher;
 window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;
-window.searchOnTmdb = searchOnTmdb;
+window.chooseTmdbMatch = chooseTmdbMatch;
 window.toggleWatched = toggleWatched;
 window.toggleWatchedFromButton = toggleWatchedFromButton;
 window.updateWatchButton = updateWatchButton;

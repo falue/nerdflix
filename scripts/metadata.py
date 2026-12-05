@@ -1166,6 +1166,35 @@ class MetadataManager:
             print(f"TMDB series search error for {title}: {e}")
             return None
     
+    def match_choices(self, kind: str, query: str) -> List[Dict]:
+        """TMDB movies or series (kind) to choose a title's match from: for a TMDB id or
+        themoviedb.org link that one, else the search results ("Title (Year)": by that year
+        first). Online; raises requests.RequestException. [{id, title, original_title, year, poster}]"""
+        path = 'tv' if kind == 'series' else 'movie'
+        params = {'api_key': self.tmdb.api_key, 'language': self.tmdb.language}
+        link = re.fullmatch(r'\s*(?:\S*themoviedb\.org/(?:movie|tv)/)?(\d+)\S*\s*', query)
+        if link:
+            response = requests.get(f'https://api.themoviedb.org/3/{path}/{link[1]}', params=params, timeout=15)
+            if response.status_code == 404:
+                return []
+            response.raise_for_status()
+            results = [response.json()]
+        else:
+            title, year = re.fullmatch(r'\s*(.*?)\s*(?:\((\d{4})\))?\s*', query).groups()
+            results = []
+            for search_year in dict.fromkeys((year, None)):
+                response = requests.get(f'https://api.themoviedb.org/3/search/{path}', timeout=15, params={
+                    **params, 'query': title, ('first_air_date_year' if path == 'tv' else 'year'): search_year})
+                response.raise_for_status()
+                results = response.json().get('results') or []
+                if results:
+                    break
+        return [{'id': r['id'], 'title': r.get('title') or r.get('name'),
+                 'original_title': r.get('original_title') or r.get('original_name'),
+                 'year': (r.get('release_date') or r.get('first_air_date') or '')[:4],
+                 'poster': f"https://image.tmdb.org/t/p/w92{r['poster_path']}" if r.get('poster_path') else None}
+                for r in results]
+
     def poster_choices(self, kind: str, tmdb_id: int) -> List[str]:
         """File paths of all TMDB posters of a movie or series (any language), best first.
         Online, for the poster picker; raises requests.RequestException."""

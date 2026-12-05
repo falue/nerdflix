@@ -117,8 +117,8 @@ media/movies/Movie Name 1 (Year)/
 └── poster.jpg
 ```
 
-## Force TMDB ID
-If TMDB does not find your movie from just the folder name, or the films name is ambiguous, set the right one with "Set specific TMDB ID" in the settings menu of its page.
+## Change the TMDB match
+If TMDB does not find your movie from just the folder name, or picks the wrong one, use "Change TMDB match…" in the menu of its page: it searches TMDB for the folder name (change the text and press Enter to search again; a TMDB id or themoviedb.org link finds that one). Click the right result.
 
 
 ## Features

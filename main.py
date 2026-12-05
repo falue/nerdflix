@@ -482,6 +482,26 @@ class MediaLibraryApp:
                 return jsonify({'error': f'TMDB not reachable: {e}', 'custom': custom}), 502
             return jsonify({'choices': choices, 'custom': custom})
 
+        @self.app.route('/api/tmdb-match')
+        def tmdb_match_choices():
+            """TMDB titles to match ?type=&id= (title folder) to, for ?q= (free text, "Title (Year)",
+            a TMDB id or link): {current: TMDB id, results: [...]} (MetadataManager.match_choices)"""
+            item = self._library_item(request.args)
+            if not self.metadata_manager.tmdb:
+                return jsonify({'error': 'No TMDB API key (settings)'}), 400
+            try:
+                results = self.metadata_manager.match_choices(item['type'], request.args.get('q', ''))
+            except requests.RequestException as e:
+                return jsonify({'error': f'TMDB not reachable: {e}'}), 502
+            return jsonify({'current': item.get('tmdb_id'), 'results': results})
+
+        @self.app.route('/api/tmdb-match', methods=['POST'])
+        def set_tmdb_match():
+            """Match a title ({type, id}) to {tmdb_id}; returns once the library is updated."""
+            data = request.get_json(force=True)
+            self.set_tmdb_id(self._library_item(data), int(data['tmdb_id']))
+            return jsonify({'ok': True})
+
         @self.app.route('/api/poster', methods=['POST'])
         def set_poster():
             """Poster of {type, id}: an uploaded image (form field `file`), a TMDB poster
@@ -588,11 +608,6 @@ class MediaLibraryApp:
             if command == 'regenerate':
                 self.emit_status('generating')
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
-            elif command == 'set_tmdb_id':
-                media_path = data.get('media_path')
-                tmdb_id = data.get('tmdb_id')
-                print(f'📤 Set TMDB ID command for: {media_path} -> {tmdb_id}')
-                threading.Thread(target=self.set_tmdb_id, args=(media_path, tmdb_id), daemon=True).start()
             elif command == 'update_role_settings':
                 # Persist user role selections so the next regenerate uses them.
                 self.update_role_settings(data.get('settings') or {})
@@ -744,30 +759,16 @@ class MediaLibraryApp:
         except Exception as e:
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
-    def set_tmdb_id(self, media_path, tmdb_id):
-        """Use a user-chosen TMDB id for a title, refresh its images and rebuild"""
-        try:
-            # Any page of the title: /media/<movies|series>/<folder>/[index.html|sXXeYY.html]
-            parts = unquote(media_path).strip('/').split('/')
-            if len(parts) < 3 or parts[0] != 'media' or parts[1] not in ('movies', 'series'):
-                raise ValueError(f'not a title page: {media_path}')
-            library = self.generator.library or {'items': {}}
-            item = library['items'].get(('movie' if parts[1] == 'movies' else 'series', parts[2]))
-            if item is None:
-                raise ValueError(f'no such title: {parts[2]}')
-            media_dir = Path(item['dir'])
-
-            get_store().update_state(media_dir, tmdb_id=int(tmdb_id), fallback=None)
-            # Another title: its own poster again
-            (get_store().dir(media_dir) / self.generator.CUSTOM_POSTER).unlink(missing_ok=True)
-            self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}, downloading images...'})
-            metadata = self.metadata_manager.load_metadata(str(media_dir))
-            if metadata:
-                self.metadata_manager.save_metadata(metadata, str(media_dir), replace_images=True)
-            self.regenerate_all()
-        except Exception as e:
-            print(f"Setting TMDB ID failed: {e}")
-            self.emit_status('error', {'message': f'Setting TMDB ID failed: {e}', 'showNotification': True})
+    def set_tmdb_id(self, item, tmdb_id: int):
+        """Use a user-chosen TMDB id for a title (library item), refresh its images and rebuild"""
+        media_dir = Path(item['dir'])
+        get_store().update_state(media_dir, tmdb_id=tmdb_id, fallback=None)
+        # Another title: its own poster again
+        (get_store().dir(media_dir) / self.generator.CUSTOM_POSTER).unlink(missing_ok=True)
+        metadata = self.metadata_manager.load_metadata(str(media_dir))
+        if metadata:
+            self.metadata_manager.save_metadata(metadata, str(media_dir), replace_images=True)
+        self.regenerate_all()
     
     def signal_handler(self, signum, frame):
         """Handle shutdown signals"""
