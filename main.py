@@ -319,14 +319,16 @@ class MediaLibraryApp:
 
         @self.app.route('/api/choose-folder', methods=['POST'])
         def choose_folder():
-            """macOS folder dialog, shown on this Mac (in the frontmost app, the browser)."""
+            """macOS folder dialog, shown on this Mac in front of everything: {path} (None when
+            cancelled). Shown by osascript itself, which needs no permission to control another app."""
             if not self._browser_on_this_mac():
                 abort(403)
-            script = ('tell application (path to frontmost application as text) to '
-                      'POSIX path of (choose folder with prompt "Add a media source to Nerdflix")')
-            result = subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=600)
-            path = result.stdout.strip().rstrip('/') if result.returncode == 0 else ''  # non-zero: cancelled
-            return jsonify({'path': path or None})
+            result = subprocess.run(['osascript', '-e', 'activate', '-e',
+                                     'POSIX path of (choose folder with prompt "Add a media source to Nerdflix")'],
+                                    capture_output=True, text=True, timeout=600)
+            if result.returncode != 0 and '(-128)' not in result.stderr:  # -128: cancelled
+                return jsonify({'error': result.stderr.strip() or 'folder dialog failed'}), 500
+            return jsonify({'path': result.stdout.strip().rstrip('/') or None})
 
         @self.app.route('/api/sources', methods=['PUT'])
         def put_sources():

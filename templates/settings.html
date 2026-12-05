@@ -1397,7 +1397,8 @@
                 }
                 const res = await fetch('/api/choose-folder', { method: 'POST' });
                 if (!res.ok) {
-                    showNotification('Could not open the folder dialog', 'error');
+                    showNotification('Could not open the folder dialog, choose the folder here', 'error');
+                    showFolderBrowser(newSourcePath);
                     return;
                 }
                 const data = await res.json();
