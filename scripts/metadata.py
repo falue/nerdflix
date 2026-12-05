@@ -1067,7 +1067,7 @@ class MetadataManager:
             title=title,
             original_title=title,
             year=year,
-            plot="No description available.",
+            plot="",
             runtime=0,
             rating=0.0,
             votes=0,
@@ -1090,7 +1090,7 @@ class MetadataManager:
         return SeriesMetadata(
             title=title,
             original_title=title,
-            plot="No description available.",
+            plot="",
             rating=0.0,
             votes=0,
             mpaa="Not Rated",

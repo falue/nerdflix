@@ -827,20 +827,9 @@ body:has(.filters.letters) main .container {
     height: 100%;
     border-radius: 0;
 }
-.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info {
-    position: absolute;
-    inset: 0;
-    justify-content: center;
-    transform: rotate(-90deg);
-    font-weight: bolder;
-}
 .media-grid.library-view .media-item:not(:hover):not(:focus) .progress-indicator,
-.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info > :not(.media-title) {
+.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info {
     display: none;
-}
-.media-grid.library-view .media-item:not(:hover):not(:focus) .media-title {
-    color: #fff;
-    white-space: nowrap;
 }
 /* skew last dvd! */
 .media-grid.library-view .media-item:last-of-type:not(:hover) {

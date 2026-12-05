@@ -6,6 +6,7 @@ Scans media directories for video files and extracts metadata
 
 import os
 import re
+import unicodedata
 import json
 import yaml
 from pathlib import Path
@@ -248,7 +249,9 @@ class MediaCrawler:
 
     def parse_name(self, name: str) -> Tuple[str, Optional[int]]:
         """(title, year) of a title folder or file stem: "Die Hard (1990) - Die Harder" -> ("Die Hard", 1990),
-        "I.May.Destroy.You.S01.COMPLETE.720p" -> ("I May Destroy You", None)."""
+        "I.May.Destroy.You.S01.COMPLETE.720p" -> ("I May Destroy You", None).
+        Composed accents (macOS names can store "ü" as "u" + "¨", which TMDB does not find)."""
+        name = unicodedata.normalize('NFC', name)
         if ' ' not in name:
             name = name.replace('.', ' ').replace('_', ' ')
         year = PAREN_YEAR.search(name) or BARE_YEAR.search(name)
