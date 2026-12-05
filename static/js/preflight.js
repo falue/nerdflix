@@ -35,6 +35,7 @@ const Preflight = {
     // "Split into folders" (a button with data-path): a folder with several films into a folder
     // per film (/api/split-folder). Resolves the new folder names, null if it failed.
     async split(button) {
+        const label = button.textContent;
         button.disabled = true;
         button.textContent = 'Splitting…';
         const res = await fetch('/api/split-folder', {
@@ -47,7 +48,7 @@ const Preflight = {
         }
         showNotification(result.error || 'Splitting the folder failed', 'error');
         button.disabled = false;
-        button.textContent = 'Split into folders';
+        button.textContent = label;
         return null;
     },
 
