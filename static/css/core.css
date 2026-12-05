@@ -749,8 +749,8 @@ body:not(.smart-tv) .filters.letters {
     pointer-events: none;
 }
 
-/* Leave room for the rail */
-body:has(.filters.letters) main .container {
+/* Leave room for the rail, except for the dice's picks in the middle */
+body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti))) main .container {
     padding-right: 64px;
 }
 
@@ -911,9 +911,15 @@ body:has(.filters.letters) main .container {
 }
 
 /* ===== Dice roll ===== */
+/* The shaking picks and the winner in the middle of the screen */
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) {
+    min-height: calc(100vh - var(--header-h));
+    align-content: center;
+}
 .media-grid.wheel-of-the-worst {
     animation: diceShake 1s ease-in-out forwards;
-    transform-origin: center 260%;
+    /* A wheel turning below the screen, its top in the middle */
+    transform-origin: center calc(50% + 1250px);
     opacity: .5;
     grid-template-columns: repeat(auto-fit, 25%);
     justify-content: center;
