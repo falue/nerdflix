@@ -644,12 +644,12 @@ class HTMLGenerator:
                 int(bitrate or 0), int(audio.get('channels') or 0)]
 
     def _copy_label(self, item: MediaItem) -> str:
-        """'1080p · H264 · MKV · MEDIA Movies': a copy of a title on its page"""
+        """'MEDIA Movies: 1080p · H264 · MKV': a copy of a title on its page, its source first"""
         vf = next((vf for vf in item.video_files if not vf.extra), None)
         video = next(iter(self._streams(vf.path, 'video')), {}) if vf else {}
         parts = [f"{video['height']}p" if video.get('height') else '', (video.get('codec_name') or '').upper(),
-                 Path(vf.path).suffix.lstrip('.').upper() if vf else '', sources.locate(item.path)[0].name]
-        return ' · '.join(p for p in parts if p)
+                 Path(vf.path).suffix.lstrip('.').upper() if vf else '']
+        return f"{sources.locate(item.path)[0].name}: {' · '.join(p for p in parts if p)}"
 
     def _is_direct_playable(self, video_path: str) -> bool:
         """Browser plays the file without transcoding (mirrors media_api.decide_playback_mode)."""
