@@ -61,6 +61,26 @@ FOLDER_TITLE_END = re.compile(
     r'|dvdrip|dvdscr|brrip|bdrip|bluray|blu-ray|webrip|web-dl|webdl|hdtv|hdrip|xvid|divx|x264|x265|h264|h265|hevc|aac|ac3|dts'
     r'|remastered|extended|unrated|internal|complete)\b', re.I)
 
+# Files of unfinished downloads and copies
+IN_PROGRESS = {'.part', '.crdownload', '.download', '.partial', '.!qb', '.aria2'}
+FINDER_COPYING = datetime(1984, 1, 24).date()  # creation date Finder gives a file until it is copied
+
+
+def copying(path: Path) -> bool:
+    """The file is still being downloaded or copied by Finder."""
+    if path.suffix.lower() in IN_PROGRESS:
+        return True
+    try:
+        return datetime.fromtimestamp(path.stat().st_birthtime).date() == FINDER_COPYING
+    except OSError:
+        return False
+
+
+def copy_in_progress(directory: Path) -> bool:
+    """A file in `directory` is still being downloaded or copied."""
+    return any(copying(p) for p in directory.rglob('*') if p.is_file())
+
+
 class MediaCrawler:
     """Crawls media directories and discovers video files"""
     
@@ -210,10 +230,11 @@ class MediaCrawler:
         )
 
     def list_files(self, directory: Path) -> Tuple[List[VideoFile], List[str]]:
-        """Video files (sorted by name) and subtitle paths anywhere in a title folder."""
+        """Video files (sorted by name) and subtitle paths anywhere in a title folder;
+        files still being copied are left out."""
         video_files, subtitle_files = [], []
         for file_path in directory.rglob('*'):
-            if file_path.is_file():
+            if file_path.is_file() and not copying(file_path):
                 if self.is_video_file(file_path.name):
                     video_file = self.create_video_file(file_path)
                     if video_file:

@@ -3,10 +3,12 @@
 Preflight: what the library scan (scripts/crawler.py) will make of a folder
 before it is added as a media source. Read-only.
 
-    python -m scripts.preflight movies /Volumes/Drive/Movies [more folders] [--no-probe]
+    python -m scripts.preflight movies /Volumes/Drive/Movies [more folders] [--no-probe] [--health]
 
 Every video is opened with ffprobe to find damaged files (about a minute per
-1000 videos on a USB drive); --no-probe skips that.
+1000 videos on a USB drive); --no-probe skips that. --health also reads every
+video to the end and decodes a few pictures across it (slower: the whole file
+is read).
 """
 
 import argparse
@@ -19,13 +21,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from scripts import sources
-from scripts.crawler import EPISODE_NUMBER, PARTS, SEASON_DOT_EPISODE, MediaCrawler
+from scripts.crawler import EPISODE_NUMBER, PARTS, SEASON_DOT_EPISODE, MediaCrawler, copy_in_progress
 
 # Video formats the scan does not read, with what to do (by file extension)
 UNSUPPORTED = {
     **dict.fromkeys(('vob', 'iso', 'img', 'm2ts', 'mts', 'ts'), 'DVD or Blu-ray files are not supported: convert them to one MKV or MP4 file (e.g. with HandBrake)'),
     **dict.fromkeys(('rmvb', 'rm', 'divx', 'ogm'), 'this video format is not supported: convert it to MKV or MP4'),
-    'part': 'unfinished download (.part): finish the download',
     **dict.fromkeys(('rar', 'zip', '7z'), 'packed in an archive: unpack it'),
 }
 
@@ -33,6 +34,8 @@ UNSUPPORTED = {
 GROUPS = {
     'not_added': ('error', 'Will not be added', None),
     'broken': ('error', 'Cannot be played', 'The file is damaged, incomplete or unreadable. Replace it.'),
+    'unhealthy': ('error', 'Damaged or incomplete', 'Playback can stop or show errors. Replace the file.'),
+    'copying': ('warn', 'Still being copied or downloaded', 'Added once the copy is finished; not checked yet.'),
     'collection': ('warn', 'Several movies in one folder', 'Shown as one title that plays them one after another. '
                    'To list them separately, give each movie its own folder named "Title (Year)".'),
     'as_series': ('warn', 'Will be added as a series', 'The file names have episode numbers (S01E01, 1x01). '
@@ -46,10 +49,11 @@ GROUPS = {
 }
 
 
-def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
+def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=None, health: bool = False):
     """Yields {checked, total} after each video opened with ffprobe, then the report:
-    {path, kind, titles, videos, groups: [{level, label, solution, items: [{text, paths}]}]};
-    `paths`: the folders or files an item is about."""
+    {path, kind, titles, videos, health, groups: [{level, label, solution, items: [{text, paths}]}]};
+    `paths`: the folders or files an item is about. `entries`: only these subfolder names;
+    `health`: also read and sample every video (see _video_health)."""
     root = Path(os.path.expanduser(str(folder)))
     found = defaultdict(list)  # group key -> items
 
@@ -59,11 +63,14 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
 
     for entry in sorted(root.iterdir()):
         name = entry.name
-        if name.startswith('.'):
+        if name.startswith('.') or (entries is not None and name not in entries):
             continue
         if not entry.is_dir():
             if crawler.is_video_file(name):
                 report('not_added', f'{name}: video directly in the folder: put it in its own folder named "Title (Year)"', entry)
+            continue
+        if copy_in_progress(entry):
+            report('copying', name, entry)
             continue
         video_files, _ = crawler.list_files(entry)
         if not video_files:
@@ -103,11 +110,13 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
         codecs = Counter()
         pool = ThreadPoolExecutor(8)
         try:
-            for checked, (path, (codec, error)) in enumerate(zip(videos, pool.map(_video_codec, videos)), 1):
+            for checked, (path, (codec, error, damage)) in enumerate(zip(videos, pool.map(lambda v: _probe(v, health), videos)), 1):
                 if error:
                     report('broken', f'{path.relative_to(root)}: {error}', path)
                 else:
                     codecs[codec] += 1
+                if damage:
+                    report('unhealthy', f'{path.relative_to(root)}: {damage}', path)
                 yield {'checked': checked, 'total': len(videos)}
         finally:
             # Also when the caller stops early: videos not opened yet are skipped
@@ -116,7 +125,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
             report('codecs', f'{codec}: {n}')
 
     yield {
-        'path': str(root), 'kind': kind, 'titles': titles, 'videos': len(videos),
+        'path': str(root), 'kind': kind, 'titles': titles, 'videos': len(videos), 'health': probe and health,
         'groups': [{'level': level, 'label': label, 'solution': solution, 'items': found[key]}
                    for key, (level, label, solution) in GROUPS.items() if found[key]],
     }
@@ -128,6 +137,30 @@ def _missing_video_reason(folder: Path) -> str:
         return 'empty folder'
     reason = next((UNSUPPORTED[e] for e in extensions if e in UNSUPPORTED), None)
     return reason or f'no video file (only {", ".join(extensions)}): add the video or remove the folder'
+
+
+def _probe(path: Path, health: bool):
+    """(codec, why it cannot be played, damage found by the health check), each or None"""
+    codec, error = _video_codec(path)
+    return codec, error, _video_health(path) if health and not error else None
+
+
+def _video_health(path: Path):
+    """None, or the first error from reading every packet (finds cut off and damaged
+    files) and decoding a few pictures at 5 points. Damage inside a picture is only
+    found at those points; decoding everything would take minutes per file."""
+    def first_error(*command):
+        result = subprocess.run(command, capture_output=True, text=True)
+        # Without the "[matroska @ 0x...] " in front
+        return next((re.sub(r'^(\[[^]]*\] )+', '', line) for line in result.stderr.splitlines() if line.strip()), None), result.stdout
+    error, _ = first_error('ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-map', '0', '-c', 'copy', '-f', 'null', '-')
+    if error:
+        return error
+    _, duration = first_error('ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(path))
+    intervals = ','.join(f'{float(duration or 0) * p:.1f}%+#3' for p in (0, .25, .5, .75, .97))
+    error, _ = first_error('ffprobe', '-v', 'error', '-select_streams', 'v:0', '-read_intervals', intervals,
+                           '-show_entries', 'frame=pts_time', '-of', 'csv=p=0', str(path))
+    return error
 
 
 def _video_codec(path: Path):
@@ -152,11 +185,12 @@ if __name__ == '__main__':
     parser.add_argument('kind', choices=sources.KINDS)
     parser.add_argument('folders', nargs='+')
     parser.add_argument('--no-probe', action='store_true', help='do not open every video with ffprobe')
+    parser.add_argument('--health', action='store_true', help='also read every video and decode a few pictures')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
     crawler = MediaCrawler(str(sources.BASE_DIR / 'config.yaml'))
     for folder in args.folders:
-        *_, report = check(folder, args.kind, crawler, not args.no_probe)
+        *_, report = check(folder, args.kind, crawler, not args.no_probe, health=args.health)
         if args.json:
             print(json.dumps(report, indent=2))
             continue

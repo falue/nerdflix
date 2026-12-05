@@ -15,7 +15,8 @@ from watchdog.events import FileSystemEventHandler
 import yaml
 from datetime import datetime
 
-from scripts import sources
+from scripts import preflight, sources
+from scripts.crawler import copy_in_progress
 
 
 class MediaFileHandler(FileSystemEventHandler):
@@ -208,7 +209,7 @@ class MediaWatcher:
                 time.sleep(self.stable_delay)
                 stable = []
                 for f in folders:
-                    if self._signature(f) == before[f]:
+                    if self._signature(f) == before[f] and not (f.is_dir() and copy_in_progress(f)):
                         stable.append(f)
                     else:
                         self._schedule(f)  # still being copied
@@ -287,6 +288,7 @@ class MediaManager:
         print(f"Updating {names}")
         self._status('generating', f'Updating {names}...')
         try:
+            known = {i['dir'] for i in self.generator.library['items'].values()}
             self.generator.build_library()
             if self.transcoder and self.transcoder.enabled:
                 items = [self.crawler.scan_media_directory(f) for f in folders if f.is_dir()]
@@ -295,6 +297,21 @@ class MediaManager:
             posters = [i['poster_url'] for i in self.generator.library['items'].values() if i['dir'] in dirs]
             self._status('idling', {'message': f'Updated {names} - reload to see changes',
                                     'posters': posters, 'libraryUpdated': True})
+            self._check_new([f for f in folders if f.is_dir() and str(f) not in known])
         except Exception as e:
             print(f"Error updating {names}: {e}")
             self._status('error', f'Error updating {names}: {e}')
+
+    def _check_new(self, folders):
+        """Preflight (scripts/preflight.py) of folders new to the library; its errors,
+        if any, go to the browsers as {preflight: report} (only errors in the groups)."""
+        by_source = {}
+        for f in folders:
+            source, _ = sources.locate(str(f))
+            by_source.setdefault(source, []).append(f.name)
+        for source, names in by_source.items():
+            *_, report = preflight.check(source.path, source.kind, self.crawler, entries=set(names))
+            report['groups'] = [g for g in report['groups'] if g['level'] == 'error']
+            report['entries'] = names
+            if report['groups']:
+                self._status('idling', {'message': f'Problems with {", ".join(names)}', 'preflight': report})

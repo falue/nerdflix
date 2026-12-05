@@ -32,6 +32,10 @@ class StatusClient {
         this.socket.on('status', (data) => {
             console.log('📡 WebSocket status received:', data);
             this.updateStatus(data);
+            // Problems with titles new to the library: on computers only, not in TV mode
+            if (data.preflight && !window.TvMode.on && matchMedia('(pointer: fine)').matches) {
+                Preflight.show(data.preflight, { title: 'Problems with new titles', errorsOnly: true });
+            }
         });
         
         this.socket.on('error', (data) => {

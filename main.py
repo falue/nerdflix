@@ -324,11 +324,14 @@ print("✅ Reboot process completed")
         @self.app.route('/api/preflight')
         def preflight_folder():
             """What the library scan will make of a folder (scripts/preflight.py), as JSON lines:
-            {checked, total} per video, then the report."""
+            {checked, total} per video, then the report. Optional: entry=<subfolder> (repeated)
+            to check only those, health=1 for the health check."""
             kind = request.args.get('kind')
             if kind not in sources.KINDS:
                 abort(400)
-            events = preflight.check(request.args['path'], kind, self.crawler)
+            events = preflight.check(request.args['path'], kind, self.crawler,
+                                     entries=set(request.args.getlist('entry')) or None,
+                                     health=request.args.get('health') == '1')
             can_reveal = self._browser_on_this_mac()  # its items can open in Finder
             try:
                 first = next(events)  # the folder scan; errors still get a plain response

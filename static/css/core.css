@@ -1684,6 +1684,50 @@ body.smart-tv:not(.tv-watch) .video-container {
     bottom: 2em;
 }
 
+/* Media check report (preflight.js) */
+.source-preflight {
+    width: min(720px, 80vw);
+    font-size: 14px;
+    color: var(--text-3);
+}
+
+.source-preflight h4 {
+    margin: 16px 0 4px;
+    font-size: 15px;
+}
+
+.source-preflight .preflight-error h4 { color: #e57373; }
+.source-preflight .preflight-warn h4 { color: #ffb74d; }
+
+.source-preflight summary {
+    padding: 4px 0;
+    cursor: pointer;
+}
+
+.source-preflight ul {
+    margin: 0;
+    padding-left: 20px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+/* Opens the folder in Finder */
+.source-preflight li a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--muted);
+    text-underline-offset: 3px;
+}
+
+.source-preflight li a:is(:hover, :focus) {
+    color: #fff;
+    text-decoration-color: #fff;
+}
+
+.source-preflight .btn-group {
+    justify-content: flex-end;
+}
+
 /* ===== Responsive ===== */
 @media (min-width: 769px) {
     #clear-filters-btn span:first-of-type {

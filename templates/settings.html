@@ -1215,12 +1215,21 @@
                 const label = document.createElement('span');
                 label.style.flex = '1';
                 label.textContent = `${src.name} (${src.kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
+                const check = document.createElement('button');
+                check.className = 'btn btn-secondary focusable';
+                check.textContent = 'Check';
+                check.title = 'Check this source for problems';
+                check.disabled = !src.available;
+                check.addEventListener('click', async () => {
+                    const report = await runPreflight(check, { path: src.path, kind: src.kind });
+                    if (report) Preflight.show(report, { title: src.name });
+                });
                 const remove = document.createElement('button');
                 remove.className = 'btn btn-secondary focusable';
                 remove.textContent = '✕';
                 remove.title = 'Remove source (its files are not touched)';
                 remove.addEventListener('click', () => saveSources(mediaSources.filter((_, j) => j !== i)));
-                row.append(status, label, remove);
+                row.append(status, label, check, remove);
                 list.appendChild(row);
             });
             if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
@@ -1245,7 +1254,7 @@
 
         // Adding a source: folder → type → check & add
         let newSourcePath = '';
-        let preflightRun = null;  // AbortController of the running check
+        let preflightRun = null;  // AbortController of the running check (one at a time)
 
         function selectSourceFolder(path) {
             preflightRun?.abort();
@@ -1259,96 +1268,35 @@
             document.getElementById('addSourceBtn').disabled = true;
         }
 
-        // Preflight (scripts/preflight.py), then asks before adding; a click while checking cancels
-        async function checkAndAddSource() {
+        // Runs the check (preflight.js) with its progress on `button`; a second click cancels.
+        // Resolves the report, or nothing when cancelled or failed.
+        async function runPreflight(button, check) {
             if (preflightRun) return preflightRun.abort();
-            const path = newSourcePath;
-            const kind = document.getElementById('newSourceKind').value;
-            const button = document.getElementById('addSourceBtn');
+            const label = button.textContent;
             preflightRun = new AbortController();
             button.textContent = 'Cancel check';
             showNotification('Checking every video in the folder, this can take a minute', 'info');
-            let report;
             try {
-                const res = await fetch(`/api/preflight?path=${encodeURIComponent(path)}&kind=${kind}`, { cache: 'no-store', signal: preflightRun.signal });
-                if (!res.ok) {
-                    showNotification((await res.json()).error || 'Checking the folder failed', 'error');
-                    return;
-                }
-                // JSON lines: {checked, total} per video, then the report
-                const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-                let buffer = '';
-                for (let chunk; !(chunk = await reader.read()).done;) {
-                    const lines = (buffer + chunk.value).split('\n');
-                    buffer = lines.pop();
-                    for (const event of lines.map((line) => JSON.parse(line))) {
-                        if (event.groups) report = event;
-                        else button.textContent = `Cancel check ${event.checked}/${event.total}`;
-                    }
-                }
-                if (!report) throw new Error('no report');
+                return await Preflight.run(check, (checked, total) => { button.textContent = `Cancel check ${checked}/${total}`; }, preflightRun.signal);
             } catch (e) {
                 const cancelled = e.name === 'AbortError';
-                showNotification(cancelled ? 'Check cancelled' : 'Checking the folder failed', cancelled ? 'info' : 'error');
-                return;
+                showNotification(cancelled ? 'Check cancelled' : e.message, cancelled ? 'info' : 'error');
             } finally {
                 preflightRun = null;
-                button.textContent = 'Check & add';
+                button.textContent = label;
             }
-            if (!await confirmPreflight(report)) return;
+        }
+
+        // Checks the folder, then asks before adding it
+        async function checkAndAddSource() {
+            const path = newSourcePath;
+            const kind = document.getElementById('newSourceKind').value;
+            const report = await runPreflight(document.getElementById('addSourceBtn'), { path, kind });
+            if (!report || !await Preflight.show(report, { title: 'Before adding this folder', adding: true })) return;
             if (await saveSources([...mediaSources, { path, kind }])) {
                 selectSourceFolder('');
                 document.getElementById('folderBrowserList').hidden = true;
             }
-        }
-
-        // Resolves true for "Add", false for "Abort" (or a click next to the dialog)
-        function confirmPreflight(report) {
-            const problems = report.groups.filter((group) => group.level !== 'info');
-            return new Promise((resolve) => {
-                const modal = openModal('Before adding this folder', '');
-                modal.addEventListener('click', (e) => { if (e.target === modal) resolve(false); });
-                const body = modal.querySelector('.nf-modal-body');
-                body.classList.add('source-preflight');
-                const add = (parent, tag, text, className) => {
-                    const el = parent.appendChild(document.createElement(tag));
-                    if (text) el.textContent = text;
-                    if (className) el.className = className;
-                    return el;
-                };
-                add(body, 'p', `${report.path}: ${report.titles} titles, ${report.videos} videos`);
-                if (!problems.length) add(body, 'p', 'No problems found.');
-                problems.forEach((group) => {
-                    const section = add(body, 'div', '', `preflight-${group.level}`);
-                    add(section, 'h4', `${group.label}: ${group.items.length}`);
-                    if (group.solution) add(section, 'p', group.solution);
-                    const details = add(section, 'details');
-                    details.open = group.items.length <= 10;
-                    add(details, 'summary', 'Show all', 'focusable');
-                    const list = add(details, 'ul');
-                    group.items.forEach((item) => {
-                        const li = add(list, 'li');
-                        if (!report.can_reveal || !item.paths.length) {
-                            li.textContent = item.text;
-                        } else {
-                            const link = add(li, 'a', item.text, 'focusable');
-                            link.href = '#';
-                            link.title = 'Show in Finder';
-                            link.addEventListener('click', (e) => {
-                                e.preventDefault();
-                                fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: item.paths }) });
-                            });
-                        }
-                    });
-                });
-                const buttons = add(body, 'div', '', 'btn-group');
-                const abort = add(buttons, 'button', 'Abort', 'btn focusable');
-                const ok = add(buttons, 'button', problems.length ? 'Add anyway' : 'Add', 'btn btn-primary focusable');
-                abort.addEventListener('click', () => { closeModal(); resolve(false); });
-                ok.addEventListener('click', () => { closeModal(); resolve(true); });
-                if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
-                ok.focus();
-            });
         }
 
         // Folders on the server (path '' = starting points like /Volumes)
