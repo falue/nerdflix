@@ -285,6 +285,7 @@ input[type="number"].setting-input {
 /* Adding a source / library build progress, with a spinner */
 .library-status {
     flex: 1 1 100%;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 8px;

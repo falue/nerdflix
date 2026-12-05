@@ -859,14 +859,14 @@ class HTMLGenerator:
         original = self.store.original_titles and (get('original_title') or get('original_name'))
         return original or get('title') or get('name') or fallback
 
-    def _progress(self, step: str, n: int, total: int):
+    def _progress(self, step: str, n: int, total: int, path: str = ''):
         """Build progress for the startup page and the status line (at most twice a second),
         with the downloads of this build (new titles, outdated TMDB data). Stops the online
         part when a new build is waiting."""
         if self._online_pending and not offline.active():
             raise _Superseded
         downloads = self.metadata_manager.downloads - self._downloads_at_start
-        message = f'{step} {n}/{total}' + (f' · downloading from TMDB ({downloads} so far)' if downloads else '')
+        message = f'{step} {n}/{total}' + (f' ({path})' if path else '') + (f' · downloading from TMDB ({downloads} so far)' if downloads else '')
         self.build_message = message[0].upper() + message[1:]
         now = time.monotonic()
         # The online part shows up only once it downloads something
@@ -893,7 +893,7 @@ class HTMLGenerator:
         metadata_by_path = {}  # NFO or TMDB match per title, reused below
         # First pass: build the complete TMDB mapping from all library items
         for n, item in enumerate(all_media_items, 1):
-            self._progress('looking up titles', n, len(all_media_items))
+            self._progress('looking up titles', n, len(all_media_items), item.path)
             # Load metadata for this item to get TMDB ID
             # Without an NFO (Kodi compatibility off) the TMDB match is the metadata;
             # kept so the build below only downloads images that are missing
@@ -923,7 +923,7 @@ class HTMLGenerator:
         warned_missing_os_key = False
 
         for n, item in enumerate(all_media_items, 1):
-            self._progress('reading titles', n, len(all_media_items))
+            self._progress('reading titles', n, len(all_media_items), item.path)
             print(f"Processing: {item.title}")
             
             # Placeholder metadata (no TMDB match yet): retry the match (searches that found
@@ -1824,7 +1824,7 @@ class _Superseded(Exception):
 
 LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Nerdflix</title><style>
 body{background:#0b0b0d;display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden}
-.status{color:#8d8b85;font:15px system-ui,sans-serif;min-height:1.2em;margin:0}
+.status{color:#8d8b85;font:15px system-ui,sans-serif;min-height:1.2em;margin:0 24px;text-align:center;overflow-wrap:anywhere}
 .logo{width:240px;height:53px;background:#f2b544;-webkit-mask:url('/static/images/logo.png') no-repeat center/contain;
 mask:url('/static/images/logo.png') no-repeat center/contain;animation:pulse 1.2s ease-in-out infinite alternate}
 .logo.done{animation:out .5s ease-in forwards}

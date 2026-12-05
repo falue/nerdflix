@@ -233,6 +233,8 @@ body > header {
 .status-indicator {
     display: flex;
     font-size: .8rem;
+    max-width: calc(100vw - 24px);
+    overflow-wrap: anywhere;
     position: fixed;
     left: 12px;
     bottom: 12px;
