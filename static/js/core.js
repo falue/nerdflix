@@ -43,6 +43,7 @@ class MediaLibrary {
             }
             this.cardInfo.set(item, {
                 title: (item.querySelector('.media-title')?.getAttribute('title') || '').toLowerCase(),
+                alt: (item.dataset.altTitle || '').toLowerCase(),  // the other-language title
                 search: '',
             });
             // console.log(`Setting up click for item ${index}: ${item.dataset.mediaId}`);
@@ -580,7 +581,7 @@ class MediaLibrary {
             const itemType = item.dataset.mediaType || '';
             const itemYear = item.dataset.year || '';
             const itemGenres = (item.dataset.genres || '').split('|').filter(Boolean);
-            const { title: itemTitle, search: itemSearch } = this.cardInfo.get(item);
+            const { title: itemTitle, alt: itemAlt, search: itemSearch } = this.cardInfo.get(item);
             const isWatched = item.classList.contains('watched');
 
             let ok = true;
@@ -612,10 +613,14 @@ class MediaLibrary {
                 } else {
                     // For regular search, calculate relevance score
                     const titleMatch = itemTitle.includes(query);
+                    const altMatch = itemAlt.includes(query);
                     const searchMatch = itemSearch.includes(query);
-                    ok = titleMatch || searchMatch;
+                    ok = titleMatch || altMatch || searchMatch;
                     if (ok) {
-                        let score = 0;
+                        // Shown titles starting with the query first, then other-language titles
+                        // starting with it, then other title matches, then the rest
+                        let score = itemTitle.startsWith(query) ? 10000 : itemAlt.startsWith(query) ? 5000
+                            : altMatch && !titleMatch ? 1000 : 0;
                         if (titleMatch) {
                             score += 1000; // Base score for title match
                             // Bonus for exact word match (word boundary)

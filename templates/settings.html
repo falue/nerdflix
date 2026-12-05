@@ -1277,7 +1277,12 @@
                 remove.className = 'btn btn-secondary focusable';
                 remove.textContent = '✕';
                 remove.title = 'Remove source (its files are not touched)';
-                remove.addEventListener('click', () => saveSources(mediaSources.filter((_, j) => j !== i)));
+                remove.addEventListener('click', () => {
+                    if (confirm(`Remove the source "${src.name}"?\n\nIts titles disappear from the library; the files stay untouched. `
+                        + 'Their cached data is kept for 30 days, so adding the folder again (also moved or renamed) brings everything back.')) {
+                        saveSources(mediaSources.filter((_, j) => j !== i));
+                    }
+                });
                 row.append(status, label, check, remove);
                 list.appendChild(row);
             });

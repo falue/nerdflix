@@ -1175,6 +1175,7 @@ class HTMLGenerator:
 
         display_title = self._title_of(metadata, item.title)
         translated = getattr(metadata, 'title', None) if metadata else None
+        original = getattr(metadata, 'original_title', None) if metadata else None
 
         processed = {
             'id': item_id,
@@ -1183,6 +1184,8 @@ class HTMLGenerator:
             'title': display_title,
             # The translated title below an original one (library setting)
             'title_translation': translated if self.store.show_translations and translated and translated != display_title else '',
+            # The other of original and translated title (search ranks it after the shown one)
+            'alt_title': next((t for t in (translated, original) if t and t != display_title), ''),
             'year': display_year,
             'collection': getattr(metadata, 'collection', None),
             'release_date': getattr(metadata, 'release_date', None) or '',
