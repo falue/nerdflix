@@ -886,21 +886,28 @@ class MediaLibrary {
         this.showNotification('Marked as watched');
     }
     
-    // A series as a whole: all its episodes here watched, or (all watched) unwatched again.
-    // One save for all of them.
-    toggleSeriesWatched(card) {
-        const seriesId = card.dataset.mediaId;
-        const watched = !card.classList.contains('watched');
+    // A series as a whole: all its `episodes` ("S01E01" codes) watched, or (all watched)
+    // unwatched again. One save for all of them.
+    toggleSeriesWatched(seriesId, episodes) {
+        const watched = !this.isSeriesWatched(seriesId, episodes);
         const progress = this.getProgressData();
         const lastUpdated = new Date().toISOString();
-        card.dataset.episodes.split(/\s+/).filter(Boolean).forEach((code) => {
-            if (watched) progress[`${seriesId}-${code}`] = { percentage: 100, timeWatched: 0, watched: true, lastUpdated };
-            else delete progress[`${seriesId}-${code}`];
+        episodes.forEach((code) => {
+            const id = `${seriesId}-${code}`;
+            if (watched) progress[id] = { percentage: 100, timeWatched: 0, watched: true, lastUpdated };
+            else delete progress[id];
+            this.updateProgressIndicator(id, watched ? 100 : 0);
+            this.updateWatchedStatus(id, watched);
         });
         UserSettings.setItem('media_progress', progress);
         this.updateProgressIndicator(seriesId, watched ? 100 : 0);
         this.updateWatchedStatus(seriesId, watched);
+        if (seriesId === window.currentMediaId && typeof updateWatchButton === 'function') updateWatchButton(watched);
         this.showNotification(watched ? 'Series marked as watched' : 'Series marked as unwatched');
+    }
+
+    isSeriesWatched(seriesId, episodes) {
+        return episodes.length > 0 && episodes.every((code) => this.isWatched(`${seriesId}-${code}`));
     }
 
     isWatched(mediaId) {
@@ -1132,7 +1139,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelectorAll('.media-item[data-media-type="series"][data-episodes]').forEach(card => {
         card.addEventListener('contextmenu', (e) => {
             e.preventDefault();
-            window.mediaLibrary.toggleSeriesWatched(card);
+            window.mediaLibrary.toggleSeriesWatched(card.dataset.mediaId, card.dataset.episodes.split(/\s+/).filter(Boolean));
         });
     });
     

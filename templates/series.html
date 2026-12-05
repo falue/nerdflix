@@ -7,7 +7,7 @@
 {% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions %}
 {% macro episode_card(episode, season, current=False) -%}
 {% set num = episode.get('episode', 1) %}
-<a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
+<a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{progress_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
     {% if episode.get('thumb_url') %}<img src="{{ episode.thumb_url }}" alt="" loading="lazy" class="episode-thumb">{% else %}<div class="episode-thumb"></div>{% endif %}
     <div class="progress-indicator"><div class="progress-bar-item" style="width: 0%"></div></div>
     <div class="media-meta"><span>{% if season == 0 %}Extra{% else %}Episode {{num}}{% endif %}</span><span class="media-status"></span></div>
@@ -38,7 +38,7 @@
     </div>
 
     {% if is_episode_page %}
-    <script id="media-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
+    <script id="media-player-meta" type="application/json">{{ {'currentMediaId': (progress_id ~ '-S' ~ "%02d"|format(current_season) ~ 'E' ~ "%02d"|format(current_episode)), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
     <script>
         const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
         window.currentMediaId = mediaPlayerMeta.currentMediaId;
@@ -99,9 +99,12 @@
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
             {% else %}
-            <div class="detail-actions tv-only">
-                <button id="tv-play-button" class="btn btn-primary focusable" type="button" onclick="TvMode.play()">▶ Play</button>
+            <div class="detail-actions">
+                <button id="tv-play-button" class="btn btn-primary focusable tv-only" type="button" onclick="TvMode.play()">▶ Play</button>
+                <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()" data-episodes="{% for season, eps in episodes_by_season.items() if season %}{% for ep in eps %}S{{ "%02d"|format(season) }}E{{ "%02d"|format(ep.episode) }} {% endfor %}{% endfor %}">Mark as Watched</button>
+                <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
+            <script>window.currentMediaId = {{ progress_id|tojson }};</script>
             {% endif %}
 
             {{ credits(details_roles) }}

@@ -293,11 +293,18 @@ function searchOnTmdb() {
 
 // ===== WATCHED & WATCHLIST FUNCTIONS =====
 
+// Series overview: its episodes ("S01E01" codes) from the watch button, else undefined
+function seriesEpisodes() {
+    return document.getElementById('watch-button')?.dataset.episodes?.split(/\s+/).filter(Boolean);
+}
+
 function toggleWatched() {
     if (!window.currentMediaId) return;
     
     if (typeof window.mediaLibrary !== 'undefined') {
-        window.mediaLibrary.markAsWatched(window.currentMediaId);
+        const episodes = seriesEpisodes();
+        if (episodes) window.mediaLibrary.toggleSeriesWatched(window.currentMediaId, episodes);
+        else window.mediaLibrary.markAsWatched(window.currentMediaId);
     }
 }
 
@@ -317,8 +324,9 @@ function initializeWatchButton() {
     if (!window.currentMediaId) return;
     
     if (typeof window.mediaLibrary !== 'undefined') {
-        const isWatched = window.mediaLibrary.isWatched(window.currentMediaId);
-        updateWatchButton(isWatched);
+        const episodes = seriesEpisodes();
+        updateWatchButton(episodes ? window.mediaLibrary.isSeriesWatched(window.currentMediaId, episodes)
+            : window.mediaLibrary.isWatched(window.currentMediaId));
     }
 }
 
