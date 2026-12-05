@@ -509,28 +509,33 @@ class HTMLGenerator:
         return custom if custom.exists() else self.store.find(media_dir, 'poster.jpg')
 
     def set_poster(self, item: Dict, image: Optional[bytes]) -> str:
-        """Use `image` as the title's poster, or the automatic one again (None); returns its URL."""
-        path = self.store.path(item['dir'], self.CUSTOM_POSTER)
-        if image is None:
-            path.unlink(missing_ok=True)
-        else:
-            path.write_bytes(image)
-        poster = self._poster_file(item['dir'])
-        old, item['poster_url'] = item['poster_url'], self._image_url(poster) if poster else '/static/images/no-poster.jpg'
-        if item.get('video_poster_url') == old:  # no fanart: the player shows the poster
-            item['video_poster_url'] = item['poster_url']
+        """Use `image` as the title's poster (all its copies), or the automatic one again
+        (None); returns its URL."""
+        for copy in item['copies']:
+            path = self.store.path(copy['dir'], self.CUSTOM_POSTER)
+            if image is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(image)
+        for entry in (item, *item['copies']):  # choose_copy builds the card from the copies
+            poster = self._poster_file(entry['dir'])
+            old, entry['poster_url'] = entry['poster_url'], self._image_url(poster) if poster else '/static/images/no-poster.jpg'
+            if entry.get('video_poster_url') == old:  # no fanart: the player shows the poster
+                entry['video_poster_url'] = entry['poster_url']
         self.library['pages'].clear()
         return item['poster_url']
 
     def refresh_subtitles(self, item: Dict) -> None:
-        """Re-read a library item's subtitle files from disk and drop the rendered pages."""
-        files = self._subtitle_files(item['dir'])
-        item['subtitle_files'] = [self._file_url(sub) for sub in files]
-        item['subtitle_tracks'] = self._subtitle_tracks(files)
-        item['subtitle_languages'] = self._get_subtitle_languages(files)
-        for vf in item['video_files']:
-            own = files if vf['title_dir'] == item['dir'] else self._subtitle_files(vf['title_dir'])
-            vf['subtitle_tracks'] = self._subtitle_tracks(own, Path(vf['file_path']).stem)
+        """Re-read a library item's subtitle files from disk (also its copies, which
+        choose_copy builds the card from) and drop the rendered pages."""
+        for entry in (item, *item['copies']):
+            files = self._subtitle_files(entry['dir'])
+            entry['subtitle_files'] = [self._file_url(sub) for sub in files]
+            entry['subtitle_tracks'] = self._subtitle_tracks(files)
+            entry['subtitle_languages'] = self._get_subtitle_languages(files)
+            for vf in entry['video_files']:
+                own = files if vf['title_dir'] == entry['dir'] else self._subtitle_files(vf['title_dir'])
+                vf['subtitle_tracks'] = self._subtitle_tracks(own, Path(vf['file_path']).stem)
         self.library['pages'].clear()
 
     def choose_copy(self, item: Dict, copy_key: str) -> Dict:
@@ -1739,6 +1744,7 @@ class HTMLGenerator:
             episodes_local=item.get('episodes_local', 0),
             episodes_total=item.get('episodes_total'),
             episodes_by_season=item['episodes_by_season'],
+            is_series=True,
             is_series_index=True,
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
