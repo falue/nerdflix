@@ -495,6 +495,26 @@ class HTMLGenerator:
                     return item, vf
         return None, None
 
+    CUSTOM_POSTER = 'poster-custom.jpg'  # chosen in the poster picker (store only)
+
+    def _poster_file(self, media_dir) -> Optional[Path]:
+        custom = self.store.dir(media_dir) / self.CUSTOM_POSTER
+        return custom if custom.exists() else self.store.find(media_dir, 'poster.jpg')
+
+    def set_poster(self, item: Dict, image: Optional[bytes]) -> str:
+        """Use `image` as the title's poster, or the automatic one again (None); returns its URL."""
+        path = self.store.path(item['dir'], self.CUSTOM_POSTER)
+        if image is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(image)
+        poster = self._poster_file(item['dir'])
+        old, item['poster_url'] = item['poster_url'], self._image_url(poster) if poster else '/static/images/no-poster.jpg'
+        if item.get('video_poster_url') == old:  # no fanart: the player shows the poster
+            item['video_poster_url'] = item['poster_url']
+        self.library['pages'].clear()
+        return item['poster_url']
+
     def refresh_subtitles(self, item: Dict) -> None:
         """Re-read a library item's subtitle files from disk and drop the rendered pages."""
         files = self._subtitle_files(item['dir'])
@@ -998,8 +1018,8 @@ class HTMLGenerator:
         progress_percent = progress.get('percent', 0)
         resume_position = progress.get('position', 0)
         
-        # Poster/fanart: the media folder's (user/Kodi) first, then the store
-        poster = self.store.find(item.path, 'poster.jpg')
+        # Poster: the one chosen in the poster picker, the media folder's (user/Kodi), the store's
+        poster = self._poster_file(item.path)
         fanart = self.store.find(item.path, 'fanart.jpg')
         if poster:
             poster_url = self._image_url(poster)

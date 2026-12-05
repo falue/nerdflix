@@ -2146,3 +2146,41 @@ input[type="checkbox"].switch:focus-visible {
     border-radius: 6px;
     image-rendering: pixelated;
 }
+
+/* Poster picker (title page: click the poster) */
+.detail-poster[onclick] {
+    cursor: pointer;
+}
+
+.nf-modal-body.poster-picker {
+    width: min(860px, 85vw);
+}
+
+.poster-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 8px;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.poster-choices button {
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+}
+
+.poster-choices button:hover,
+.poster-choices button:focus {
+    border-color: var(--accent);
+}
+
+.poster-choices img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+    border-radius: 2px;
+}

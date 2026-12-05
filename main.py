@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 sys.path.append(os.path.join(os.path.dirname(__file__), 'scripts'))
 
 # WebSocket imports
+import requests
 from flask import Flask, Response, abort, jsonify, request, send_file
 from flask_socketio import SocketIO, emit
 
@@ -429,6 +430,38 @@ class MediaLibraryApp:
                     'message': f'Failed to fetch similar media: {str(e)}'
                 }), 500
 
+        @self.app.route('/api/poster')
+        def poster_choices():
+            """TMDB posters of ?type=&id= (title folder) for the poster picker:
+            {choices: [file path], custom: a chosen poster is in use}"""
+            item = self._library_item(request.args)
+            custom = (get_store().dir(item['dir']) / self.generator.CUSTOM_POSTER).exists()
+            if not item.get('tmdb_id') or not self.metadata_manager.tmdb:
+                return jsonify({'choices': [], 'custom': custom})
+            try:
+                choices = self.metadata_manager.poster_choices(item['type'], item['tmdb_id'])
+            except requests.RequestException as e:
+                return jsonify({'error': f'TMDB not reachable: {e}', 'custom': custom}), 502
+            return jsonify({'choices': choices, 'custom': custom})
+
+        @self.app.route('/api/poster', methods=['POST'])
+        def set_poster():
+            """Poster of {type, id}: an uploaded image (form field `file`), a TMDB poster
+            ({path} from GET) or the automatic one again ({reset: true}). Returns {poster_url}."""
+            if 'file' in request.files:
+                item, image = self._library_item(request.form), request.files['file'].read()
+            else:
+                data = request.get_json(force=True)
+                item, image = self._library_item(data), None
+                if not data.get('reset'):
+                    if not re.fullmatch(r'/\w+\.(jpg|png)', str(data.get('path'))):
+                        abort(400)
+                    try:
+                        image = self.metadata_manager.download_poster(data['path'])
+                    except requests.RequestException as e:
+                        return jsonify({'error': f'TMDB not reachable: {e}'}), 502
+            return jsonify({'poster_url': self.generator.set_poster(item, image)})
+
         @self.app.route('/api/subtitles/search')
         def search_subtitles():
             """OpenSubtitles results for ?video=&q=&lang=: the title's own (by TMDB id, best first),
@@ -477,6 +510,13 @@ class MediaLibraryApp:
             data = request.get_json(force=True)
             item, _ = self._library_video(data.get('video', ''))
             return jsonify({'removed': self.generator.delete_subtitle(item, int(data['file_id']))})
+
+    def _library_item(self, params):
+        """Library item of {type: movie|series, id: title folder}; 404 if unknown."""
+        item = (self.generator.library or {'items': {}})['items'].get((params.get('type'), params.get('id')))
+        if item is None:
+            abort(404)
+        return item
 
     def _library_video(self, video: str):
         """(library item, video file entry) for a media API video path; 404 if unknown."""
@@ -680,6 +720,8 @@ class MediaLibraryApp:
             media_dir = Path(item['dir'])
 
             get_store().update_state(media_dir, tmdb_id=int(tmdb_id), fallback=None)
+            # Another title: its own poster again
+            (get_store().dir(media_dir) / self.generator.CUSTOM_POSTER).unlink(missing_ok=True)
             self.emit_status('generating', {'message': f'TMDB ID {tmdb_id} set for {media_dir.name}, downloading images...'})
             metadata = self.metadata_manager.load_metadata(str(media_dir))
             if metadata:

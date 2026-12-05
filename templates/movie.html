@@ -43,7 +43,7 @@
     </div>
 
     <div class="movie-details">
-        <div class="detail-poster">
+        <div class="detail-poster" data-type="{{type}}" data-id="{{media_id}}" onclick="openPosterPicker(this)" title="Change poster">
             {% if poster_url %}
             <img src="{{poster_url}}" alt="{{title}}">
             {% endif %}

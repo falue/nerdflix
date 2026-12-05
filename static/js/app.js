@@ -357,6 +357,68 @@ function closeModal() {
     setTimeout(() => existing.remove(), 160);
 }
 
+// ===== POSTER =====
+
+// Click on a title page's poster: another TMDB poster, an own image (file or dropped
+// onto the dialog) or the automatic poster again
+async function openPosterPicker(box) {
+    const { type, id } = box.dataset;
+    const modal = openModal('Poster', '<p>Loading posters…</p>');
+    const body = modal.querySelector('.nf-modal-body');
+    body.classList.add('poster-picker');
+
+    const save = async (request) => {
+        const res = await fetch('/api/poster', { method: 'POST', ...request });
+        const data = await res.json();
+        if (!res.ok) return showNotification(data.error || 'Saving the poster failed', 'error');
+        const img = box.querySelector('img') || box.appendChild(document.createElement('img'));
+        img.src = data.poster_url;
+        closeModal();
+    };
+    const choose = (fields) => save({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, id, ...fields }) });
+    const upload = (file) => {
+        if (!file?.type.startsWith('image/')) return showNotification('Not an image', 'error');
+        const form = new FormData();
+        Object.entries({ type, id, file }).forEach(([key, value]) => form.append(key, value));
+        save({ body: form });
+    };
+    modal.addEventListener('dragover', (e) => e.preventDefault());
+    modal.addEventListener('drop', (e) => {
+        e.preventDefault();
+        upload(e.dataTransfer.files[0]);
+    });
+
+    const res = await fetch(`/api/poster?${new URLSearchParams({ type, id })}`, { cache: 'no-store' });
+    const data = await res.json();
+    body.innerHTML = '';
+    const actions = body.appendChild(document.createElement('div'));
+    actions.className = 'btn-group';
+    const own = actions.appendChild(document.createElement('label'));
+    own.className = 'btn focusable';
+    own.textContent = 'Own image…';
+    const input = own.appendChild(document.createElement('input'));
+    Object.assign(input, { type: 'file', accept: 'image/*', hidden: true });
+    input.addEventListener('change', () => upload(input.files[0]));
+    if (data.custom) {
+        const reset = actions.appendChild(document.createElement('button'));
+        reset.className = 'btn focusable';
+        reset.textContent = 'Automatic poster';
+        reset.addEventListener('click', () => choose({ reset: true }));
+    }
+    const hint = body.appendChild(document.createElement('p'));
+    hint.textContent = data.error || (data.choices.length ? 'Click a poster, or drop an image here.' : 'No posters on TMDB. Drop an image here.');
+    const grid = body.appendChild(document.createElement('div'));
+    grid.className = 'poster-choices';
+    (data.choices || []).forEach((path) => {
+        const button = grid.appendChild(document.createElement('button'));
+        button.className = 'focusable';
+        const img = button.appendChild(document.createElement('img'));
+        Object.assign(img, { src: `https://image.tmdb.org/t/p/w185${path}`, loading: 'lazy', alt: '' });
+        button.addEventListener('click', () => choose({ path }));
+    });
+    if (window.SpatialNavigation) SpatialNavigation.makeFocusable();
+}
+
 // ===== SUBTITLE SEARCH =====
 
 // Searches OpenSubtitles for the playing file; a picked result is downloaded
@@ -610,6 +672,7 @@ window.toggleLibraryView = toggleLibraryView;
 window.openModal = openModal;
 window.closeModal = closeModal;
 window.openSubtitleSearch = openSubtitleSearch;
+window.openPosterPicker = openPosterPicker;
 window.showUserSwitcher = showUserSwitcher;
 window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;

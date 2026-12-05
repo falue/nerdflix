@@ -1163,6 +1163,20 @@ class MetadataManager:
             print(f"TMDB series search error for {title}: {e}")
             return None
     
+    def poster_choices(self, kind: str, tmdb_id: int) -> List[str]:
+        """File paths of all TMDB posters of a movie or series (any language), best first.
+        Online, for the poster picker; raises requests.RequestException."""
+        response = requests.get(f"https://api.themoviedb.org/3/{'tv' if kind == 'series' else 'movie'}/{tmdb_id}/images",
+                                params={'api_key': self.tmdb.api_key}, timeout=15)
+        response.raise_for_status()
+        return [p['file_path'] for p in response.json().get('posters', [])]
+
+    def download_poster(self, file_path: str) -> bytes:
+        """A TMDB poster (file path from poster_choices); raises requests.RequestException."""
+        response = requests.get(f"https://image.tmdb.org/t/p/w780{file_path}", timeout=30)
+        response.raise_for_status()
+        return response.content
+
     def download_image(self, url: str, save_path: Path) -> bool:
         """Download image from URL"""
         if not url:
