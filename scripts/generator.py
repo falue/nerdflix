@@ -1753,6 +1753,7 @@ class HTMLGenerator:
         episode_video_files = [{
             'filename': episode.get('filename'),
             'path': episode.get('path'),
+            'file_path': episode.get('file_path'),
             'format': episode.get('format', 'mkv'),
             'season': episode.get('season'),
             'episode': episode.get('episode'),
