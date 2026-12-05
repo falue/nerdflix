@@ -96,6 +96,7 @@ class HTMLGenerator:
         self.status_callback = None  # (status, details) for build progress, set by main.py
         self._progress_at = 0
         self.build_message = 'Reading the media folders'  # what the running build does (startup page)
+        self._downloads_at_start = 0
 
         try:
             with open(self.config_path, 'r') as f:
@@ -815,12 +816,15 @@ class HTMLGenerator:
         return get('title') or get('name') or fallback
 
     def _progress(self, step: str, n: int, total: int):
-        """Build progress for the startup page and the status line (at most twice a second)"""
-        self.build_message = f'{step.capitalize()} {n}/{total}'
+        """Build progress for the startup page and the status line (at most twice a second),
+        with the downloads of this build (new titles, outdated TMDB data)"""
+        downloads = self.metadata_manager.downloads - self._downloads_at_start
+        message = f'{step} {n}/{total}' + (f' · downloading from TMDB ({downloads} so far)' if downloads else '')
+        self.build_message = message[0].upper() + message[1:]
         now = time.monotonic()
         if self.status_callback and (n == total or now - self._progress_at >= .5):
             self._progress_at = now
-            self.status_callback('generating', {'message': f'Updating library: {step} {n}/{total}'})
+            self.status_callback('generating', {'message': f'Updating library: {message}'})
 
     def load_media_data(self) -> Dict[str, Any]:
         """Load and process all media data"""
@@ -1303,6 +1307,7 @@ class HTMLGenerator:
         Pages are rendered from it on request (render_page); nothing is written."""
         with self._lock:
             self.build_message = 'Reading the media folders'
+            self._downloads_at_start = self.metadata_manager.downloads
             # Re-read roles + user role overrides so edits apply without a restart
             self._role_settings_cache = None
             media_data = self.load_media_data()
@@ -1697,7 +1702,7 @@ const status = document.querySelector('.status');
             logo.classList.add('done');
             return;
         }
-        status.textContent = `Starting up: ${build.message}`;
+        status.textContent = build.message;
     } catch (e) { /* server restarting */ }
     setTimeout(poll, 1000);
 })();

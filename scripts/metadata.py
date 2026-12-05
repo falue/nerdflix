@@ -125,6 +125,7 @@ class MetadataManager:
         except Exception:
             config = {}
         self.cache_dir = Path((config.get('server') or {}).get('cache_root') or './cache')
+        self.downloads = 0  # data and images fetched online (build progress)
         # Max age (s) of cached series details and of remembered failed lookups.
         self.cache_duration = (config.get('metadata') or {}).get('cache_duration', 86400)
         self._tmdb = TMDb()
@@ -391,6 +392,7 @@ class MetadataManager:
     
     def save_to_cache(self, category: str, key: str, data: Dict):
         """Save data to cache"""
+        self.downloads += 1
         cache_file = self._get_cache_path(category, key)
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         
@@ -1194,6 +1196,7 @@ class MetadataManager:
                 save_path.parent.mkdir(parents=True, exist_ok=True)
                 with open(save_path, 'wb') as f:
                     f.write(response.content)
+                self.downloads += 1
                 print(f"Downloaded {save_path.name}")
                 return True
             else:
