@@ -319,6 +319,11 @@ class MediaLibrary {
             });
         }
         selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
+        // A roll's winner stays until a click anywhere but on it or the dice, or Escape
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.media-grid.dice-confetti .media-item, .dice-btn')) this.leaveDice();
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.leaveDice(); });
         this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist });
     }
 
@@ -965,6 +970,20 @@ class MediaLibrary {
         return [...document.querySelectorAll('.media-grid .media-item')].filter((card) => card.style.display !== 'none');
     }
     
+    // Back to the view the dice was rolled in
+    leaveDice() {
+        const grid = document.querySelector('.media-grid.dice-confetti');
+        if (!grid) return;
+        if (document.getElementById('watchlist-link').classList.contains('active')) {
+            this.applyWatchlistFilter();
+        } else if (document.getElementById('recent-link').classList.contains('active')) {
+            grid.querySelectorAll('.media-item').forEach((card) => { card.style.display = ''; });
+            this.applyRecentSorting();
+        } else {
+            this.handleSearch();
+        }
+    }
+
     async rollTheDice(amount) {
         const unwatchedItems = this.diceCandidates();
         const availableItems = unwatchedItems.length;
