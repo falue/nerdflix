@@ -324,6 +324,7 @@
                         <small class="setting-help">Folders with one subfolder per movie or series. Unreachable ones (unplugged drive, offline NAS) are hidden until they are back.</small>
                     </div>
                     <div id="sources-list" class="sources-list"></div>
+                    <p id="libraryStatus" class="library-status" hidden></p>
                     <div class="source-add">
                         <button type="button" id="sourceFolderBtn" class="btn focusable source-folder">Add folder…</button>
                         <select id="newSourceKind" class="setting-input focusable" aria-label="Source type" disabled>
@@ -1204,11 +1205,21 @@
             renderSources();
         }
 
-        // Reload the list when the server reports a library change (a source added,
+        // Shows the progress of a library build below the sources; '' hides it
+        function showLibraryStatus(text) {
+            const line = document.getElementById('libraryStatus');
+            line.textContent = text;
+            line.hidden = !text;
+        }
+
+        // Build progress, and the list reloaded when the build is done (a source added,
         // removed, gone offline or back). app.js creates statusClient a bit later.
         function watchSources() {
             if (!window.statusClient) return setTimeout(watchSources, 100);
-            statusClient.socket.on('status', (data) => { if (data.libraryUpdated) loadSources(); });
+            statusClient.socket.on('status', (data) => {
+                if (data.libraryUpdated) loadSources();
+                showLibraryStatus(data.status === 'generating' && !data.libraryUpdated ? data.message || 'Updating library…' : '');
+            });
         }
 
         function renderSources() {
@@ -1258,7 +1269,7 @@
             }
             mediaSources = data;
             renderSources();
-            showNotification('Sources saved, library updating', 'success');
+            showLibraryStatus('Updating library…');
             return true;
         }
 

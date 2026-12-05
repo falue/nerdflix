@@ -88,6 +88,7 @@ class MediaLibraryApp:
         # site_root must match Caddy's document root so generated URLs resolve.
         site_root = (self.config.get('server') or {}).get('site_root') or '.'
         self.generator = HTMLGenerator(config_path, site_root)
+        self.generator.status_callback = self.emit_status
         self.subtitle_manager = SubtitleManager(config_path)
         self.transcoder = TranscodeManager(config_path)
         

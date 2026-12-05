@@ -275,6 +275,17 @@ input[type="number"].setting-input {
     font-size: 15px;
 }
 
+/* Library build progress */
+.library-status {
+    flex: 1 1 100%;
+    margin: 0;
+    color: var(--accent);
+}
+
+.library-status[hidden] {
+    display: none;
+}
+
 .source-add {
     flex: 1 1 100%;
     display: flex;

@@ -91,6 +91,8 @@ class HTMLGenerator:
         self._lock = threading.Lock()
         self.library = None  # set by build_library()
         self._segments_thread = None  # TheIntroDB download after a build
+        self.status_callback = None  # (status, details) for build progress, set by main.py
+        self._progress_at = 0
 
         try:
             with open(self.config_path, 'r') as f:
@@ -778,6 +780,13 @@ class HTMLGenerator:
         else:
             return f"{minutes}m"
     
+    def _progress(self, step: str, n: int, total: int):
+        """Build progress for the status line, at most twice a second"""
+        now = time.monotonic()
+        if self.status_callback and (n == total or now - self._progress_at >= .5):
+            self._progress_at = now
+            self.status_callback('generating', {'message': f'Updating library: {step} {n}/{total}'})
+
     def load_media_data(self) -> Dict[str, Any]:
         """Load and process all media data"""
         print("Loading media data...")
@@ -796,7 +805,8 @@ class HTMLGenerator:
         tmdb_to_local = {}
         metadata_by_path = {}  # NFO or TMDB match per title, reused below
         # First pass: build the complete TMDB mapping from all library items
-        for item in all_media_items:
+        for n, item in enumerate(all_media_items, 1):
+            self._progress('looking up titles', n, len(all_media_items))
             # Load metadata for this item to get TMDB ID
             # Without an NFO (Kodi compatibility off) the TMDB match is the metadata;
             # kept so the build below only downloads images that are missing
@@ -825,7 +835,8 @@ class HTMLGenerator:
         
         warned_missing_os_key = False
 
-        for item in all_media_items:
+        for n, item in enumerate(all_media_items, 1):
+            self._progress('reading titles', n, len(all_media_items))
             print(f"Processing: {item.title}")
             
             # Placeholder metadata (no TMDB match yet): retry the match, unless the
