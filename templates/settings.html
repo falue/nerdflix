@@ -1388,14 +1388,16 @@
 
         // On the Mac running Nerdflix: the macOS folder dialog; elsewhere: the folder browser
         function setupSourceAdd() {
-            document.getElementById('sourceFolderBtn').addEventListener('click', async () => {
+            const folderButton = document.getElementById('sourceFolderBtn');
+            folderButton.addEventListener('click', async () => {
                 const start = await fetchFolders('');
                 if (!start) return;
                 if (!start.native_picker) {
                     showFolderBrowser(newSourcePath);
                     return;
                 }
-                const res = await fetch('/api/choose-folder', { method: 'POST' });
+                folderButton.disabled = true;  // while the dialog is open
+                const res = await fetch('/api/choose-folder', { method: 'POST' }).finally(() => { folderButton.disabled = false; });
                 if (!res.ok) {
                     showNotification('Could not open the folder dialog, choose the folder here', 'error');
                     showFolderBrowser(newSourcePath);
