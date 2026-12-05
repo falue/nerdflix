@@ -65,7 +65,7 @@ const TvMode = {
     },
 
     openCard(card, info) {
-        window.mediaLibrary.handleMediaClick(card.dataset.mediaType, card.dataset.folder, info);
+        window.mediaLibrary.handleMediaClick(card.dataset.mediaType, card.dataset.folder, info, card.dataset.episode);
     },
 
     // ===== Keys =====

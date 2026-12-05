@@ -139,6 +139,7 @@ class MediaLibrary {
         const type = params.get('type') || '';
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
+        const progress = params.get('progress') === '1';
         
         // Clear all filters first
         this.clearFilters();
@@ -147,6 +148,9 @@ class MediaLibrary {
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
             this.applyWatchlistFilter();
+        } else if (progress) {
+            document.getElementById('progress-link').classList.add('active');
+            this.applyInProgress();
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
@@ -200,8 +204,8 @@ class MediaLibrary {
     }
     
     // Opens the title page; in TV mode it plays (#play) unless `info`
-    handleMediaClick(mediaType, folder, info = false) {
-        const page = `/media/${mediaType === 'series' ? 'series' : 'movies'}/${encodeURIComponent(folder)}/`;
+    handleMediaClick(mediaType, folder, info = false, episode = '') {
+        const page = `/media/${mediaType === 'series' ? 'series' : 'movies'}/${encodeURIComponent(folder)}/${episode ? `${episode.toLowerCase()}.html` : ''}`;
         window.location.href = window.TvMode?.on && !info ? `${page}#play` : page;
     }
 
@@ -281,6 +285,7 @@ class MediaLibrary {
         const q = (params.get('q') || '').trim();
         const recent = params.get('recent') === '1';
         const watchlist = params.get('watchlist') === '1';
+        const progress = params.get('progress') === '1';
 
         if (searchInput) searchInput.value = q;
         selects.forEach((select) => { select.value = (params.get(select.name) || '').trim(); });
@@ -304,7 +309,7 @@ class MediaLibrary {
             });
         }
         selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
-        this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist });
+        this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist, progress });
     }
 
     onSearchInput(val) {
@@ -318,11 +323,14 @@ class MediaLibrary {
     }
 
     // Apply filters based on URL parameters
-    applyInitialView({ q, recent, watchlist, ...filters }) {
+    applyInitialView({ q, recent, watchlist, progress, ...filters }) {
         const { type } = filters;
         if (watchlist) {
             document.getElementById('watchlist-link').classList.add('active');
             this.applyWatchlistFilter();
+        } else if (progress) {
+            document.getElementById('progress-link').classList.add('active');
+            this.applyInProgress();
         } else if (recent) {
             document.getElementById('recent-link').classList.add('active');
             this.applyRecentSorting();
@@ -344,7 +352,7 @@ class MediaLibrary {
         // (this also removes any previously created episode clones)
         this.restoreOriginalOrder();
         
-        const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item:not([data-watchlist-clone="true"])'));
+        const mediaItems = Array.from(mediaGrid.querySelectorAll('.media-item:not([data-episode-clone="true"])'));
         const watchlistData = this.getWatchlistData();
         const watchlistKeys = Object.keys(watchlistData).filter(k => watchlistData[k] === true);
         let found = 0;
@@ -370,7 +378,7 @@ class MediaLibrary {
                 if (episodeKeys.length) this.orderDirty = true;
                 episodeKeys.forEach(key => {
                     const ep = key.substring(prefix.length); // e.g. "S01E01"
-                    const clone = this.buildWatchlistEpisodeClone(item, ep);
+                    const clone = this.buildEpisodeClone(item, ep);
                     item.parentNode.insertBefore(clone, item.nextSibling);
                     found++;
                 });
@@ -397,9 +405,10 @@ class MediaLibrary {
         }
     }
 
-    buildWatchlistEpisodeClone(item, ep) {
+    // Card for one episode of a series card (watchlist, in progress)
+    buildEpisodeClone(item, ep) {
         const clone = item.cloneNode(true);
-        clone.dataset.watchlistClone = 'true';
+        clone.dataset.episodeClone = 'true';
         clone.dataset.episode = ep;
         clone.dataset.mediaId = `${item.dataset.mediaId}-${ep}`;
         clone.style.display = '';
@@ -414,19 +423,54 @@ class MediaLibrary {
         const badge = clone.querySelector('.series-badge');
         if (badge) badge.textContent = ep;
         
-        const folder = item.dataset.folder || '';
-        const href = `/media/series/${encodeURIComponent(folder)}/${ep.toLowerCase()}.html`;
-        
-        // Cloned nodes do not inherit attached event listeners, so wire our own
-        // click handler that navigates straight to the episode page.
+        // Cloned nodes do not inherit attached event listeners: this one opens the episode
         clone.addEventListener('click', (e) => {
-            if (e.target && e.target.closest && e.target.closest('a')) return;
+            if (e.target.closest('a')) return;
             e.preventDefault();
             e.stopPropagation();
-            window.location.href = href;
+            this.handleMediaClick('series', item.dataset.folder, !!e.target.closest('.media-info'), ep);
         });
         
         return clone;
+    }
+
+    // In progress: unfinished movies and, per series, the episode to resume or the
+    // next unwatched one after the last finished episode. Last watched first.
+    applyInProgress() {
+        const mediaGrid = document.querySelector('.media-grid');
+        if (!mediaGrid) return;
+        mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
+        this.restoreOriginalOrder();
+        const progress = this.getProgressData();
+        const done = (key) => progress[key]?.watched || progress[key]?.percentage >= 95;
+        const shown = [];  // [card, lastUpdated]
+        mediaGrid.querySelectorAll('.media-item').forEach((item) => {
+            item.style.display = 'none';
+            const id = item.dataset.mediaId;
+            if (item.dataset.mediaType !== 'series') {
+                if (progress[id]?.percentage > 0 && !done(id)) shown.push([item, progress[id].lastUpdated]);
+                return;
+            }
+            const episodes = item.dataset.episodes.split(' ').filter(Boolean);
+            const last = episodes.reduce((a, ep) => (progress[`${id}-${ep}`]?.lastUpdated || '') > (progress[`${id}-${a}`]?.lastUpdated || '') ? ep : a, null);
+            if (!progress[`${id}-${last}`]) return;
+            const ep = done(`${id}-${last}`) ? episodes.slice(episodes.indexOf(last) + 1).find((e) => !done(`${id}-${e}`)) : last;
+            if (!ep) return;
+            const clone = this.buildEpisodeClone(item, ep);
+            clone.classList.remove('watched');
+            clone.querySelector('.progress-bar-item').style.width = `${progress[`${id}-${ep}`]?.percentage || 0}%`;
+            shown.push([clone, progress[`${id}-${last}`].lastUpdated]);
+        });
+        shown.sort((a, b) => (b[1] || '').localeCompare(a[1] || ''));
+        shown.forEach(([card]) => {
+            card.style.display = '';
+            mediaGrid.appendChild(card);
+        });
+        this.orderDirty = true;
+
+        document.querySelector('.found-count').textContent = `${shown.length} in progress`;
+        document.getElementById('nothingFound').style.display = shown.length ? 'none' : 'block';
+        document.getElementById('nothingFoundLink').style.display = 'none';
     }
     
     // Per-card search text (cast, crew, plot, ...) lives in one cached JSON
@@ -446,8 +490,8 @@ class MediaLibrary {
         }
     }
 
-    removeWatchlistClones() {
-        document.querySelectorAll('.media-grid [data-watchlist-clone="true"]').forEach(el => el.remove());
+    removeEpisodeClones() {
+        document.querySelectorAll('.media-grid [data-episode-clone="true"]').forEach(el => el.remove());
     }
 
     restoreOriginalOrder() {
@@ -456,7 +500,7 @@ class MediaLibrary {
         this.orderDirty = false;
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
-        this.removeWatchlistClones();
+        this.removeEpisodeClones();
         const items = Array.from(mediaGrid.querySelectorAll('.media-item'));
         if (items.length === 0) return;
         if (items[0].dataset.origIndex === undefined) return;
@@ -533,7 +577,7 @@ class MediaLibrary {
         const query = (q || '').toLowerCase();
         // A ranked search orders all visible cards itself; anything else
         // starts from the original (alphabetic) order.
-        if (query && !startsWith) this.removeWatchlistClones();
+        if (query && !startsWith) this.removeEpisodeClones();
         else this.restoreOriginalOrder();
 
         const mediaItems = document.querySelectorAll('.media-item');
@@ -923,7 +967,7 @@ class MediaLibrary {
     }
     
     getFilteredUnwatchedItems() {
-        const mediaItems = document.querySelectorAll('.media-item:not([data-watchlist-clone="true"])');
+        const mediaItems = document.querySelectorAll('.media-item:not([data-episode-clone="true"])');
         const filters = this.getFilterValues();
         const unwatchedItems = [];
         
