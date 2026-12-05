@@ -1023,6 +1023,12 @@ body:has(.filters.letters) main .container {
     color: var(--muted);
 }
 
+/* Translated title: own line below the title row */
+.page-translation {
+    order: 1;
+    flex-basis: 100%;
+}
+
 .section-title {
     font-family: var(--display);
     font-weight: 400;

@@ -30,7 +30,7 @@
         {% else %}
         <div class="page-title-row">
             <h1 class="page-title"><a href="/media/series/{{media_id|urlencode}}/index.html">{{title}}</a><span id="episode-title"></span></h1>
-            {% if title_translation %}<div class="page-meta">{{title_translation}}</div>{% endif %}
+            {% if title_translation %}<div class="page-meta page-translation">{{title_translation}}</div>{% endif %}
             <div class="page-meta">{{year}}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
         </div>
         {% endif %}
