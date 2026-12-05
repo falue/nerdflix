@@ -31,6 +31,7 @@ from scripts.subtitles import SubtitleManager
 from scripts import sources
 from scripts.store import get_store
 from scripts import user
+from scripts import updater
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
     """Return display dimensions, factoring in the sample aspect ratio.
@@ -1425,7 +1426,7 @@ class HTMLGenerator:
         if path in ('/', '/index.html', '/movies.html', '/series.html'):
             return self._index_page_html(library['data'], path, version)
         if path == '/settings.html':
-            return self.jinja_env.get_template('settings.html').render(title='Settings', version=version)
+            return self.jinja_env.get_template('settings.html').render(title='Settings', version=version, app_version=updater.version())
 
         parts = path.strip('/').split('/')
         if len(parts) not in (3, 4) or parts[0] != 'media' or parts[1] not in ('movies', 'series'):

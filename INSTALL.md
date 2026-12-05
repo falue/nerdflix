@@ -1,12 +1,16 @@
 # Install (fresh macOS)
 
 ```bash
+git clone https://github.com/falue/nerdflix.git
+cd nerdflix
 ./install.sh
 ```
 
 Installs Homebrew (which pulls in Xcode Command Line Tools), `python@3.13`, `ffmpeg`, `caddy`, and the Python requirements.
 
 After it finishes, run `./start.command` and enter your TMDB / OpenSubtitles API keys in the settings page (API keys). Media folders other than `./media/movies` and `./media/series` are added in the settings page (Media Sources).
+
+To get a newer version later, press **Update** in the settings page (it shows the installed version); it restarts Nerdflix when there was something new. A copy downloaded as ZIP works too and becomes a git checkout on its first update.
 
 > If you need subtitle burn-in, see the FFmpeg / `libass` note in `README.md`.
 
