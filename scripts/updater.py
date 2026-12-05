@@ -62,5 +62,5 @@ def update():
 
 def restart():
     """Stops and starts all services, detached so it outlives this process."""
-    subprocess.Popen(['/bin/bash', '-c', 'sleep 1; ./stop.command; ./start.command'], cwd=ROOT,
+    subprocess.Popen(['/bin/bash', '-c', 'sleep 1; ./stop.command; ./start.command --no-browser'], cwd=ROOT,
                      start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

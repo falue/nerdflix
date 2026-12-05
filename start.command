@@ -2,6 +2,7 @@
 
 # Media Library Start Script
 # This script starts the media library and opens the correct webpage
+# Use --no-browser to skip opening it (restarts from the settings page)
 
 echo "🎬 Starting Media Library..."
 
@@ -121,8 +122,9 @@ if curl -s "http://localhost:8080" > /dev/null; then
     echo "✅ Server is running at: http://localhost:8080"
     
     # Open browser
-    echo "🌐 Opening browser..."
-    if command -v open &> /dev/null; then
+    if [ "$1" = "--no-browser" ]; then
+        :
+    elif command -v open &> /dev/null; then
         # macOS
         open "http://localhost:8080"
     elif command -v xdg-open &> /dev/null; then
