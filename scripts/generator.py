@@ -95,6 +95,7 @@ class HTMLGenerator:
         self._segments_thread = None  # TheIntroDB download after a build
         self.status_callback = None  # (status, details) for build progress, set by main.py
         self._progress_at = 0
+        self.build_message = 'Reading the media folders'  # what the running build does (startup page)
 
         try:
             with open(self.config_path, 'r') as f:
@@ -814,7 +815,8 @@ class HTMLGenerator:
         return get('title') or get('name') or fallback
 
     def _progress(self, step: str, n: int, total: int):
-        """Build progress for the status line, at most twice a second"""
+        """Build progress for the startup page and the status line (at most twice a second)"""
+        self.build_message = f'{step.capitalize()} {n}/{total}'
         now = time.monotonic()
         if self.status_callback and (n == total or now - self._progress_at >= .5):
             self._progress_at = now
@@ -1300,6 +1302,7 @@ class HTMLGenerator:
         """(Re)scan the library and keep everything the pages need in memory.
         Pages are rendered from it on request (render_page); nothing is written."""
         with self._lock:
+            self.build_message = 'Reading the media folders'
             # Re-read roles + user role overrides so edits apply without a restart
             self._role_settings_cache = None
             media_data = self.load_media_data()
@@ -1674,22 +1677,27 @@ class HTMLGenerator:
 
 # Served until the first library build finishes (server start)
 LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Nerdflix</title><style>
-body{background:#0b0b0d;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden}
+body{background:#0b0b0d;display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden}
+.status{color:#8d8b85;font:15px system-ui,sans-serif;min-height:1.2em;margin:0}
 .logo{width:240px;height:53px;background:#f2b544;-webkit-mask:url('/static/images/logo.png') no-repeat center/contain;
 mask:url('/static/images/logo.png') no-repeat center/contain;animation:pulse 1.2s ease-in-out infinite alternate}
 .logo.done{animation:out .5s ease-in forwards}
 @keyframes pulse{from{opacity:.3;transform:scale(1)}to{opacity:1;transform:scale(1.08)}}
 @keyframes out{from{opacity:1;transform:scale(1.08)}to{opacity:0;transform:scale(4)}}
-</style></head><body><div class="logo" aria-label="Loading library"></div><script>
-// /search-index.json answers 503 until the library is built
+</style></head><body><div class="logo" aria-label="Loading library"></div><p class="status"></p><script>
+// Shows what the first library build does; reloads when it is done
 const logo = document.querySelector('.logo');
+const status = document.querySelector('.status');
 (async function poll() {
     try {
-        if ((await fetch('/search-index.json', {method: 'HEAD', cache: 'no-store'})).ok) {
+        const build = await (await fetch('/api/build-status', {cache: 'no-store'})).json();
+        if (build.ready) {
+            status.textContent = '';
             logo.addEventListener('animationend', () => location.reload());
             logo.classList.add('done');
             return;
         }
+        status.textContent = `Starting up: ${build.message}`;
     } catch (e) { /* server restarting */ }
     setTimeout(poll, 1000);
 })();

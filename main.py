@@ -175,6 +175,11 @@ class MediaLibraryApp:
 
         # Pages are rendered on request from the in-memory library; Caddy
         # forwards page URLs here and serves everything else as files.
+        @self.app.route('/api/build-status')
+        def build_status():
+            """For the startup page: {ready: the library can be shown, message: what the build does}"""
+            return jsonify({'ready': self.generator.library is not None, 'message': self.generator.build_message})
+
         @self.app.route('/search-index.json')
         def search_index():
             library = self.generator.library
