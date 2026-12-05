@@ -541,10 +541,14 @@ body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
     width: 30px;
 }
 
-/* "Split into folders" after a folder with several films */
+/* "Split into folders": after a folder in the media check, below the note on a film page */
 .split-folder {
     margin-left: 8px;
     vertical-align: middle;
+}
+
+.split-note {
+    text-align: center;
 }
 
 /* Media file info: open / show / download a file */

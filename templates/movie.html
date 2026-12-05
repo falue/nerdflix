@@ -61,10 +61,11 @@
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
             {% if split %}
-            <p class="split-note">This folder holds {{split|length}} films: {{split|join(', ')}}.
-                <button class="btn btn-sm focusable split-folder" data-path="{{split_dir}}"
+            <div class="split-note">
+                <p>This folder holds {{split|length}} films: {{split|join(', ')}}.</p>
+                <button class="btn focusable" data-path="{{split_dir}}"
                         onclick="Preflight.split(this).then((folders) => folders && location.assign('/movies.html?recent=1'))">Split into folders</button>
-            </p>
+            </div>
             {% endif %}
             <script id="media-player-meta" type="application/json">{{ {'currentMediaId': (progress_id ~ ('-X%02d'|format(current_extra.number) if current_extra else '')), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
             <script>
