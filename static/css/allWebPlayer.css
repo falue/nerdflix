@@ -338,15 +338,19 @@ video.allWebPlayer {
 /* Source: https://www.svgrepo.com/collection/wolf-kit-solid-glyph-icons */
 .allWebPlayer-container .iconButton {
     width: 1.6rem;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
 }
+/* A square box, not a text glyph: centered whatever the font */
 .allWebPlayer-container .iconButton:before {
-    content: "██";
-    white-space: nowrap;
-    color: inherit;
-    user-select: none;
+    content: "";
+    width: 100%;
+    aspect-ratio: 1;
+    background-color: currentColor;
     mask-size: 60%;
     mask-repeat: no-repeat;
-    mask-position: .125em center;
+    mask-position: center;
 }
 
 /* Play/pause */
@@ -413,11 +417,8 @@ video.allWebPlayer {
 .allWebPlayer-container .settingsButton:before {
     mask-image: url(../images/allWebPlayer-icons/gear.svg);
     transform: rotate(0deg);
-    transform-origin: 55% 50%;
     transition: transform 0.2s ease-in-out;
-    display: block;
     mask-size: 90%;
-    left: 0;
 }
 .allWebPlayer-container .settingsCloseButton:before {
     mask-image: url(../images/allWebPlayer-icons/xmark-small.svg);
