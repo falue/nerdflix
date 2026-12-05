@@ -1300,7 +1300,20 @@
                     details.open = group.items.length <= 10;
                     add(details, 'summary', 'Show all', 'focusable');
                     const list = add(details, 'ul');
-                    group.items.forEach((item) => add(list, 'li', item));
+                    group.items.forEach((item) => {
+                        const li = add(list, 'li');
+                        if (!report.can_reveal || !item.paths.length) {
+                            li.textContent = item.text;
+                        } else {
+                            const link = add(li, 'a', item.text, 'focusable');
+                            link.href = '#';
+                            link.title = 'Show in Finder';
+                            link.addEventListener('click', (e) => {
+                                e.preventDefault();
+                                fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: item.paths }) });
+                            });
+                        }
+                    });
                 });
                 const buttons = add(body, 'div', '', 'btn-group');
                 const abort = add(buttons, 'button', 'Abort', 'btn focusable');

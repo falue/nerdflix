@@ -48,9 +48,13 @@ GROUPS = {
 
 def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
     """Yields {checked, total} after each video opened with ffprobe, then the report:
-    {path, kind, titles, videos, groups: [{level, label, solution, items}]}"""
+    {path, kind, titles, videos, groups: [{level, label, solution, items: [{text, paths}]}]};
+    `paths`: the folders or files an item is about."""
     root = Path(os.path.expanduser(str(folder)))
     found = defaultdict(list)  # group key -> items
+
+    def report(key, text, *paths):
+        found[key].append({'text': text, 'paths': [str(p) for p in paths]})
     titles, videos, names = 0, [], defaultdict(list)  # names: normalized title -> [(folder, year)]
 
     for entry in sorted(root.iterdir()):
@@ -59,11 +63,11 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
             continue
         if not entry.is_dir():
             if crawler.is_video_file(name):
-                found['not_added'].append(f'{name}: video directly in the folder: put it in its own folder named "Title (Year)"')
+                report('not_added', f'{name}: video directly in the folder: put it in its own folder named "Title (Year)"', entry)
             continue
         video_files, _ = crawler.list_files(entry)
         if not video_files:
-            found['not_added'].append(f'{name}: {_missing_video_reason(entry)}')
+            report('not_added', f'{name}: {_missing_video_reason(entry)}', entry)
             continue
         titles += 1
         videos += [Path(v.path) for v in video_files]
@@ -72,17 +76,17 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
         if kind == 'movies':
             mains = [v for v in video_files if not v.extra]
             if is_series:
-                found['as_series'].append(name)
+                report('as_series', name, entry)
             elif len(mains) > 1 and not all(PARTS.search(v.filename) for v in mains):
-                found['collection'].append(f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})')
+                report('collection', f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})', entry)
         elif not any(crawler.parse_filename(v.filename)[2] or SEASON_DOT_EPISODE.search(Path(v.filename).stem)
                      or EPISODE_NUMBER.search(v.filename) for v in video_files):
-            found['no_episodes'].append(name)
+            report('no_episodes', name, entry)
 
     for same in names.values():
         # Same title: a duplicate unless both have different years ("Dune (1984)", "Dune (2021)")
         if len(same) > 1 and (len({y for _, y in same}) < len(same) or any(y is None for _, y in same)):
-            found['duplicate'].append(' | '.join(n for n, _ in same))
+            report('duplicate', ' | '.join(n for n, _ in same), *(root / n for n, _ in same))
 
     real = os.path.realpath(root)
     folder_names = {n for same in names.values() for n, _ in same}
@@ -90,10 +94,10 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
         if source.real == real:
             continue
         if real.startswith(source.real + os.sep) or source.real.startswith(real + os.sep):
-            found['in_library'].append(f'The whole folder overlaps the source "{source.name}" ({source.path})')
+            report('in_library', f'The whole folder overlaps the source "{source.name}" ({source.path})', root, source.path)
         elif source.kind == kind and sources.is_available(source):
             for name in sorted(folder_names & {p.name for p in Path(source.path).iterdir() if p.is_dir()}):
-                found['in_library'].append(f'{name}  (also in "{source.name}")')
+                report('in_library', f'{name}  (also in "{source.name}")', root / name, Path(source.path) / name)
 
     if probe:
         codecs = Counter()
@@ -101,14 +105,15 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True):
         try:
             for checked, (path, (codec, error)) in enumerate(zip(videos, pool.map(_video_codec, videos)), 1):
                 if error:
-                    found['broken'].append(f'{path.relative_to(root)}: {error}')
+                    report('broken', f'{path.relative_to(root)}: {error}', path)
                 else:
                     codecs[codec] += 1
                 yield {'checked': checked, 'total': len(videos)}
         finally:
             # Also when the caller stops early: videos not opened yet are skipped
             pool.shutdown(cancel_futures=True)
-        found['codecs'] = [f'{codec}: {n}' for codec, n in codecs.most_common()]
+        for codec, n in codecs.most_common():
+            report('codecs', f'{codec}: {n}')
 
     yield {
         'path': str(root), 'kind': kind, 'titles': titles, 'videos': len(videos),
@@ -161,4 +166,4 @@ if __name__ == '__main__':
             if group['solution']:
                 print(f"  → {group['solution']}")
             for item in group['items']:
-                print(f'    {item}')
+                print(f"    {item['text']}")

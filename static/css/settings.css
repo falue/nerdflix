@@ -329,6 +329,19 @@ input[type="number"].setting-input {
     overflow-y: auto;
 }
 
+/* Opens the folder in Finder */
+.source-preflight li a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--muted);
+    text-underline-offset: 3px;
+}
+
+.source-preflight li a:is(:hover, :focus) {
+    color: #fff;
+    text-decoration-color: #fff;
+}
+
 .source-preflight .btn-group {
     justify-content: flex-end;
 }

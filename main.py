@@ -329,6 +329,7 @@ print("✅ Reboot process completed")
             if kind not in sources.KINDS:
                 abort(400)
             events = preflight.check(request.args['path'], kind, self.crawler)
+            can_reveal = self._browser_on_this_mac()  # its items can open in Finder
             try:
                 first = next(events)  # the folder scan; errors still get a plain response
             except OSError as e:
@@ -337,8 +338,21 @@ print("✅ Reboot process completed")
             def lines():
                 with contextlib.closing(events):  # a cancelled request stops the check
                     for event in itertools.chain([first], events):
+                        if 'groups' in event:
+                            event['can_reveal'] = can_reveal
                         yield json.dumps(event) + '\n'
             return Response(lines(), mimetype='application/x-ndjson')
+
+        @self.app.route('/api/reveal', methods=['POST'])
+        def reveal_in_finder():
+            """Show folders or files ({paths}) in the Finder of this Mac."""
+            if not self._browser_on_this_mac():
+                abort(403)
+            paths = [p for p in (request.get_json(force=True) or {}).get('paths', []) if os.path.exists(p)]
+            if not paths:
+                abort(404)
+            subprocess.run(['open', '-R', *paths], check=False)
+            return jsonify({'ok': True})
 
         @self.app.route('/api/choose-folder', methods=['POST'])
         def choose_folder():
