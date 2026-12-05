@@ -2752,6 +2752,8 @@
         togglePlayback();
       }, VIDEO_DBLCLICK_DELAY_MS);
     });
+    let lastPointerType = 'mouse';
+    video.addEventListener('pointerdown', (event) => { lastPointerType = event.pointerType; });
     video.addEventListener('dblclick', async (event) => {
       // Suppress browser default (bare-video fullscreen) so our container,
       // which hosts the custom controls overlay, goes fullscreen instead.
@@ -2759,6 +2761,15 @@
       if (videoClickTimer) {
         clearTimeout(videoClickTimer);
         videoClickTimer = null;
+      }
+      // Fullscreen on touch: a double tap on the left or right third seeks 5s
+      if (lastPointerType === 'touch' && container.classList.contains('is-fullscreen')) {
+        const box = video.getBoundingClientRect();
+        const third = Math.floor(3 * (event.clientX - box.left) / box.width);
+        if (third !== 1) {
+          skipBy(video, third < 1 ? -5 : 5);
+          return;
+        }
       }
       if (resolvedOptions.disableFullscreen) {
         return;
