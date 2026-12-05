@@ -27,7 +27,7 @@ import time
 from urllib.parse import urlparse
 from pathlib import Path
 from typing import Optional
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 # Set up logging
 # logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -446,6 +446,16 @@ class MediaLibraryApp:
             threading.Thread(target=clear_and_rebuild, daemon=True).start()
             return jsonify({'status': 'success'})
 
+        @self.app.route('/api/copy', methods=['POST'])
+        def choose_copy():
+            """Show the copy {copy} (key from the title page) of {type, id} from now on; returns its page {url}."""
+            data = request.get_json(force=True)
+            item = self._library_item(data)
+            if data.get('copy') not in {copy['copy'] for copy in item['copies']}:
+                abort(400)
+            card = self.generator.choose_copy(item, data['copy'])
+            return jsonify({'url': f"/media/{'series' if card['type'] == 'series' else 'movies'}/{quote(card['id'])}/index.html"})
+
         @self.app.route('/api/poster')
         def poster_choices():
             """TMDB posters of ?type=&id= (title folder) for the poster picker:
@@ -512,10 +522,10 @@ class MediaLibraryApp:
                 abort(400)
             try:
                 vtt, remaining = self.subtitle_manager.download(
-                    int(data['file_id']), lang, get_store().dir(item['dir']), Path(vf['file_path']).stem)
+                    int(data['file_id']), lang, get_store().dir(vf['title_dir']), Path(vf['file_path']).stem)
             except SubtitleError as e:
                 return jsonify({'error': str(e)}), 502
-            get_store().publish(item['dir'], vtt.name)
+            get_store().publish(vf['title_dir'], vtt.name)
             self.generator.refresh_subtitles(item)
             track = next(t for t in vf['subtitle_tracks'] if unquote(t['path']).endswith('/' + vtt.name))
             return jsonify({'track': track, 'remaining': remaining})

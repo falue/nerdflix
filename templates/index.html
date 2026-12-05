@@ -77,7 +77,7 @@
     {% if media_items %}
     <div class="media-grid" data-search-index="/search-index.json?v={{version}}">
         {% for item in media_items %}
-        <div class="media-item focusable{% if item.watched %} watched{% endif %}" data-media-id="{{item.tmdb_id or item.id}}" data-folder="{{item.id}}"{% if item.alt_title %} data-alt-title="{{item.alt_title}}"{% endif %} data-media-type="{{item.type}}" data-source="{{item.source}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}" data-episodes="{% for season, eps in item.episodes_by_season.items() if season %}{% for ep in eps %}S{{ "%02d"|format(season) }}E{{ "%02d"|format(ep.episode) }} {% endfor %}{% endfor %}"{% endif %}>
+        <div class="media-item focusable{% if item.watched %} watched{% endif %}" data-media-id="{{item.progress_id}}" data-folder="{{item.id}}"{% if item.alt_title %} data-alt-title="{{item.alt_title}}"{% endif %} data-media-type="{{item.type}}" data-source="{{item.source}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}" data-episodes="{% for season, eps in item.episodes_by_season.items() if season %}{% for ep in eps %}S{{ "%02d"|format(season) }}E{{ "%02d"|format(ep.episode) }} {% endfor %}{% endfor %}"{% endif %}>
             <img src="{{item.poster_url or '/static/images/no_poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
             <div class="progress-indicator">
                 <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>
@@ -85,6 +85,7 @@
             <div class="media-info">
                 <div class="media-title" title="{{item.title}}">{{item.title}}</div>
                 {% if item.title_translation %}<div class="media-meta">{{item.title_translation}}</div>{% endif %}
+                {% if item.edition %}<div class="media-meta">{{item.edition}}</div>{% endif %}
                 <div class="media-meta">
                     <span>{{item.year}}{% if item.type == 'series' %} · <span class="series-badge">Series</span>{% elif item.runtime %} · {{item.runtime|format_runtime}}{% endif %}</span>
                     <span class="media-status"></span>

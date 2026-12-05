@@ -30,7 +30,7 @@ UNSUPPORTED = {
     **dict.fromkeys(('rar', 'zip', '7z'), 'packed in an archive: unpack it'),
 }
 
-# Shown in this order; level 'info' only on the command line
+# Shown in this order; 'note' is no problem, 'info' only on the command line
 GROUPS = {
     'not_added': ('error', 'Will not be added', None),
     'broken': ('error', 'Cannot be played', 'The file is damaged, incomplete or unreadable. Replace it.'),
@@ -42,9 +42,10 @@ GROUPS = {
                   'If it is a movie, remove them from the file names.'),
     'no_episodes': ('warn', 'No episode numbers in the file names', 'Episodes are numbered in file name order. '
                     'Name the files like "Show S01E01" for the right order and episode details.'),
-    'duplicate': ('warn', 'Possible duplicates', 'Both are listed. If they are the same, keep one.'),
-    'in_library': ('warn', 'Already in the library', 'Only the copy in the source added first is shown. '
-                   'Delete one copy if you do not need both.'),
+    'duplicate': ('note', 'Possible duplicates', 'Copies of the same film are shown once and play the best one; '
+                  'different cuts are listed side by side. Delete a copy if you need the space.'),
+    'in_library': ('note', 'Already in the library', 'Shown once and plays the best copy (switch on the title page); '
+                   'different cuts are listed side by side. Delete a copy if you need the space.'),
     'healthy': ('ok', 'Healthy', None),
     'codecs': ('info', 'Video codecs (anything but h264 is converted while playing)', None),
 }

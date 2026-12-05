@@ -5,7 +5,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import credits, similar_block, tv_play_buttons, watch_actions %}
+{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions %}
 <div class="detail-page">
     <div class="page-head">
         {% if current_extra %}
@@ -20,6 +20,8 @@
         <div class="page-title-row">
             <h1 class="page-title">{{title}}</h1>
             {% if title_translation %}<div class="page-meta page-translation">{{title_translation}}</div>{% endif %}
+            {% if edition %}<div class="page-meta page-translation">{{edition}}</div>{% endif %}
+            {{ copy_choice(copies, copy, type, media_id) }}
             <div class="page-meta">{{year}}{% if runtime %} · {{runtime|format_runtime}}{% endif %}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
         </div>
         {% endif %}
@@ -58,7 +60,7 @@
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
             </div>
-            <script id="media-player-meta" type="application/json">{{ {'currentMediaId': ((tmdb_id or media_id) ~ ('-X%02d'|format(current_extra.number) if current_extra else '')), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
+            <script id="media-player-meta" type="application/json">{{ {'currentMediaId': (progress_id ~ ('-X%02d'|format(current_extra.number) if current_extra else '')), 'tmdbId': (tmdb_id or media_id or 0)}|tojson }}</script>
             <script>
                 const mediaPlayerMeta = JSON.parse(document.getElementById('media-player-meta').textContent);
                 window.currentMediaId = mediaPlayerMeta.currentMediaId;
@@ -79,7 +81,7 @@
         </div>
         <div class="episode-grid">
             {% for extra in extras %}
-            <a href="x{{ "%02d"|format(extra.number) }}.html" class="episode-link focusable{% if current_extra and extra.number == current_extra.number %} current-episode{% endif %}" data-media-id="{{tmdb_id or media_id}}-X{{ "%02d"|format(extra.number) }}">
+            <a href="x{{ "%02d"|format(extra.number) }}.html" class="episode-link focusable{% if current_extra and extra.number == current_extra.number %} current-episode{% endif %}" data-media-id="{{progress_id}}-X{{ "%02d"|format(extra.number) }}">
                 {% if extra.thumb_url %}<img src="{{ extra.thumb_url }}" alt="" loading="lazy" class="episode-thumb">{% else %}<div class="episode-thumb"></div>{% endif %}
                 <div class="progress-indicator"><div class="progress-bar-item" style="width: 0%"></div></div>
                 <div class="media-meta"><span>Extra</span><span class="media-status"></span></div>

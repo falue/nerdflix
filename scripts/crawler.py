@@ -184,20 +184,18 @@ class MediaCrawler:
         return title, None, False, None, None
     
     def scan_sources(self) -> List[MediaItem]:
-        """Titles of every reachable source (scripts/sources.py). A title found in
-        several sources (same kind and folder name) is listed once, from the first."""
-        media_items, seen = [], set()
+        """Title folders of every reachable source (scripts/sources.py). Copies of a title
+        in several folders or sources are merged into one card later (scripts/copies.py)."""
+        media_items = []
         existing_items = {item.path for item in self._previous_media_items}
         for source in sources.all_sources():
             if not sources.is_available(source):
                 continue
             for item_path in sorted(Path(source.path).iterdir()):
-                key = (source.kind, item_path.name)
-                if not item_path.is_dir() or item_path.name.startswith('.') or key in seen:
+                if not item_path.is_dir() or item_path.name.startswith('.'):
                     continue
                 media_item = self.scan_media_directory(item_path)
                 if media_item:
-                    seen.add(key)
                     media_items.append(media_item)
                     if media_item.path not in existing_items:
                         self.emit_status(f'New media found: {media_item.title} ({media_item.year})')

@@ -1802,6 +1802,7 @@ body.smart-tv:not(.tv-watch) .video-container {
 .source-preflight .preflight-error h4 { color: #e57373; }
 .source-preflight .preflight-warn h4 { color: #ffb74d; }
 .source-preflight .preflight-ok h4 { color: #81c784; }
+.source-preflight .preflight-note h4 { color: #90caf9; }
 .source-preflight .preflight-ok li::before { content: '✓ '; color: #81c784; }
 
 /* Preflight.progress: the done part of a running check */
@@ -2263,4 +2264,26 @@ input[type="checkbox"].switch:focus-visible {
     aspect-ratio: 2 / 3;
     object-fit: cover;
     border-radius: 2px;
+}
+
+/* Title page: copies of the title (other folders or sources) */
+.copy-choice button {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--muted);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.copy-choice button:hover,
+.copy-choice button:focus {
+    color: var(--text-strong);
+}
+
+.copy-choice button.current {
+    color: var(--accent);
+    text-decoration: none;
+    cursor: default;
 }

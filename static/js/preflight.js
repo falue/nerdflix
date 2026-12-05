@@ -59,7 +59,7 @@ const Preflight = {
                 const problems = report.groups.filter((group) => group.level === 'error' || (!errorsOnly && group.level === 'warn'));
                 add(body, 'p', `${report.path}: ${report.titles} titles, ${report.videos} videos${report.health ? ', health checked' : ''}`);
                 if (!problems.length) add(body, 'p', 'No problems found.');
-                [...problems, ...report.groups.filter((group) => group.level === 'ok')].forEach((group) => {
+                [...problems, ...report.groups.filter((group) => group.level === 'ok' || (!errorsOnly && group.level === 'note'))].forEach((group) => {
                     const section = add(body, 'div', '', `preflight-${group.level}`);
                     add(section, 'h4', `${group.label}: ${group.items.length}`);
                     if (group.solution) add(section, 'p', group.solution);

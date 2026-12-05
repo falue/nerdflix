@@ -357,6 +357,15 @@ function closeModal() {
     setTimeout(() => existing.remove(), 160);
 }
 
+// ===== COPIES =====
+
+// Title page: show another copy of the title (folder or source) from now on
+async function chooseCopy(choice) {
+    const res = await fetch('/api/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(choice) });
+    if (!res.ok) return showNotification('Switching the copy failed', 'error');
+    location.href = (await res.json()).url;
+}
+
 // ===== POSTER =====
 
 // Click on a title page's poster: another TMDB poster, an own image (file or dropped
@@ -673,6 +682,7 @@ window.openModal = openModal;
 window.closeModal = closeModal;
 window.openSubtitleSearch = openSubtitleSearch;
 window.openPosterPicker = openPosterPicker;
+window.chooseCopy = chooseCopy;
 window.showUserSwitcher = showUserSwitcher;
 window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;

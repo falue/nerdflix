@@ -35,6 +35,7 @@ from scripts.store import get_store
 from scripts import user
 from scripts import updater
 from scripts import offline
+from scripts import copies
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
     """Return display dimensions, factoring in the sample aspect ratio.
@@ -528,13 +529,37 @@ class HTMLGenerator:
         item['subtitle_tracks'] = self._subtitle_tracks(files)
         item['subtitle_languages'] = self._get_subtitle_languages(files)
         for vf in item['video_files']:
-            vf['subtitle_tracks'] = self._subtitle_tracks(files, Path(vf['file_path']).stem)
+            own = files if vf['title_dir'] == item['dir'] else self._subtitle_files(vf['title_dir'])
+            vf['subtitle_tracks'] = self._subtitle_tracks(own, Path(vf['file_path']).stem)
         self.library['pages'].clear()
+
+    def choose_copy(self, item: Dict, copy_key: str) -> Dict:
+        """Show the copy `copy_key` (one of the card's copies) from now on; returns the new card."""
+        with self._lock, offline.no_downloads():
+            for copy in item['copies']:
+                self.store.update_state(copy['dir'], copy=copy_key)
+            if item['type'] == 'series':
+                card = copies.merge(item['copies'], {copy_key})[0]
+                self._prepare_series(card)
+            else:
+                card = copies.movie_card(item['copies'], {copy_key})
+                card.update({key: item[key] for key in ('progress_id', 'edition') if key in item})
+            self._attach_segments([card])
+            library = self.library
+            for key, value in list(library['items'].items()):
+                if value is item:
+                    library['items'][key] = card
+            library['items'][(card['type'], card['id'])] = card
+            media_items = library['data']['media_items']
+            media_items[media_items.index(item)] = card
+            library['pages'].clear()
+            return card
 
     def delete_subtitle(self, item: Dict, file_id: int) -> List[str]:
         """Delete a downloaded OpenSubtitles file (<video>.os<file_id>.<lang>.vtt) from the
         item's store and folder; returns the URLs it had."""
-        files = [p for folder in (self.store.dir(item['dir']), Path(item['dir']))
+        title_dirs = {item['dir'], *(vf['title_dir'] for vf in item['video_files'])}
+        files = [p for title_dir in title_dirs for folder in (self.store.dir(title_dir), Path(title_dir))
                  for p in folder.glob(f'*.os{file_id}.*.vtt')]
         urls = [self._file_url(p) for p in files]
         for p in files:
@@ -603,6 +628,23 @@ class HTMLGenerator:
         self._probe_cache[video_path] = {'key': key, 'data': data}
         self._probe_dirty = True
         return data
+
+    def _quality(self, video_path: str) -> list:
+        """[height, plays in the browser without converting, bitrate, audio channels]: ranks
+        copies of a title (scripts/copies.py)"""
+        video = next(iter(self._streams(video_path, 'video')), {})
+        audio = next(iter(self._streams(video_path, 'audio')), {})
+        bitrate = (self._probe(video_path).get('format') or {}).get('bit_rate')
+        return [int(video.get('height') or 0), int(self._is_direct_playable(video_path)),
+                int(bitrate or 0), int(audio.get('channels') or 0)]
+
+    def _copy_label(self, item: MediaItem) -> str:
+        """'1080p · H264 · MKV · MEDIA Movies': a copy of a title on its page"""
+        vf = next((vf for vf in item.video_files if not vf.extra), None)
+        video = next(iter(self._streams(vf.path, 'video')), {}) if vf else {}
+        parts = [f"{video['height']}p" if video.get('height') else '', (video.get('codec_name') or '').upper(),
+                 Path(vf.path).suffix.lstrip('.').upper() if vf else '', sources.locate(item.path)[0].name]
+        return ' · '.join(p for p in parts if p)
 
     def _is_direct_playable(self, video_path: str) -> bool:
         """Browser plays the file without transcoding (mirrors media_api.decide_playback_mode)."""
@@ -985,6 +1027,10 @@ class HTMLGenerator:
 
         # Accents next to their letter ("Á bout" with the A's), case ignored. A film series
         # (TMDB collection) sorts under its name, by release: Alien, Aliens, Alien³, ...
+        # One card per film or series, whatever folders and sources its copies are in
+        preferred = {self.store.state(item['dir']).get('copy') for item in items} - {None}
+        items = copies.merge(items, preferred)
+
         def sort_key(x):
             name = x['collection'].removesuffix(' Collection') if x['collection'] else x['title']
             return unicodedata.normalize('NFD', name).casefold(), x['release_date'] if x['collection'] else ''
@@ -1181,6 +1227,9 @@ class HTMLGenerator:
             'id': item_id,
             'dir': item.path,  # title folder on disk (any source)
             'source': sources.locate(item.path)[0].id,
+            'copy': sources.virtual(item.path),  # key of this copy (scripts/copies.py)
+            'copy_label': self._copy_label(item),
+            'progress_id': str(getattr(metadata, 'tmdb_id', None) or item_id),  # watch progress key
             'title': display_title,
             # The translated title below an original one (library setting)
             'title_translation': translated if self.store.show_translations and translated and translated != display_title else '',
@@ -1234,6 +1283,9 @@ class HTMLGenerator:
                     'is_series': vf.is_series,
                     'extra': vf.extra,
                     'file_path': vf.path,
+                    'title_dir': item.path,  # a merged series has episodes from several folders
+                    'quality': self._quality(vf.path),
+                    'seconds': float((self._probe(vf.path).get('format') or {}).get('duration') or 0),
                     'subtitle_tracks': self._subtitle_tracks(item.subtitle_files, Path(vf.path).stem),
                     **self._extract_video_details(vf.path)
                 }
@@ -1386,14 +1438,16 @@ class HTMLGenerator:
         # Swapped in one assignment, so requests see the old or the new library
         self.library = {
             'data': media_data,
-            'items': {(item['type'], item['id']): item for item in media_data['media_items']},
+            # Every copy's folder leads to its card
+            'items': {**{(item['type'], copy['id']): item for item in media_data['media_items'] for copy in item['copies']},
+                      **{(item['type'], item['id']): item for item in media_data['media_items']}},
             'search_index': json.dumps({item['id']: item['search_text'] for item in media_data['media_items']}),
             'version': str(int(time.time())),  # cache-busting for static assets
             'pages': {},                        # rendered HTML per path
         }
         self._attach_segments(media_data['media_items'])
-        self.store.tidy({self.store.dir(item['dir']).relative_to(self.store.root).as_posix(): item['source']
-                         for item in media_data['media_items']})
+        self.store.tidy({self.store.dir(copy['dir']).relative_to(self.store.root).as_posix(): copy['source']
+                         for item in media_data['media_items'] for copy in item['copies']})
         print(f"Library ready: {len(media_data['media_items'])} items{' (local)' if offline.active() else ''}")
         if not (self._segments_thread and self._segments_thread.is_alive()):
             self._segments_thread = threading.Thread(target=self._fetch_segments, daemon=True)
@@ -1605,6 +1659,10 @@ class HTMLGenerator:
             media_id=item['id'],
             title=item['title'],
             title_translation=item.get('title_translation'),
+            progress_id=item['progress_id'],
+            edition=item.get('edition'),
+            copies=item['copies'],
+            copy=item['copy'],
             year=item['year'],
             type=item['type'],
             is_series=item.get('is_series', False),
@@ -1651,6 +1709,10 @@ class HTMLGenerator:
             media_id=item['id'],
             title=item['title'],
             title_translation=item.get('title_translation'),
+            progress_id=item['progress_id'],
+            edition=item.get('edition'),
+            copies=item['copies'],
+            copy=item['copy'],
             year=item['year'],
             type=item['type'],
             poster_url=item['poster_url'],
@@ -1705,6 +1767,10 @@ class HTMLGenerator:
             media_id=item['id'],
             title=item['title'],
             title_translation=item.get('title_translation'),
+            progress_id=item['progress_id'],
+            edition=item.get('edition'),
+            copies=item['copies'],
+            copy=item['copy'],
             year=item['year'],
             type=item['type'],
             is_series=item.get('is_series', False),

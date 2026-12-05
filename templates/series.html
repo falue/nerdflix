@@ -4,7 +4,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import credits, similar_block, tv_play_buttons, watch_actions %}
+{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions %}
 {% macro episode_card(episode, season, current=False) -%}
 {% set num = episode.get('episode', 1) %}
 <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{tmdb_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
@@ -31,6 +31,7 @@
         <div class="page-title-row">
             <h1 class="page-title"><a href="/media/series/{{media_id|urlencode}}/index.html">{{title}}</a><span id="episode-title"></span></h1>
             {% if title_translation %}<div class="page-meta page-translation">{{title_translation}}</div>{% endif %}
+            {{ copy_choice(copies, copy, type, media_id) }}
             <div class="page-meta">{{year}}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
         </div>
         {% endif %}

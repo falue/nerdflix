@@ -62,6 +62,15 @@
 {%- endmacro %}
 
 {# TV mode: Info's play buttons (TvMode sets the resume time). #}
+{# Copies of the title in other folders or sources: a click shows that one from now on. #}
+{% macro copy_choice(copies, current, type, media_id) -%}
+{% if copies and copies|length > 1 %}
+<div class="page-meta page-translation copy-choice">Copies:
+    {% for c in copies %}<button type="button" class="focusable{% if c['copy'] == current %} current{% endif %}"{% if c['copy'] == current %} disabled{% endif %} onclick='chooseCopy({{ {"type": type, "id": media_id, "copy": c['copy']}|tojson }})'>{{ c.copy_label }}</button>{% if not loop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+{%- endmacro %}
+
 {% macro tv_play_buttons() -%}
 <button id="tv-play-button" class="btn btn-primary focusable tv-only" type="button" onclick="TvMode.play()">▶ Play</button>
 <button id="tv-restart-button" class="btn focusable tv-only" type="button" onclick="TvMode.play(0)">From the start</button>
