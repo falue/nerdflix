@@ -226,6 +226,12 @@ const TvMode = {
         this.applyMode();
     },
 
+    // The fullscreen key: Watch ↔ Info
+    toggleWatch() {
+        if (location.hash === '#play') this.info();
+        else this.play();
+    },
+
     // Pauses and shows a QR code that opens this title at the paused time on another device
     async handOver() {
         const video = this.video();

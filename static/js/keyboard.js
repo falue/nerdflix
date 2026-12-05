@@ -20,7 +20,7 @@ const defaultKeymap = {
     'seek_forward_long': {value: 'ArrowRight', modifiers: ['Alt'], comment: 'Seek forward (long)'},
     'toggle_playpause': {value: ' ', modifiers: [], comment: 'Toggle play/pause'},
     'toggle_playpause_alt': {value: 'Enter', modifiers: [], comment: 'Alt. toggle play/pause'},
-    'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen'},
+    'toggle_fullscreen': {value: 'f', modifiers: [], comment: 'Toggle fullscreen (TV: Info / Watch)'},
     'toggle_subtitles': {value: 'c', modifiers: [], comment: 'Toggle subtitles'},
     'save_still': {value: '0', modifiers: [], comment: 'Save still image'}
 };
@@ -392,8 +392,15 @@ function setupGlobalKeyboardShortcuts() {
                     break;
                     
                 case 'toggle_fullscreen':
-                    // TV mode fills the screen already; browser fullscreen would sit on top of Info
-                    if (hasVideoPlayer && !window.TvMode.on) {
+                    // TV mode fills the screen already (browser fullscreen would sit on
+                    // top of Info): on a title page the key switches Watch / Info instead
+                    if (window.TvMode.on) {
+                        if (document.getElementById('tv-play-button')) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            window.TvMode.toggleWatch();
+                        }
+                    } else if (hasVideoPlayer) {
                         e.preventDefault();
                         e.stopPropagation();
                         toggleFullscreen();
