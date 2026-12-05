@@ -39,6 +39,7 @@ class TitleStore:
             self.settings = {}
         self.settings.setdefault('kodi_compatible', bool((config.get('metadata') or {}).get('kodi_compatible', True)))
         self.settings.setdefault('original_titles', True)  # titles in their original language, else in tmdb.language
+        self.settings.setdefault('show_translations', True)  # the translated title below an original one
 
     @property
     def kodi(self) -> bool:
@@ -47,6 +48,10 @@ class TitleStore:
     @property
     def original_titles(self) -> bool:
         return self.settings['original_titles']
+
+    @property
+    def show_translations(self) -> bool:
+        return self.settings['show_translations']
 
     def save_settings(self, **changes):
         """Settings page switches (keys of self.settings); apply from the next write or build on."""

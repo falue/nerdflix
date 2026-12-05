@@ -19,8 +19,8 @@
                     <div class="section-body info-rows">
                         {% if tmdb_id %}
                         <div>
-                            <span class="detail-label">TMDB ID</span>
-                            <a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="See on TMDB" class="tmdb-link" onclick="event.stopPropagation()">[{{tmdb_id}}↗]</a>
+                            <span class="detail-label">TMDB</span>
+                            <span><a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="Open on themoviedb.org" class="ext-pill" onclick="event.stopPropagation()">themoviedb.org · {{tmdb_id}} ↗</a></span>
                         </div>
                         {% endif %}
 

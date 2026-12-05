@@ -226,12 +226,12 @@ class MediaLibraryApp:
 
         @self.app.route('/api/library-settings', methods=['PUT'])
         def put_library_settings():
-            """Change {kodi_compatible?, original_titles?}. A library update follows when Kodi files
-            are switched on (writes them now) or the title language changes."""
+            """Change {kodi_compatible?, original_titles?, show_translations?}. A library update follows
+            when Kodi files are switched on (writes them now) or a title setting changes."""
             changes = request.get_json(force=True)
             store = self.generator.store  # the builds' instance; get_store() reads the file
             store.save_settings(**changes)
-            if store.kodi and changes.get('kodi_compatible') or 'original_titles' in changes:
+            if store.kodi and changes.get('kodi_compatible') or changes.keys() & {'original_titles', 'show_translations'}:
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
             return get_library_settings()
 

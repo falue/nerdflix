@@ -19,6 +19,7 @@
         {% else %}
         <div class="page-title-row">
             <h1 class="page-title">{{title}}</h1>
+            {% if title_translation %}<div class="page-meta">{{title_translation}}</div>{% endif %}
             <div class="page-meta">{{year}}{% if runtime %} · {{runtime|format_runtime}}{% endif %}{% if genres %} · {{genres|join(', ')}}{% endif %}</div>
         </div>
         {% endif %}

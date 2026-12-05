@@ -321,9 +321,16 @@
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="originalTitles">Original titles</label>
-                        <small class="setting-help">Show and sort titles in their original language ("Le fabuleux destin d'Amélie Poulain"), else in English. Search finds both.</small>
+                        <small class="setting-help">Show and sort titles in their original language ("Le fabuleux destin d'Amélie Poulain"), else in English. Titles not written in Latin letters stay English. Search finds both.</small>
                     </div>
                     <input type="checkbox" id="originalTitles" class="switch focusable" onchange="saveLibrarySetting(this, 'original_titles')">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="showTranslations">Show translated titles</label>
+                        <small class="setting-help">A second line with the English title below titles shown in another language.</small>
+                    </div>
+                    <input type="checkbox" id="showTranslations" class="switch focusable" onchange="saveLibrarySetting(this, 'show_translations')">
                 </div>
                 <div class="setting-row setting-row-stack">
                     <div class="setting-text">
@@ -1189,6 +1196,7 @@
             const settings = await (await fetch('/api/library-settings', { cache: 'no-store' })).json();
             document.getElementById('kodiCompatible').checked = settings.kodi_compatible;
             document.getElementById('originalTitles').checked = settings.original_titles;
+            document.getElementById('showTranslations').checked = settings.show_translations;
         }
 
         async function saveLibrarySetting(input, key) {
@@ -1202,8 +1210,11 @@
                 showNotification('Saving failed', 'error');
                 return;
             }
-            const message = key === 'original_titles' ? (input.checked ? 'Original titles; updating the library' : 'English titles; updating the library')
-                : input.checked ? 'Kodi / Jellyfin files on; updating the library' : 'Kodi / Jellyfin files off';
+            const message = {
+                original_titles: input.checked ? 'Original titles; updating the library' : 'English titles; updating the library',
+                show_translations: input.checked ? 'Translated titles shown; updating the library' : 'Translated titles hidden; updating the library',
+                kodi_compatible: input.checked ? 'Kodi / Jellyfin files on; updating the library' : 'Kodi / Jellyfin files off',
+            }[key];
             showNotification(message, 'success');
         }
 

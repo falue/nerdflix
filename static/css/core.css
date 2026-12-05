@@ -1079,6 +1079,23 @@ body:has(.filters.letters) main .container {
     color: var(--text);
 }
 
+/* External link as a small pill (Info: TMDB) */
+.ext-pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    font-size: .85em;
+    color: var(--muted);
+    transition: color .2s, border-color .2s;
+}
+
+.ext-pill:hover,
+.ext-pill:focus {
+    color: var(--text-strong);
+    border-color: var(--accent);
+}
+
 /* Collapsible sections (one open at a time via details[name]) */
 .data-sections {
     border-top: 1px solid var(--line);

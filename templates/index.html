@@ -84,6 +84,7 @@
             </div>
             <div class="media-info">
                 <div class="media-title" title="{{item.title}}">{{item.title}}</div>
+                {% if item.title_translation %}<div class="media-meta">{{item.title_translation}}</div>{% endif %}
                 <div class="media-meta">
                     <span>{{item.year}}{% if item.type == 'series' %} · <span class="series-badge">Series</span>{% elif item.runtime %} · {{item.runtime|format_runtime}}{% endif %}</span>
                     <span class="media-status"></span>

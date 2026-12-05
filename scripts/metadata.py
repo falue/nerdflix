@@ -1228,8 +1228,9 @@ class MetadataManager:
 
         cache_key = f"person_movies_{person_id}_{'_'.join(sorted(job_set))}"
         cached = self.load_from_cache('tmdb', cache_key)
-        if cached:
+        if cached and 'original_title' in cached[0]:
             return cached
+        cached = cached or []  # older cache without original titles: used if the download fails
 
         try:
             import requests
@@ -1241,7 +1242,7 @@ class MetadataManager:
             response = requests.get(url, params=params)
             if response.status_code != 200:
                 print(f"TMDB person movie_credits API error for {person_id}: {response.status_code}")
-                return []
+                return cached
 
             data = response.json()
             crew = data.get('crew', []) or []
@@ -1261,6 +1262,7 @@ class MetadataManager:
                 by_id[mid] = {
                     'id': mid,
                     'title': entry.get('title', ''),
+                    'original_title': entry.get('original_title', ''),
                     'release_date': entry.get('release_date', ''),
                     'overview': entry.get('overview', ''),
                     'vote_average': entry.get('vote_average', 0) or 0,
@@ -1281,7 +1283,7 @@ class MetadataManager:
 
         except Exception as e:
             print(f"TMDB person movies error for {person_id}: {e}")
-            return []
+            return cached
 
     def _discover(self, kind: str, params: Dict, cache_key: str) -> List[Dict]:
         """Run a TMDB /discover/{movie|tv} query with caching.
@@ -1293,8 +1295,9 @@ class MetadataManager:
         if not self.tmdb:
             return []
         cached = self.load_from_cache('tmdb', cache_key)
-        if cached is not None:
+        if cached is not None and (not cached or 'original_title' in cached[0]):
             return cached
+        cached = cached or []  # older cache without original titles: used if the download fails
         try:
             import requests
             url = f'https://api.themoviedb.org/3/discover/{kind}'
@@ -1309,7 +1312,7 @@ class MetadataManager:
             resp = requests.get(url, params=q, timeout=15)
             if resp.status_code != 200:
                 print(f"TMDB discover/{kind} error ({cache_key}): {resp.status_code}")
-                return []
+                return cached
             data = resp.json() or {}
             results = data.get('results', []) or []
             out = []
@@ -1320,6 +1323,7 @@ class MetadataManager:
                     out.append({
                         'id': r.get('id'),
                         'title': r.get('title') or r.get('original_title') or '',
+                        'original_title': r.get('original_title', ''),
                         'release_date': r.get('release_date', ''),
                         'poster_path': r.get('poster_path'),
                         'popularity': r.get('popularity', 0) or 0,
@@ -1328,6 +1332,7 @@ class MetadataManager:
                     out.append({
                         'id': r.get('id'),
                         'title': r.get('name') or r.get('original_name') or '',
+                        'original_title': r.get('original_name', ''),
                         'release_date': r.get('first_air_date', ''),
                         'poster_path': r.get('poster_path'),
                         'popularity': r.get('popularity', 0) or 0,
@@ -1336,7 +1341,7 @@ class MetadataManager:
             return out
         except Exception as e:
             print(f"TMDB discover/{kind} failed ({cache_key}): {e}")
-            return []
+            return cached
 
     def get_company_movies(self, company_id: int) -> List[Dict]:
         """Top movies produced by a TMDB company (cached)."""
@@ -1375,8 +1380,9 @@ class MetadataManager:
             return []
         cache_key = f"related_{kind}_{tmdb_id}"
         cached = self.load_from_cache('tmdb', cache_key)
-        if isinstance(cached, list):
+        if isinstance(cached, list) and 'original_title' in cached[0]:
             return cached
+        cached = cached if isinstance(cached, list) else []  # older cache without original titles: used if the download fails
         if self._is_recent_miss(cache_key):
             return []
 
@@ -1391,12 +1397,12 @@ class MetadataManager:
                 )
             except requests.RequestException as e:
                 print(f"TMDB {endpoint} error for {kind}/{tmdb_id}: {e}")
-                return []
+                return cached
             if response.status_code == 404:  # unknown id: remember, like an empty result
                 break
             if response.status_code != 200:
                 print(f"TMDB {endpoint} API error for {kind}/{tmdb_id}: {response.status_code}")
-                return []
+                return cached
             results = response.json().get('results', [])
             if results:
                 break
@@ -1404,6 +1410,7 @@ class MetadataManager:
         related = [{
             'id': r.get('id'),
             name_field: r.get(name_field, ''),
+            'original_title': r.get('original_title' if kind == 'movie' else 'original_name', ''),
             date_field: r.get(date_field, ''),
             'overview': r.get('overview', ''),
             'vote_average': r.get('vote_average', 0),

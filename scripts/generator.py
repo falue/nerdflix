@@ -783,13 +783,15 @@ class HTMLGenerator:
             return f"{minutes}m"
     
     def _title_of(self, data, fallback=None):
-        """Title of TMDB data (dict or metadata) in its original language or translated
-        (library setting); `fallback` without data"""
+        """Title of TMDB data (dict or metadata): the original one when it is in Latin letters
+        (library setting), else the translated one; `fallback` without data"""
         if not data:
             return fallback
         get = data.get if isinstance(data, dict) else lambda key: getattr(data, key, None)
         original = self.store.original_titles and (get('original_title') or get('original_name'))
-        return original or get('title') or get('name') or fallback
+        if original and all(unicodedata.name(c, '').startswith('LATIN') for c in original if c.isalpha()):
+            return original
+        return get('title') or get('name') or fallback
 
     def _progress(self, step: str, n: int, total: int):
         """Build progress for the status line, at most twice a second"""
@@ -1126,12 +1128,15 @@ class HTMLGenerator:
         search_text = " ".join([p for p in search_parts if p]).lower()
 
         display_title = self._title_of(metadata, item.title)
+        translated = getattr(metadata, 'title', None) if metadata else None
 
         processed = {
             'id': item_id,
             'dir': item.path,  # title folder on disk (any source)
             'source': sources.locate(item.path)[0].id,
             'title': display_title,
+            # The translated title below an original one (library setting)
+            'title_translation': translated if self.store.show_translations and translated and translated != display_title else '',
             'year': display_year,
             'type': 'series' if item.is_series else 'movie',
             'is_series': item.is_series,
@@ -1500,6 +1505,7 @@ class HTMLGenerator:
             segments=None if extra else item.get('segments'),
             media_id=item['id'],
             title=item['title'],
+            title_translation=item.get('title_translation'),
             year=item['year'],
             type=item['type'],
             is_series=item.get('is_series', False),
@@ -1545,6 +1551,7 @@ class HTMLGenerator:
         return self.jinja_env.get_template('series.html').render(
             media_id=item['id'],
             title=item['title'],
+            title_translation=item.get('title_translation'),
             year=item['year'],
             type=item['type'],
             poster_url=item['poster_url'],
@@ -1598,6 +1605,7 @@ class HTMLGenerator:
         return self.jinja_env.get_template('series.html').render(
             media_id=item['id'],
             title=item['title'],
+            title_translation=item.get('title_translation'),
             year=item['year'],
             type=item['type'],
             is_series=item.get('is_series', False),
