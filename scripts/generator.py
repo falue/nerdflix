@@ -980,9 +980,9 @@ class HTMLGenerator:
                 rematched = bool(tmdb_id) and state.get('match') not in (None, tmdb_id)
                 if rematched:
                     (self.store.dir(media_dir) / self.CUSTOM_POSTER).unlink(missing_ok=True)
-                # Missing images; a fanart only if TMDB has one (else every build downloads again)
-                missing = not self.store.find(media_dir, 'poster.jpg') or (
-                    getattr(metadata, 'fanart_url', None) and not self.store.find(media_dir, 'fanart.jpg'))
+                # Missing images, only those TMDB has (else every build asks again)
+                missing = any(getattr(metadata, f'{image}_url', None) and not self.store.find(media_dir, f'{image}.jpg')
+                              for image in ('poster', 'fanart'))
                 if rematched or missing:
                     print(f"Downloading images for {item.title}...")
                     self.metadata_manager.save_metadata(metadata, item.path, replace_images=rematched)

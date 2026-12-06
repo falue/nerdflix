@@ -401,7 +401,8 @@ class MetadataManager:
     
     def save_to_cache(self, category: str, key: str, data: Dict):
         """Save data to cache"""
-        self.downloads += 1
+        if not (isinstance(data, dict) and data.get('miss')):  # "found nothing" is no download
+            self.downloads += 1
         cache_file = self._get_cache_path(category, key)
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         
