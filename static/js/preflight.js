@@ -33,8 +33,8 @@ const Preflight = {
     },
 
     // "Split into folders" (a button with data-path): a folder with several films into a folder
-    // per film (/api/split-folder). Files of no film are listed under the button first, to delete
-    // or keep. Resolves the new folder names, null if it failed or was cancelled.
+    // per film (/api/split-folder). Files of no film are asked about first (askLeftovers).
+    // Resolves the new folder names, null if it failed or was cancelled.
     async split(button) {
         const label = button.textContent;
         const path = button.dataset.path;
@@ -48,15 +48,14 @@ const Preflight = {
         const preview = await fetch(`/api/split-folder?${new URLSearchParams({ path })}`, { cache: 'no-store' });
         const plan = await preview.json();
         if (!preview.ok) return failed(plan.error);
-        const deleteLeftovers = plan.leftovers.length ? await this.askLeftovers(button, plan.leftovers) : false;
-        if (deleteLeftovers === null) {
+        const leftovers = plan.leftovers.length ? await this.askLeftovers(path, plan) : {};
+        if (!leftovers) {
             button.disabled = false;
             return null;
         }
         button.textContent = 'Splitting…';
         const res = await fetch('/api/split-folder', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path, delete_leftovers: deleteLeftovers }),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, leftovers }),
         });
         const result = await res.json();
         if (!res.ok) return failed(result.error);
@@ -64,47 +63,97 @@ const Preflight = {
         return result.folders;
     },
 
-    // Under the button: the files of no film as a tree of folded folders, and what to do with
-    // them. Resolves true (delete), false (keep) or null (cancel).
-    askLeftovers(button, leftovers) {
+    // A dialog over everything: the files of no film as folded folders, a column each for
+    // "Trash" and the new folders, one tick per row (a folder's tick sets all inside it).
+    // Resolves {relative path: 'trash' | folder name} for the ticked files, null on cancel.
+    askLeftovers(path, { folders, leftovers }) {
         const add = (parent, tag, text, className) => {
             const el = parent.appendChild(document.createElement(tag));
             if (text) el.textContent = text;
             if (className) el.className = className;
             return el;
         };
-        const tree = {};  // folder name -> subtree, file name -> null
+        const actions = ['trash', ...folders];
+        const choice = new Map(leftovers.map((file) => [file, null]));
+        // Rows in tree order: folders before files; a folder row knows its files
+        const rows = [];
+        const tree = {};
         leftovers.forEach((file) => {
-            const parts = file.split('/');
-            const name = parts.pop();
             let node = tree;
-            parts.forEach((part) => { node = node[part] ??= {}; });
-            node[name] = null;
+            file.split('/').slice(0, -1).forEach((part) => { node = node[part] ??= {}; });
+            node[file.split('/').pop()] = file;
         });
-        const count = (node) => Object.values(node).reduce((n, child) => n + (child ? count(child) : 1), 0);
-        const list = (parent, node) => {
-            const ul = add(parent, 'ul');
-            Object.entries(node).sort(([a, x], [b, y]) => !x - !y || a.localeCompare(b)).forEach(([name, child]) => {
-                const li = add(ul, 'li');
-                if (!child) return add(li, 'span', name);
-                const folder = add(li, 'details');
-                add(folder, 'summary', `${name}/ (${count(child)})`, 'focusable');
-                list(folder, child);
+        const walk = (node, depth, parent) => Object.entries(node)
+            .sort(([a, x], [b, y]) => (typeof x === 'string') - (typeof y === 'string') || a.localeCompare(b))
+            .flatMap(([name, child]) => {
+                const row = { name, depth, parent, isFile: typeof child === 'string' };
+                rows.push(row);
+                row.files = row.isFile ? [child] : walk(child, depth + 1, row);
+                return row.files;
             });
+        walk(tree, 0, null);
+
+        const backdrop = add(document.body, 'div', '', 'nf-modal-backdrop');
+        const modal = add(backdrop, 'div', '', 'nf-modal split-dialog');
+        add(modal, 'h3', 'Files of no film');
+        add(modal, 'p', `These files in "${path.split('/').pop()}" belong to none of the films. Tick what happens to them; the others stay in that folder.`);
+        const table = add(modal, 'table', '', 'split-table');
+        const head = add(add(table, 'thead'), 'tr');
+        add(head, 'th');
+        actions.forEach((action) => add(head, 'th', action === 'trash' ? 'Trash' : `Move to ${action}`));
+        const body = add(table, 'tbody');
+        const hidden = (row) => row.parent && (!row.parent.open || hidden(row.parent));
+        const common = (row) => {
+            const first = choice.get(row.files[0]);
+            return row.files.every((file) => choice.get(file) === first) ? first : null;
         };
-        const box = document.createElement('div');
-        box.className = 'split-leftovers';
-        button.after(box);
-        add(box, 'p', `${leftovers.length} file${leftovers.length === 1 ? '' : 's'} belong${leftovers.length === 1 ? 's' : ''} to none of the films:`);
-        list(box, tree);
-        const buttons = add(box, 'div', '', 'btn-group');
-        return new Promise((resolve) => {
-            [['Delete them and split', true], ['Keep them in the old folder and split', false], ['Cancel', null]].forEach(([text, choice]) => {
-                add(buttons, 'button', text, 'btn btn-sm focusable').addEventListener('click', () => {
-                    box.remove();
-                    resolve(choice);
+        const update = () => rows.forEach((row) => {
+            row.tr.hidden = hidden(row);
+            const action = common(row);
+            row.boxes.forEach((box, i) => { box.checked = actions[i] === action; });
+        });
+        rows.forEach((row) => {
+            row.tr = add(body, 'tr');
+            const name = add(row.tr, 'td');
+            name.style.paddingLeft = `${row.depth * 18 + 4}px`;
+            if (row.isFile) {
+                add(name, 'span', row.name);
+            } else {
+                const toggle = add(name, 'button', `▸ ${row.name}/`, 'split-folder-toggle focusable');
+                toggle.type = 'button';
+                toggle.addEventListener('click', () => {
+                    row.open = !row.open;
+                    toggle.textContent = `${row.open ? '▾' : '▸'} ${row.name}/`;
+                    update();
                 });
+            }
+            row.boxes = actions.map((action) => {
+                const box = add(add(row.tr, 'td'), 'input', '', 'focusable');
+                box.type = 'checkbox';
+                box.setAttribute('aria-label', action === 'trash' ? 'Trash' : `Move to ${action}`);
+                box.addEventListener('change', () => {
+                    row.files.forEach((file) => choice.set(file, box.checked ? action : null));
+                    update();
+                });
+                return box;
             });
+        });
+        update();
+
+        const buttons = add(modal, 'div', '', 'btn-group');
+        const split = add(buttons, 'button', 'Split', 'btn btn-primary focusable');
+        const cancel = add(buttons, 'button', 'Cancel', 'btn focusable');
+        requestAnimationFrame(() => backdrop.classList.add('is-open'));
+        return new Promise((resolve) => {
+            const close = (result) => {
+                backdrop.remove();
+                resolve(result);
+            };
+            split.addEventListener('click', () => close(Object.fromEntries([...choice].filter(([, action]) => action))));
+            cancel.addEventListener('click', () => close(null));
+            backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(null); });
+            backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
+            split.focus();
         });
     },
 

@@ -318,11 +318,12 @@ class MediaLibraryApp:
 
         @self.app.route('/api/split-folder', methods=['POST'])
         def split_folder():
-            """Several films in one folder ({path, delete_leftovers}) into a folder each
-            (MediaCrawler.split_folder), then the library is updated if it is in a source: {folders: [name]}."""
+            """Several films in one folder ({path, leftovers: {relative path: 'trash' | folder name}})
+            into a folder each (MediaCrawler.split_folder), then the library is updated if it is in a
+            source: {folders: [name]}."""
             try:
                 data = request.get_json(force=True)
-                folders = self.crawler.split_folder(Path(data['path']), bool(data.get('delete_leftovers')))
+                folders = self.crawler.split_folder(Path(data['path']), data.get('leftovers'))
             except (KeyError, ValueError, OSError) as e:
                 return jsonify({'error': str(e)}), 400
             if sources.kind_of(folders[0]):

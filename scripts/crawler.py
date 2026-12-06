@@ -11,6 +11,7 @@ import unicodedata
 import json
 import yaml
 from pathlib import Path
+from send2trash import send2trash
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass, asdict
 from datetime import datetime
@@ -353,19 +354,34 @@ class MediaCrawler:
                      if not any(part.startswith('.') for part in rel.parts)]
         return moves, leftovers
 
-    def split_folder(self, directory: Path, delete_leftovers: bool = False) -> List[Path]:
+    def split_folder(self, directory: Path, leftovers: Optional[Dict[str, str]] = None) -> List[Path]:
         """Moves each film of split_plan into its own folder next to `directory` (its files
-        straight into it). `directory` is removed afterwards if only hidden files are left,
-        or with what is left if delete_leftovers. Returns the new folders."""
-        moves, leftovers = self.split_preview(directory)
-        targets = list(dict.fromkeys(destination.parent for _, destination in moves))
-        for target in targets:
-            target.mkdir()
+        straight into it). leftovers: a file of no film (relative path) -> 'trash' or the name of
+        a new folder to move it into (keeping its subfolders); the others stay. Folders left with
+        nothing but hidden files are removed, `directory` too. Returns the new folders."""
+        moves, unassigned = self.split_preview(directory)
+        targets = {destination.parent.name: destination.parent for _, destination in moves}
+        unassigned = set(map(str, unassigned))
+        trash = []
+        for rel, action in (leftovers or {}).items():
+            if rel not in unassigned or (action != 'trash' and action not in targets):
+                raise ValueError(f'{rel}: cannot {action}')
+            if action == 'trash':
+                trash.append(directory / rel)
+            else:
+                moves.append((directory / rel, targets[action] / rel))
+        if len({destination for _, destination in moves}) < len(moves):
+            raise ValueError(f'{directory.name}: files with the same name')
         for path, destination in moves:
+            destination.parent.mkdir(parents=True, exist_ok=True)
             path.rename(destination)
-        if delete_leftovers or not leftovers:
-            shutil.rmtree(directory)
-        return targets
+        for path in trash:
+            send2trash(path)
+        # Deepest first, so a folder sees its emptied subfolders gone
+        for folder in sorted((p for p in [directory, *directory.rglob('*')] if p.is_dir()), key=lambda p: -len(p.parts)):
+            if folder.exists() and not any(f.is_file() and not f.name.startswith('.') for f in folder.rglob('*')):
+                shutil.rmtree(folder)
+        return list(targets.values())
 
     def _number_episodes(self, video_files, parsed, relative):
         """Season/episode of a series' videos; extras become season 0, numbered in file order."""

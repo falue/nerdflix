@@ -1928,35 +1928,48 @@ body.smart-tv:not(.tv-watch) .video-container {
     justify-content: flex-end;
 }
 
-/* Splitting a folder: its files of no film, folders folded (Preflight.askLeftovers) */
-.split-leftovers {
-    margin-top: 12px;
+/* Splitting a folder: its files of no film, a tick column per action (Preflight.askLeftovers) */
+.split-dialog {
+    max-width: min(900px, 94vw);
 }
 
-.split-leftovers ul {
-    margin: 4px 0;
-    padding-left: 18px;
-    list-style: none;
+.split-table {
+    width: 100%;
+    margin: 12px 0 20px;
+    border-collapse: collapse;
 }
 
-.split-leftovers > ul {
-    padding-left: 0;
+.split-table th {
+    padding: 0 8px 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-3);
+    vertical-align: bottom;
 }
 
-.split-leftovers summary {
+.split-table td {
+    padding: 4px 8px;
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+
+.split-table td:not(:first-child) {
+    text-align: center;
+}
+
+.split-folder-toggle {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
     cursor: pointer;
 }
 
-.split-leftovers .btn-group {
+.split-dialog .btn-group {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
+    justify-content: flex-end;
     gap: 8px;
-    margin-top: 12px;
-}
-
-.split-leftovers .btn {
-    margin-top: 0;
 }
 
 /* ===== Responsive ===== */
