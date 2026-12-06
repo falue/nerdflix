@@ -1894,6 +1894,37 @@ body.smart-tv:not(.tv-watch) .video-container {
     justify-content: flex-end;
 }
 
+/* Splitting a folder: its files of no film, folders folded (Preflight.askLeftovers) */
+.split-leftovers {
+    margin-top: 12px;
+}
+
+.split-leftovers ul {
+    margin: 4px 0;
+    padding-left: 18px;
+    list-style: none;
+}
+
+.split-leftovers > ul {
+    padding-left: 0;
+}
+
+.split-leftovers summary {
+    cursor: pointer;
+}
+
+.split-leftovers .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.split-leftovers .btn {
+    margin-top: 0;
+}
+
 /* ===== Responsive ===== */
 @media (min-width: 769px) {
     #clear-filters-btn span:first-of-type {

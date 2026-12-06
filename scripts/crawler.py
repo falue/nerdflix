@@ -334,10 +334,9 @@ class MediaCrawler:
                 plan[f'{titles[key]} ({key[1]})'].append(path)
         return plan
 
-    def split_folder(self, directory: Path) -> List[Path]:
-        """Moves each film of split_plan into its own folder next to `directory` (its files
-        straight into it); `directory` is removed if only hidden files are left. Returns the
-        new folders."""
+    def split_preview(self, directory: Path):
+        """The moves split_folder makes [(file, destination)] and the files that belong to no
+        film (relative to `directory`, hidden ones left out). Raises ValueError if it can't split."""
         video_files, _ = self.list_files(directory)
         plan = video_files and not self.classify(directory, video_files, 'movies')[2] and self.split_plan(directory, video_files)
         if not plan:
@@ -348,11 +347,23 @@ class MediaCrawler:
         moves = [(path, target / path.name) for target, files in zip(targets, plan.values()) for path in files]
         if len({destination for _, destination in moves}) < len(moves):
             raise ValueError(f'{directory.name}: files with the same name')
+        moved = {path for path, _ in moves}
+        leftovers = [rel for rel in (path.relative_to(directory) for path in sorted(directory.rglob('*'))
+                                     if path.is_file() and path not in moved)
+                     if not any(part.startswith('.') for part in rel.parts)]
+        return moves, leftovers
+
+    def split_folder(self, directory: Path, delete_leftovers: bool = False) -> List[Path]:
+        """Moves each film of split_plan into its own folder next to `directory` (its files
+        straight into it). `directory` is removed afterwards if only hidden files are left,
+        or with what is left if delete_leftovers. Returns the new folders."""
+        moves, leftovers = self.split_preview(directory)
+        targets = list(dict.fromkeys(destination.parent for _, destination in moves))
         for target in targets:
             target.mkdir()
         for path, destination in moves:
             path.rename(destination)
-        if not any(p.is_file() and not p.name.startswith('.') for p in directory.rglob('*')):
+        if delete_leftovers or not leftovers:
             shutil.rmtree(directory)
         return targets
 

@@ -306,12 +306,23 @@ class MediaLibraryApp:
                         yield json.dumps(event) + '\n'
             return Response(lines(), mimetype='application/x-ndjson')
 
+        @self.app.route('/api/split-folder')
+        def split_folder_preview():
+            """What splitting a folder (?path=) makes: {folders: [name], leftovers: [relative path]}."""
+            try:
+                moves, leftovers = self.crawler.split_preview(Path(request.args['path']))
+            except (KeyError, ValueError, OSError) as e:
+                return jsonify({'error': str(e)}), 400
+            return jsonify({'folders': list(dict.fromkeys(d.parent.name for _, d in moves)),
+                            'leftovers': [str(p) for p in leftovers]})
+
         @self.app.route('/api/split-folder', methods=['POST'])
         def split_folder():
-            """Several films in one folder ({path}) into a folder each (MediaCrawler.split_folder),
-            then the library is updated if it is in a source: {folders: [name]}."""
+            """Several films in one folder ({path, delete_leftovers}) into a folder each
+            (MediaCrawler.split_folder), then the library is updated if it is in a source: {folders: [name]}."""
             try:
-                folders = self.crawler.split_folder(Path(request.get_json(force=True)['path']))
+                data = request.get_json(force=True)
+                folders = self.crawler.split_folder(Path(data['path']), bool(data.get('delete_leftovers')))
             except (KeyError, ValueError, OSError) as e:
                 return jsonify({'error': str(e)}), 400
             if sources.kind_of(folders[0]):

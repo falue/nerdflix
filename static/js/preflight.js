@@ -33,23 +33,79 @@ const Preflight = {
     },
 
     // "Split into folders" (a button with data-path): a folder with several films into a folder
-    // per film (/api/split-folder). Resolves the new folder names, null if it failed.
+    // per film (/api/split-folder). Files of no film are listed under the button first, to delete
+    // or keep. Resolves the new folder names, null if it failed or was cancelled.
     async split(button) {
         const label = button.textContent;
+        const path = button.dataset.path;
+        const failed = (error) => {
+            showNotification(error || 'Splitting the folder failed', 'error');
+            button.disabled = false;
+            button.textContent = label;
+            return null;
+        };
         button.disabled = true;
+        const preview = await fetch(`/api/split-folder?${new URLSearchParams({ path })}`, { cache: 'no-store' });
+        const plan = await preview.json();
+        if (!preview.ok) return failed(plan.error);
+        const deleteLeftovers = plan.leftovers.length ? await this.askLeftovers(button, plan.leftovers) : false;
+        if (deleteLeftovers === null) {
+            button.disabled = false;
+            return null;
+        }
         button.textContent = 'Splitting…';
         const res = await fetch('/api/split-folder', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: button.dataset.path }),
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path, delete_leftovers: deleteLeftovers }),
         });
         const result = await res.json();
-        if (res.ok) {
-            button.textContent = `Split into ${result.folders.length} folders`;
-            return result.folders;
-        }
-        showNotification(result.error || 'Splitting the folder failed', 'error');
-        button.disabled = false;
-        button.textContent = label;
-        return null;
+        if (!res.ok) return failed(result.error);
+        button.textContent = `Split into ${result.folders.length} folders`;
+        return result.folders;
+    },
+
+    // Under the button: the files of no film as a tree of folded folders, and what to do with
+    // them. Resolves true (delete), false (keep) or null (cancel).
+    askLeftovers(button, leftovers) {
+        const add = (parent, tag, text, className) => {
+            const el = parent.appendChild(document.createElement(tag));
+            if (text) el.textContent = text;
+            if (className) el.className = className;
+            return el;
+        };
+        const tree = {};  // folder name -> subtree, file name -> null
+        leftovers.forEach((file) => {
+            const parts = file.split('/');
+            const name = parts.pop();
+            let node = tree;
+            parts.forEach((part) => { node = node[part] ??= {}; });
+            node[name] = null;
+        });
+        const count = (node) => Object.values(node).reduce((n, child) => n + (child ? count(child) : 1), 0);
+        const list = (parent, node) => {
+            const ul = add(parent, 'ul');
+            Object.entries(node).sort(([a, x], [b, y]) => !x - !y || a.localeCompare(b)).forEach(([name, child]) => {
+                const li = add(ul, 'li');
+                if (!child) return add(li, 'span', name);
+                const folder = add(li, 'details');
+                add(folder, 'summary', `${name}/ (${count(child)})`, 'focusable');
+                list(folder, child);
+            });
+        };
+        const box = document.createElement('div');
+        box.className = 'split-leftovers';
+        button.after(box);
+        add(box, 'p', `${leftovers.length} file${leftovers.length === 1 ? '' : 's'} belong${leftovers.length === 1 ? 's' : ''} to none of the films:`);
+        list(box, tree);
+        const buttons = add(box, 'div', '', 'btn-group');
+        return new Promise((resolve) => {
+            [['Delete them and split', true], ['Keep them in the old folder and split', false], ['Cancel', null]].forEach(([text, choice]) => {
+                add(buttons, 'button', text, 'btn btn-sm focusable').addEventListener('click', () => {
+                    box.remove();
+                    resolve(choice);
+                });
+            });
+        });
     },
 
     // Resolves true for "Add" (adding: a source is about to be added), else false.
