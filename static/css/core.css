@@ -1962,7 +1962,7 @@ body.smart-tv:not(.tv-watch) .video-container {
 
 .split-table {
     width: 100%;
-    margin: 12px 0 20px;
+    margin: 0 0 32px;
     border-collapse: collapse;
     table-layout: fixed;  /* names take what the choice columns leave */
 }
@@ -1998,7 +1998,9 @@ body.smart-tv:not(.tv-watch) .video-container {
     background: rgba(255, 255, 255, .05);
 }
 
-.split-warning {
+/* Above each table, one gap like between the tables */
+.split-intro {
+    margin: 0 0 12px;
     color: var(--accent);
 }
 
@@ -2032,12 +2034,27 @@ body.smart-tv:not(.tv-watch) .video-container {
 }
 
 .split-name-end,
-.split-copy-label {
+.split-quality,
+.split-size {
     flex-shrink: 0;
 }
 
-.split-copy-label {
+/* Copies: quality and size in columns in front of the name */
+.split-quality,
+.split-size {
+    margin-right: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.split-quality {
+    width: 3.2em;
+    color: var(--accent);
+}
+
+.split-size {
+    width: 4em;
     color: var(--text-3);
+    text-align: right;
 }
 
 .split-folder-toggle {

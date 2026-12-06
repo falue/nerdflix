@@ -314,7 +314,7 @@ class MediaLibraryApp:
         @self.app.route('/api/split-folder')
         def split_folder_preview():
             """What splitting a folder (?path=) makes: {folders: [name], leftovers: [relative path],
-            copies: {folder: [{file, label}], best first}} (copies: films there more than once)."""
+            copies: {folder: [{file, quality, size}], best first}} (copies: films there more than once)."""
             try:
                 moves, leftovers, copies = self.crawler.split_preview(Path(request.args['path']))
             except (KeyError, ValueError, OSError) as e:
@@ -322,9 +322,8 @@ class MediaLibraryApp:
             return jsonify({
                 'folders': list(dict.fromkeys(d.parent.name for _, d in moves)),
                 'leftovers': [str(p) for p in leftovers],
-                'copies': {name: [{'file': str(rel), 'label': ' · '.join(
-                    ([f'{lines}p'] if lines else []) + [f'{size / 1e9:.1f} GB'])} for rel, lines, size in videos]
-                    for name, videos in copies.items()},
+                'copies': {name: [{'file': str(rel), 'quality': f'{lines}p' if lines else '', 'size': f'{size / 1e9:.1f} GB'}
+                                  for rel, lines, size in videos] for name, videos in copies.items()},
             })
 
         @self.app.route('/api/split-folder', methods=['POST'])

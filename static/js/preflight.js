@@ -109,15 +109,15 @@ const Preflight = {
             return span;
         };
         // A long name shortened in the middle ("Army of Darkn…264.YIFY.mp4"), whole in its tooltip,
-        // after the icon of its type (`kind`: else from its name); `after` stays in full behind it
-        const middle = (parent, text, after = '', kind = TYPES.find(([, type]) => type.test(text))?.[0] || 'file') => {
+        // after the icon of its type (`kind`: else from its name) and `before` ([text, class])
+        const middle = (parent, text, kind = TYPES.find(([, type]) => type.test(text))?.[0] || 'file', before = []) => {
             const box = add(parent, 'span', '', 'split-name');
             box.title = text;
             box.append(icon(kind));
+            before.forEach(([part, className]) => add(box, 'span', part, className));
             const tail = Math.min(16, Math.floor(text.length / 2));
             add(box, 'span', text.slice(0, -tail), 'split-name-start');
             add(box, 'span', text.slice(-tail), 'split-name-end');
-            if (after) add(box, 'span', after, 'split-copy-label');
             return box;
         };
         const radio = (td, name, label, onChange) => {
@@ -138,7 +138,7 @@ const Preflight = {
         // Films there more than once: the best copy (first) kept, the others to the Trash
         const trash = new Set(Object.values(copies).flatMap((videos) => videos.slice(1).map((v) => v.file)));
         if (Object.keys(copies).length) {
-            add(modal, 'p', `⚠ Some films are in "${folderName}" more than once. The worse copies are set to go to the Trash: check before you split.`, 'split-warning');
+            add(modal, 'p', `⚠ Some films are in "${folderName}" more than once. The worse copies are set to go to the Trash: check before you split.`, 'split-intro');
             const body = table(modal, ['Keep', 'Trash']);
             Object.entries(copies).forEach(([film, videos], n) => {
                 add(add(body, 'tr'), 'td', film, 'split-film').colSpan = 3;
@@ -146,7 +146,7 @@ const Preflight = {
                     const tr = add(body, 'tr');
                     const name = add(tr, 'td');
                     name.style.paddingLeft = '22px';
-                    middle(name, video.file.split('/').pop(), ` · ${video.label}`);
+                    middle(name, video.file.split('/').pop(), 'video', [[video.quality, 'split-quality'], [video.size, 'split-size']]);
                     return ['keep', 'trash'].map((action) => radio(add(tr, 'td'), `split-copy-${n}-${video.file}`,
                         action === 'keep' ? 'Keep' : 'Trash', () => {
                             trash[action === 'trash' ? 'add' : 'delete'](video.file);
@@ -182,7 +182,7 @@ const Preflight = {
                     return row.files;
                 });
             walk(tree, 0, null);
-            add(modal, 'p', `These files in "${folderName}" belong to none of the films specifically. Choose what happens to each; the folder is removed after.`);
+            add(modal, 'p', `The following files in "${folderName}" belong to none of the films specifically. Choose what happens to each; the folder is removed after.`, 'split-intro');
             const body = table(modal, actions.map((action) => (action === 'trash' ? 'Trash' : `→ ${action}`)));
             const hidden = (row) => row.parent && (!row.parent.open || hidden(row.parent));
             const common = (row) => {
@@ -198,7 +198,7 @@ const Preflight = {
                 } else {
                     const toggle = add(name, 'button', '', 'split-folder-toggle focusable');
                     toggle.type = 'button';
-                    const label = middle(toggle, `${row.name}/`, '', 'folder');
+                    const label = middle(toggle, `${row.name}/`, 'folder');
                     toggle.addEventListener('click', () => {
                         row.open = !row.open;
                         label.querySelector('.split-icon').replaceWith(icon(row.open ? 'open' : 'folder'));
