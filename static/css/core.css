@@ -2015,7 +2015,15 @@ body.smart-tv:not(.tv-watch) .video-container {
 
 .split-name {
     display: flex;
+    align-items: center;
     min-width: 0;
+}
+
+.split-icon {
+    display: flex;
+    flex-shrink: 0;
+    margin-right: 8px;
+    color: var(--text-3);
 }
 
 .split-name-start {

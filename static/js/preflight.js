@@ -85,11 +85,35 @@ const Preflight = {
             ['', ...columns].forEach((column) => add(head, 'th', column));
             return add(t, 'tbody');
         };
-        // A long name shortened in the middle ("Army of Darkn…264.YIFY.mp4"), whole in its tooltip;
-        // `after` stays in full behind it
-        const middle = (parent, text, after = '') => {
+        // Outline icons (24px grid): a folder, closed or open, or a file by its type
+        const FILE = 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5';
+        const ICONS = {
+            folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+            open: 'M3 17V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1M3 17a2 2 0 0 0 2 2h12l3-8H8z',
+            video: `${FILE}M10 11v6l5-3z`,
+            subtitle: `${FILE}M8 14h8M8 17h5`,
+            image: `${FILE}M7 19l4-4 3 3 1.5-1.5L19 19M9.5 11.5h.01`,
+            text: `${FILE}M8 12h8M8 15h8M8 18h5`,
+            file: FILE,
+        };
+        const TYPES = [
+            ['video', /\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpe?g|ts|flv)$/i],
+            ['subtitle', /\.(srt|vtt|ass|ssa|sub|idx|sup)$/i],
+            ['image', /\.(jpe?g|png|gif|webp|bmp|tbn)$/i],
+            ['text', /\.(txt|nfo|md|url|html?)$/i],
+        ];
+        const icon = (kind) => {
+            const span = document.createElement('span');
+            span.className = 'split-icon';
+            span.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[kind]}"/></svg>`;
+            return span;
+        };
+        // A long name shortened in the middle ("Army of Darkn…264.YIFY.mp4"), whole in its tooltip,
+        // after the icon of its type (`kind`: else from its name); `after` stays in full behind it
+        const middle = (parent, text, after = '', kind = TYPES.find(([, type]) => type.test(text))?.[0] || 'file') => {
             const box = add(parent, 'span', '', 'split-name');
             box.title = text;
+            box.append(icon(kind));
             const tail = Math.min(16, Math.floor(text.length / 2));
             add(box, 'span', text.slice(0, -tail), 'split-name-start');
             add(box, 'span', text.slice(-tail), 'split-name-end');
@@ -174,11 +198,10 @@ const Preflight = {
                 } else {
                     const toggle = add(name, 'button', '', 'split-folder-toggle focusable');
                     toggle.type = 'button';
-                    const arrow = add(toggle, 'span', '▸ ');
-                    middle(toggle, `${row.name}/`);
+                    const label = middle(toggle, `${row.name}/`, '', 'folder');
                     toggle.addEventListener('click', () => {
                         row.open = !row.open;
-                        arrow.textContent = row.open ? '▾ ' : '▸ ';
+                        label.querySelector('.split-icon').replaceWith(icon(row.open ? 'open' : 'folder'));
                         redraw();
                     });
                 }
