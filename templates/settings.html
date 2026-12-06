@@ -1264,7 +1264,7 @@
                 status.style.color = src.available ? '#4caf50' : '#888';
                 const label = document.createElement('span');
                 label.style.flex = '1';
-                label.textContent = `${src.name} (${src.kind}${src.internal ? ', internal: Take along copies here' : ''}) — ${src.path}${src.available ? '' : ' — offline'}`;
+                label.textContent = `${src.name} (${src.kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
                 const check = document.createElement('button');
                 check.className = 'btn btn-secondary focusable';
                 check.textContent = 'Check';
