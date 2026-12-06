@@ -652,6 +652,40 @@ body > main {
     background: var(--surface);
 }
 
+/* Customizable select (where supported): the list opens below the button */
+.filter-select {
+    appearance: base-select;
+    align-items: center;
+}
+
+.filter-select::picker-icon {
+    display: none;
+}
+
+.filter-select::picker(select) {
+    appearance: base-select;
+    margin-top: 6px;
+    padding: 6px;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+.filter-select option {
+    padding: 8px 12px;
+    border-radius: 8px;
+}
+
+.filter-select option:hover,
+.filter-select option:focus-visible {
+    background: var(--line-2);
+}
+
+.filter-select option:checked {
+    color: var(--accent);
+}
+
 #clear-filters-btn,
 #clear-search-btn {
     height: 40px;

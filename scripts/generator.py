@@ -1645,8 +1645,9 @@ class HTMLGenerator:
             genres=media_data['genres'],
             years=media_data['years'],
             filters={'type': page_type, 'genre': '', 'year': ''},
-            # Sources with titles on this page, for the source filter
-            media_sources=[s for s in sources.all_sources() if any(i['source'] == s.id for i in items)],
+            # Sources with titles on this page, by their drive, for the source filter
+            media_sources=[{'id': s.id, 'name': sources.place(s.path)} for s in sources.all_sources()
+                           if any(i['source'] == s.id for i in items)],
             query='',
             page_title={'movie': 'Movies', 'series': 'TV Series'}.get(page_type, 'Media Library'),
             version=version,
