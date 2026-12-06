@@ -534,8 +534,30 @@ class MediaLibrary {
         }
     }
 
+    // Episode cards and collection headings added by the watchlist, in progress and search views
     removeEpisodeClones() {
-        document.querySelectorAll('.media-grid [data-episode-clone="true"]').forEach(el => el.remove());
+        document.querySelectorAll('.media-grid :is([data-episode-clone="true"], .grid-heading)').forEach(el => el.remove());
+    }
+
+    // Search: the shown films of each collection whose name has the query, if 2 or more,
+    // first, under the collection's name in release order; then the other results
+    addCollectionRows(grid, cards, query) {
+        const rows = new Map();  // collection -> cards, best ranked collection first
+        cards.forEach((card) => {
+            const name = card.dataset.collection;
+            if (name?.toLowerCase().includes(query)) rows.set(name, [...(rows.get(name) || []), card]);
+        });
+        const shown = [...rows].filter(([, films]) => films.length > 1);
+        if (!shown.length) return;
+        const inRows = shown.reduce((n, [, films]) => n + films.length, 0);
+        const heading = (text) => Object.assign(document.createElement('h2'), { className: 'section-title grid-heading', textContent: text });
+        const rest = heading('All results');
+        grid.prepend(rest);
+        shown.forEach(([name, films]) => {
+            rest.before(heading(`${name} · ${films.length}`));
+            films.sort((a, b) => a.dataset.release.localeCompare(b.dataset.release)).forEach((card) => rest.before(card));
+        });
+        if (inRows === cards.length) rest.remove();
     }
 
     restoreOriginalOrder() {
@@ -664,7 +686,8 @@ class MediaLibrary {
                 const titleMatch = itemTitle.includes(query);
                 const altMatch = itemAlt.includes(query);
                 const searchMatch = itemSearch.includes(query);
-                ok = titleMatch || altMatch || searchMatch;
+                // A film of a matching collection joins its row (addCollectionRows)
+                ok = titleMatch || altMatch || searchMatch || !!item.dataset.collection?.toLowerCase().includes(query);
                 if (ok) {
                     // Shown titles starting with the query first, then other-language titles
                     // starting with it, then other title matches, then the rest
@@ -727,6 +750,7 @@ class MediaLibrary {
                     (parseInt(b.dataset.searchPriority || '0') - parseInt(a.dataset.searchPriority || '0'))
                     || (parseInt(a.dataset.origIndex, 10) - parseInt(b.dataset.origIndex, 10)));
                 visibleItems.forEach(el => mediaGridEl.appendChild(el));
+                this.addCollectionRows(mediaGridEl, visibleItems, query);
                 this.orderDirty = true;
             }
         }

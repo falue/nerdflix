@@ -1251,6 +1251,8 @@ class HTMLGenerator:
             # The other of original and translated title (search ranks it after the shown one)
             'alt_title': next((t for t in (translated, original) if t and t != display_title), ''),
             'sort_title': self._sort_title(display_title, translated),
+            # TMDB collection ("Star Wars"): search shows its films as a row
+            'collection': (getattr(metadata, 'collection', None) or '').removesuffix(' Collection'),
             'year': display_year,
             'release_date': getattr(metadata, 'release_date', None) or '',
             'type': 'series' if item.is_series else 'movie',
