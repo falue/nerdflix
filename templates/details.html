@@ -191,6 +191,13 @@
                             </span></span>
                         </div>
 
+                        {% if file.places %}
+                        <div>
+                            <span class="detail-label">Available on</span>
+                            <span>{{file.places|join(' · ')}}</span>
+                        </div>
+                        {% endif %}
+
                         {% if file.resolution %}
                         <div>
                             <span class="detail-label">Resolution</span>

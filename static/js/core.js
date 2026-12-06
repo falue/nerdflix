@@ -461,6 +461,20 @@ class MediaLibrary {
         }
     }
 
+    // Watchlist view: every listed title onto the internal drive; of a series with only
+    // episodes listed, those episodes
+    takeAlongWatchlist() {
+        const titles = {};
+        this.visibleCards().forEach((card) => {
+            const { mediaType: type, folder: id, episode } = card.dataset;
+            const title = titles[`${type}/${id}`] ||= { type, id, episodes: [] };
+            if (!episode) title.whole = true;
+            else title.episodes.push(episode);
+        });
+        if (!Object.keys(titles).length) return this.showNotification('The watchlist is empty');
+        takeAlong(...Object.values(titles).map(({ type, id, episodes, whole }) => whole ? { type, id } : { type, id, episodes }));
+    }
+
     // Card for one episode of a series card (watchlist, in progress)
     buildEpisodeClone(item, ep) {
         const clone = item.cloneNode(true);
@@ -642,7 +656,7 @@ class MediaLibrary {
                 }
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
-            if (ok && source && item.dataset.source !== source) ok = false;
+            if (ok && source && !item.dataset.source.split(' ').includes(source)) ok = false;
             if (ok && watched === 'unwatched') {
                 if (isWatched) ok = false;
                 else {
@@ -1005,7 +1019,7 @@ class MediaLibrary {
             }
         }
         if (ok && filters.genre && !itemGenres.includes(filters.genre)) ok = false;
-        if (ok && filters.source && item.dataset.source !== filters.source) ok = false;
+        if (ok && filters.source && !item.dataset.source.split(' ').includes(filters.source)) ok = false;
         if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;
         if (ok && filters.query) {

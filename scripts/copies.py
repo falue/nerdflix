@@ -7,10 +7,16 @@ whose lengths differ by more than CUT_TOLERANCE are different cuts (theatrical,
 director's cut) and stay separate cards side by side. A card shows its best copy,
 or the one chosen on the title page; a series takes every episode from the best
 copy that has it.
+
+Identical copies (same video file names and sizes, e.g. one taken along onto the
+internal drive) are one choice: the internal one is shown, also when its twin
+was chosen.
 """
 
 import re
 from typing import Dict, List, Set
+
+from scripts import sources
 
 CUT_TOLERANCE = 0.05  # PAL speed-up makes a copy 4% shorter; real cuts differ more
 EDITION = re.compile(r"director'?s[ ._-]cut|extended|theatrical|unrated|uncut|final[ ._-]cut|redux"
@@ -26,6 +32,7 @@ def merge(items: List[Dict], preferred: Set[str]) -> List[Dict]:
         groups.setdefault((item['type'], item.get('tmdb_id') or item['id']), []).append(item)
     cards = []
     for members in groups.values():
+        _mark_places(members)
         if members[0]['type'] == 'series':
             cards.append(_series_card(members, preferred))
             continue
@@ -40,9 +47,14 @@ def merge(items: List[Dict], preferred: Set[str]) -> List[Dict]:
 def movie_card(cut: List[Dict], preferred: Set[str], main: bool = True, edition: bool = False) -> Dict:
     """Card of one cut: its best (or chosen) copy. Another cut than the main one (the
     length TMDB knows) keeps its own watch progress ("<tmdb id>-<minutes>m")."""
-    copies = sorted(cut, key=quality, reverse=True)
-    card = dict(max(copies, key=lambda item: item['copy'] in preferred))
+    copies = sorted(cut, key=_rank, reverse=True)
+    chosen = {_files(c) for c in cut if c['copy'] in preferred}
+    card = dict(max(copies, key=lambda item: _files(item) in chosen))
     card['copies'] = copies
+    card['choices'] = _choices(copies)
+    internal = [c for c in copies if sources.is_internal(c['source'])]
+    card['taken_along'] = bool(internal)
+    card['removable'] = bool(internal) and len(internal) < len(copies)  # another copy stays
     card['added_at'] = min((c['added_at'] for c in copies if c.get('added_at')), default=card.get('added_at'))
     minutes = round(_seconds(card) / 60)
     if not main and card.get('tmdb_id') and minutes:
@@ -57,22 +69,60 @@ def movie_card(cut: List[Dict], preferred: Set[str], main: bool = True, edition:
 def _series_card(members: List[Dict], preferred: Set[str]) -> Dict:
     """The best (or chosen) copy of a series, with every episode from the chosen copy if
     it has it, else the best file of it; extras (season 0) from one copy, the shown one first."""
-    copies = sorted(members, key=quality, reverse=True)
-    base = max(copies, key=lambda item: (item['copy'] in preferred, item.get('episodes_local') or 0))
+    copies = sorted(members, key=_rank, reverse=True)
+    chosen = {_files(c) for c in members if c['copy'] in preferred}
+    base = max(copies, key=lambda item: (_files(item) in chosen, item.get('episodes_local') or 0))
+    chosen_files = set().union(*chosen)
     episodes = {}  # (season, episode) -> (rank, video file)
+    internal, elsewhere = set(), set()  # episodes with a copy on the internal drive / on another
     for copy in copies:
         for vf in copy['video_files']:
             if vf.get('season') and vf.get('episode') is not None:
-                key, rank = (vf['season'], vf['episode']), (copy['copy'] in preferred, vf['quality'])
+                key = (vf['season'], vf['episode'])
+                rank = ((vf['filename'], vf['size']) in chosen_files, vf['quality'], sources.is_internal(copy['source']))
                 if key not in episodes or rank > episodes[key][0]:
                     episodes[key] = (rank, vf)
+                (internal if sources.is_internal(copy['source']) else elsewhere).add(key)
     card = dict(base)
     card['copies'] = copies
+    card['choices'] = _choices(copies)
+    # Episodes Take along can copy; the internal copy can go if all its episodes are elsewhere too
+    card['away_episodes'] = [f'S{s:02d}E{e:02d}' for s, e in sorted(set(episodes) - internal)]
+    card['removable'] = bool(internal) and internal <= elsewhere
     extras = next((extras for copy in (base, *copies) if (extras := [vf for vf in copy['video_files'] if not vf.get('season')])), [])
     card['video_files'] = extras + [vf for _, (_, vf) in sorted(episodes.items())]
     card['episodes_local'] = len(episodes)
     card['added_at'] = min((c['added_at'] for c in copies if c.get('added_at')), default=card.get('added_at'))
     return card
+
+
+def _files(item: Dict) -> frozenset:
+    """What makes copies identical: their video files' names and sizes."""
+    return frozenset((vf['filename'], vf['size']) for vf in item['video_files'])
+
+
+def _rank(item: Dict) -> tuple:
+    """Best copy first; of identical ones the internal one."""
+    return quality(item), sources.is_internal(item['source'])
+
+
+def _choices(copies: List[Dict]) -> List[Dict]:
+    """The copies to choose from on the title page: the first (best) of each identical set."""
+    picks = {}
+    for copy in copies:
+        picks.setdefault(_files(copy), copy)
+    return list(picks.values())
+
+
+def _mark_places(members: List[Dict]):
+    """vf['places']: the drives and folders that have each video file (name and size)."""
+    places = {}
+    for copy in members:
+        for vf in copy['video_files']:
+            places.setdefault((vf['filename'], vf['size']), {})[copy['place']] = None
+    for copy in members:
+        for vf in copy['video_files']:
+            vf['places'] = list(places[(vf['filename'], vf['size'])])
 
 
 def quality(item: Dict) -> list:

@@ -71,6 +71,19 @@
 {% endif %}
 {%- endmacro %}
 
+{# Copy the title onto the internal drive, or remove that copy again (scripts/takealong.py). #}
+{% macro take_along_buttons(take_along, type, media_id) -%}
+{% set title = {"type": type, "id": media_id} %}
+{% set next = 5 %}{# episodes "Take along next" copies #}
+{% if take_along.away %}
+<button class="btn focusable" type="button" title="Copy to {{take_along.drive}}, to watch it without the other drives" onclick='takeAlong({{ title|tojson }})'>Take along{% if type == 'series' %} all{% endif %} ({{take_along.size}} GB)</button>
+{% if type == 'series' %}<button class="btn focusable" type="button" title="Copy the next unwatched episodes to {{take_along.drive}}" data-away="{{take_along.away|join(' ')}}" data-count="{{next}}" onclick='takeAlongNext(this, {{ title|tojson }})'>Take along next {{next}}</button>{% endif %}
+{% endif %}
+{% if take_along.removable %}
+<button class="btn focusable" type="button" title="Move the copy on {{take_along.drive}} to the Bin; the one on the other drive stays" onclick='removeTakenAlong({{ title|tojson }}, {{take_along.drive|tojson}})'>Remove from {{take_along.drive}}</button>
+{% endif %}
+{%- endmacro %}
+
 {% macro tv_play_buttons() -%}
 <button id="tv-play-button" class="btn btn-primary focusable tv-only" type="button" onclick="TvMode.play()">▶ Play</button>
 <button id="tv-restart-button" class="btn focusable tv-only" type="button" onclick="TvMode.play(0)">From the start</button>

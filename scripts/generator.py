@@ -643,13 +643,13 @@ class HTMLGenerator:
         return [int(video.get('height') or 0), int(self._is_direct_playable(video_path)),
                 int(bitrate or 0), int(audio.get('channels') or 0)]
 
-    def _copy_label(self, item: MediaItem) -> str:
+    def _copy_label(self, item: MediaItem, place: str) -> str:
         """'FatBastard/…/Movies: 1080p · H264 · MKV': a copy of a title on its page, where it is first"""
         vf = next((vf for vf in item.video_files if not vf.extra), None)
         video = next(iter(self._streams(vf.path, 'video')), {}) if vf else {}
         parts = [f"{video['height']}p" if video.get('height') else '', (video.get('codec_name') or '').upper(),
                  Path(vf.path).suffix.lstrip('.').upper() if vf else '']
-        return f"{sources.place(sources.locate(item.path)[0].path)}: {' · '.join(p for p in parts if p)}"
+        return f"{place}: {' · '.join(p for p in parts if p)}"
 
     def _is_direct_playable(self, video_path: str) -> bool:
         """Browser plays the file without transcoding (mirrors media_api.decide_playback_mode)."""
@@ -1228,12 +1228,15 @@ class HTMLGenerator:
         translated = getattr(metadata, 'title', None) if metadata else None
         original = getattr(metadata, 'original_title', None) if metadata else None
 
+        source = sources.locate(item.path)[0]
+        place = sources.place(source.path)
         processed = {
             'id': item_id,
             'dir': item.path,  # title folder on disk (any source)
-            'source': sources.locate(item.path)[0].id,
+            'source': source.id,
+            'place': place,  # "FatBastard/…/Movies"
             'copy': sources.virtual(item.path),  # key of this copy (scripts/copies.py)
-            'copy_label': self._copy_label(item),
+            'copy_label': self._copy_label(item, place),
             'progress_id': str(getattr(metadata, 'tmdb_id', None) or item_id),  # watch progress key
             'title': display_title,
             # The translated title below an original one (library setting)
@@ -1645,9 +1648,9 @@ class HTMLGenerator:
             genres=media_data['genres'],
             years=media_data['years'],
             filters={'type': page_type, 'genre': '', 'year': ''},
-            # Sources with titles on this page, by their drive, for the source filter
+            # Sources with copies of titles on this page, by their drive, for the source filter
             media_sources=[{'id': s.id, 'name': sources.place(s.path)} for s in sources.all_sources()
-                           if any(i['source'] == s.id for i in items)],
+                           if any(c['source'] == s.id for i in items for c in i['copies'])],
             query='',
             page_title={'movie': 'Movies', 'series': 'TV Series'}.get(page_type, 'Media Library'),
             version=version,
@@ -1670,7 +1673,7 @@ class HTMLGenerator:
             title_translation=item.get('title_translation'),
             progress_id=item['progress_id'],
             edition=item.get('edition'),
-            copies=item['copies'],
+            copies=item['choices'],
             copy=item['copy'],
             year=item['year'],
             type=item['type'],
@@ -1684,6 +1687,7 @@ class HTMLGenerator:
             tmdb_id=item.get('tmdb_id'),
             split=item.get('split'),
             split_dir=item['dir'],
+            take_along=self._take_along(item),
             runtime=item['runtime'],
             cast=item['cast'],
             crew=item.get('crew', []),
@@ -1722,7 +1726,7 @@ class HTMLGenerator:
             title_translation=item.get('title_translation'),
             progress_id=item['progress_id'],
             edition=item.get('edition'),
-            copies=item['copies'],
+            copies=item['choices'],
             copy=item['copy'],
             year=item['year'],
             type=item['type'],
@@ -1752,6 +1756,7 @@ class HTMLGenerator:
             episodes_by_season=item['episodes_by_season'],
             is_series=True,
             is_series_index=True,
+            take_along=self._take_along(item),
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),
             card_roles=item.get('card_roles', []),
@@ -1775,6 +1780,7 @@ class HTMLGenerator:
             'frame_rate': episode.get('video_bitrate'),  # Use video_bitrate as frame_rate equivalent
             'width': episode.get('width'),
             'height': episode.get('height'),
+            'places': episode.get('places'),
         }]
         return self.jinja_env.get_template('series.html').render(
             media_id=item['id'],
@@ -1782,7 +1788,7 @@ class HTMLGenerator:
             title_translation=item.get('title_translation'),
             progress_id=item['progress_id'],
             edition=item.get('edition'),
-            copies=item['copies'],
+            copies=item['choices'],
             copy=item['copy'],
             year=item['year'],
             type=item['type'],
@@ -1825,6 +1831,24 @@ class HTMLGenerator:
             original_language=item.get('original_language', ''),
             version=version,
         )
+
+    @staticmethod
+    def _take_along(item: Dict) -> Dict:
+        """Take along on a title page (scripts/takealong.py): {drive: of the internal folder,
+        away: movie not on it (bool) or its series episodes not on it ["S01E02"], seasons:
+        those by season, size: GB to copy, removable: its internal copy can go, another one stays}"""
+        series = item['type'] == 'series'
+        away = item['away_episodes'] if series else not item['taken_along']
+        files = item['video_files'] if away is True else []
+        seasons = {}
+        for vf in item['video_files'] if series else []:
+            code = vf.get('season') and f"S{vf['season']:02d}E{vf['episode']:02d}"
+            if code in away:
+                files.append(vf)
+                seasons.setdefault(vf['season'], []).append(code)
+        return {'drive': sources.place(sources.internal('series' if series else 'movies').path).split('/')[0],
+                'away': away, 'seasons': seasons, 'size': round(sum(vf['size'] or 0 for vf in files) / 1e9, 1),
+                'removable': item['removable']}
 
     def _preferred_subtitle_languages(self) -> List[str]:
         return self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']

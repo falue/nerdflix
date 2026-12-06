@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block content %}
-{% from 'macros.html' import copy_choice, credits, similar_block, tv_play_buttons, watch_actions, handover_button %}
+{% from 'macros.html' import copy_choice, credits, similar_block, take_along_buttons, tv_play_buttons, watch_actions, handover_button %}
 {% macro episode_card(episode, season, current=False) -%}
 {% set num = episode.get('episode', 1) %}
 <a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{progress_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
@@ -106,6 +106,7 @@
                 <button id="tv-play-button" class="btn btn-primary focusable tv-only" type="button" onclick="TvMode.play()">▶ Play</button>
                 <button id="watch-button" class="btn btn-primary focusable" onclick="toggleWatched()" data-episodes="{% for season, eps in episodes_by_season.items() if season %}{% for ep in eps %}S{{ "%02d"|format(season) }}E{{ "%02d"|format(ep.episode) }} {% endfor %}{% endfor %}">Mark as Watched</button>
                 <button id="watchlist-button" class="btn focusable" onclick="toggleWatchlist(window.currentMediaId)">Add to Watchlist</button>
+                {{ take_along_buttons(take_along, type, media_id) }}
             </div>
             <script>window.currentMediaId = {{ progress_id|tojson }};</script>
             {% endif %}
@@ -121,6 +122,8 @@
     <section class="page-section">
         <div class="section-head">
             <h2 class="section-title">{% if season == 0 %}Extras{% else %}Season {{season}}{% endif %}</h2>
+            {% set away = take_along.seasons.get(season) %}
+            {% if away %}<button class="btn btn-sm focusable" type="button" title="Copy this season's {{away|length}} episodes that are not there yet to {{take_along.drive}}" onclick='takeAlong({{ {"type": type, "id": media_id, "episodes": away}|tojson }})'>Take along</button>{% endif %}
             {% if loop.first and episodes_local %}
             <span class="muted">{% if episodes_total and episodes_total > episodes_local %}<span title="Total available local / Total produced">{{episodes_local}} of {{episodes_total}}</span>{% else %}{{episodes_local}}{% endif %} episodes available</span>
             {% endif %}

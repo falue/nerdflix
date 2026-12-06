@@ -10,6 +10,7 @@
             <button class="btn focusable" type="button" id="clear-search-btn" aria-label="Clear search" onclick="mediaLibrary.clearSearch()">&times;</button>
         </div>
         <button class="btn focusable filters-toggle" type="button" aria-label="Filters" onclick="mediaLibrary.toggleFilters()">Filters<span class="filter-count"></span></button>
+        <button class="btn focusable take-along-all" type="button" title="Copy every title of the watchlist onto the internal drive, to watch them without the other drives" onclick="mediaLibrary.takeAlongWatchlist()">Take along all</button>
         <button class="btn btn-primary btn-icon focusable dice-btn" type="button" aria-label="Roll the dice" title="Roll the dice" onclick="mediaLibrary.rollTheDice(6)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
         </button>
@@ -77,7 +78,7 @@
     {% if media_items %}
     <div class="media-grid" data-search-index="/search-index.json?v={{version}}">
         {% for item in media_items %}
-        <div class="media-item focusable{% if item.watched %} watched{% endif %}" data-media-id="{{item.progress_id}}" data-folder="{{item.id}}"{% if item.alt_title %} data-alt-title="{{item.alt_title}}"{% endif %} data-media-type="{{item.type}}" data-source="{{item.source}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}" data-episodes="{% for season, eps in item.episodes_by_season.items() if season %}{% for ep in eps %}S{{ "%02d"|format(season) }}E{{ "%02d"|format(ep.episode) }} {% endfor %}{% endfor %}"{% endif %}>
+        <div class="media-item focusable{% if item.watched %} watched{% endif %}" data-media-id="{{item.progress_id}}" data-folder="{{item.id}}"{% if item.alt_title %} data-alt-title="{{item.alt_title}}"{% endif %} data-media-type="{{item.type}}" data-source="{{item.copies|map(attribute='source')|unique|join(' ')}}" data-year="{{item.year or ''}}" data-genres="{{(item.genres or [])|join('|')}}" data-added-at="{{item.added_at or ''}}"{% if item.type == 'series' %} data-episodes-local="{{item.episodes_local or 0}}" data-episodes-total="{{item.episodes_total or 0}}" data-episodes="{% for season, eps in item.episodes_by_season.items() if season %}{% for ep in eps %}S{{ "%02d"|format(season) }}E{{ "%02d"|format(ep.episode) }} {% endfor %}{% endfor %}"{% endif %}>
             <img src="{{item.poster_url or '/static/images/no_poster.jpg'}}" alt="{{item.title}}" class="media-poster" loading="lazy">
             <div class="progress-indicator">
                 <div class="progress-bar-item" style="width: {{item.progress_percent}}%"></div>

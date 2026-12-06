@@ -578,6 +578,16 @@ body > main {
     gap: 10px;
 }
 
+/* Watchlist view only */
+.take-along-all {
+    display: none;
+    flex: none;
+}
+
+body:has(#watchlist-link.active) .take-along-all {
+    display: inline-flex;
+}
+
 .search-field {
     position: relative;
     flex: 1;

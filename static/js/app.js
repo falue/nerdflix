@@ -436,6 +436,29 @@ async function chooseCopy(choice) {
     location.href = (await res.json()).url;
 }
 
+// ===== TAKE ALONG =====
+
+// Copy titles onto the internal drive ([{type, id, episodes?}]); progress shows in the status pill
+async function takeAlong(...items) {
+    const res = await fetch('/api/take-along', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+    showNotification(res.ok ? 'Taking along… see the status at the top' : 'Taking along failed', res.ok ? 'info' : 'error');
+}
+
+// Series page: the next unwatched episodes that are not on the internal drive yet
+function takeAlongNext(button, title) {
+    const episodes = button.dataset.away.split(' ')
+        .filter((code) => !window.mediaLibrary.isWatched(`${window.currentMediaId}-${code}`))
+        .slice(0, Number(button.dataset.count));
+    if (!episodes.length) return showNotification('Every unwatched episode is there already');
+    takeAlong({ ...title, episodes });
+}
+
+async function removeTakenAlong(title, drive) {
+    if (!confirm(`Move the copy on ${drive} to the Bin? The one on the other drive stays.`)) return;
+    const res = await fetch('/api/take-along/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(title) });
+    showNotification(res.ok ? 'Moved to the Bin, the library updates' : 'Removing failed', res.ok ? 'info' : 'error');
+}
+
 // ===== POSTER =====
 
 // Click on a title page's poster: another TMDB poster, an own image (file or dropped
@@ -753,6 +776,9 @@ window.closeModal = closeModal;
 window.openSubtitleSearch = openSubtitleSearch;
 window.openPosterPicker = openPosterPicker;
 window.chooseCopy = chooseCopy;
+window.takeAlong = takeAlong;
+window.takeAlongNext = takeAlongNext;
+window.removeTakenAlong = removeTakenAlong;
 window.showUserSwitcher = showUserSwitcher;
 window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;

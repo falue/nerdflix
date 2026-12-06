@@ -50,7 +50,8 @@ _cache = {'mtime': None, 'sources': []}
 
 
 def all_sources() -> List[Source]:
-    """Configured sources (re-read when user/sources.json changes)."""
+    """Configured sources (re-read when user/sources.json changes); always with the
+    default (internal) folders: Take along copies into them."""
     try:
         mtime = SOURCES_FILE.stat().st_mtime
     except FileNotFoundError:
@@ -63,9 +64,20 @@ def all_sources() -> List[Source]:
                     entries = json.loads(SOURCES_FILE.read_text(encoding='utf-8'))
                 except ValueError as e:
                     print(f"Invalid {SOURCES_FILE}, using the default sources: {e}")
+            ids = {e.get('id') for e in entries}
+            entries = [d for d in DEFAULT_SOURCES if d['id'] not in ids] + entries
             _cache['sources'] = [_to_source(e) for e in entries]
             _cache['mtime'] = mtime
         return list(_cache['sources'])
+
+
+def internal(kind: str) -> Source:
+    """The default folder of `kind` next to the script (media/movies, media/series)."""
+    return next(s for s in all_sources() if s.id == kind)
+
+
+def is_internal(source_id: str) -> bool:
+    return source_id in KINDS  # the default ids belong to the default folders (save)
 
 
 def _to_source(entry: dict) -> Source:

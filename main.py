@@ -49,6 +49,7 @@ from scripts.generator import HTMLGenerator
 from scripts.subtitles import SubtitleManager, SubtitleError
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
+from scripts.takealong import TakeAlong
 from scripts import user
 from scripts import sources
 from scripts import preflight
@@ -99,6 +100,10 @@ class MediaLibraryApp:
         self.media_manager.set_status_callback(self.emit_status)  # Set status callback
         self.watcher = MediaWatcher(config_path)
         self.watcher.set_media_manager(self.media_manager)
+        # Without the watcher (disabled in config.yaml) the library is updated here
+        self.take_along = TakeAlong(lambda: (self.generator.library or {'items': {}})['items'], self.emit_status,
+                                    lambda folder: self.watcher.running or self.media_manager.update_folders([folder]),
+                                    self.config['video_formats'])
         
         # Setup signal handlers
         signal.signal(signal.SIGINT, self.signal_handler)
@@ -222,7 +227,7 @@ class MediaLibraryApp:
         def get_sources():
             return jsonify([
                 {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind,
-                 'available': sources.is_available(src)}
+                 'available': sources.is_available(src), 'internal': sources.is_internal(src.id)}
                 for src in sources.all_sources()
             ])
 
@@ -479,6 +484,25 @@ class MediaLibraryApp:
                 abort(400)
             card = self.generator.choose_copy(item, data['copy'])
             return jsonify({'url': f"/media/{'series' if card['type'] == 'series' else 'movies'}/{quote(card['id'])}/index.html"})
+
+        @self.app.route('/api/take-along', methods=['POST'])
+        def take_along():
+            """Copy titles onto the internal drive, queued (scripts/takealong.py):
+            {items: [{type, id, episodes?: ["S01E02"]}]}"""
+            items = request.get_json(force=True).get('items') or []
+            for entry in items:
+                self._library_item(entry)
+            self.take_along.add(items)
+            return jsonify({'queued': len(items)})
+
+        @self.app.route('/api/take-along/remove', methods=['POST'])
+        def remove_taken_along():
+            """The internal copy of {type, id} to the Bin, if another copy stays."""
+            item = self._library_item(request.get_json(force=True))
+            if not item['removable']:
+                abort(409)
+            self.take_along.remove(item)
+            return jsonify({'ok': True})
 
         @self.app.route('/api/poster')
         def poster_choices():
