@@ -346,8 +346,9 @@ class MediaCrawler:
         return plan
 
     def split_preview(self, directory: Path):
-        """The moves split_folder makes [(file, destination)] and the files that belong to no
-        film (relative to `directory`, hidden ones left out). Raises ValueError if it can't split."""
+        """The moves split_folder makes [(file, destination)], the files that belong to no film
+        (relative to `directory`, hidden ones left out) and the films there more than once:
+        {folder name: [(video, resolution, size)], best first}. Raises ValueError if it can't split."""
         video_files, _ = self.list_files(directory)
         plan = video_files and not self.classify(directory, video_files, 'movies')[2] and self.split_plan(directory, video_files)
         if not plan:
@@ -362,14 +363,30 @@ class MediaCrawler:
         leftovers = [rel for rel in (path.relative_to(directory) for path in sorted(directory.rglob('*'))
                                      if path.is_file() and path not in moved)
                      if not any(part.startswith('.') for part in rel.parts)]
-        return moves, leftovers
+        mains = {Path(v.path): v for v in video_files if not v.extra}
+        copies = {}
+        for name, files in plan.items():
+            videos = [(path.relative_to(directory), self._resolution(path.name), mains[path].size)
+                      for path in files if path in mains]
+            if len(videos) > 1:
+                copies[name] = sorted(videos, key=lambda v: (v[1], v[2]), reverse=True)
+        return moves, leftovers, copies
 
-    def split_folder(self, directory: Path, leftovers: Optional[Dict[str, str]] = None) -> List[Path]:
+    @staticmethod
+    def _resolution(filename: str) -> int:
+        """Lines of the picture in a file name ("1080p", "4K"), 0 if it says none."""
+        if match := re.search(r'(?<![0-9])(480|576|720|1080|2160)p|\b(4k|uhd)\b', filename, re.I):
+            return int(match[1]) if match[1] else 2160
+        return 0
+
+    def split_folder(self, directory: Path, leftovers: Optional[Dict[str, str]] = None,
+                     trash_copies: List[str] = ()) -> List[Path]:
         """Moves each film of split_plan into its own folder next to `directory` (its files
         straight into it). leftovers: every file of no film (relative path) -> 'trash' or the name
-        of a new folder to move it into (keeping its subfolders). `directory` is removed after.
+        of a new folder to move it into (keeping its subfolders). trash_copies: videos of a film
+        there more than once to trash; one copy of each stays. `directory` is removed after.
         Returns the new folders."""
-        moves, unassigned = self.split_preview(directory)
+        moves, unassigned, copies = self.split_preview(directory)
         targets = {destination.parent.name: destination.parent for _, destination in moves}
         leftovers = leftovers or {}
         if missing := set(map(str, unassigned)) - set(leftovers):
@@ -382,6 +399,14 @@ class MediaCrawler:
                 trash.append(directory / rel)
             else:
                 moves.append((directory / rel, targets[action] / rel))
+        for name, videos in copies.items():
+            gone = {str(rel) for rel, _, _ in videos} & set(trash_copies)
+            if len(gone) == len(videos):
+                raise ValueError(f'{name}: one copy must stay')
+            trash += [directory / rel for rel in gone]
+        if unknown := set(trash_copies) - {str(rel) for videos in copies.values() for rel, _, _ in videos}:
+            raise ValueError(f'Not a copy: {", ".join(sorted(unknown))}')
+        moves = [(path, destination) for path, destination in moves if path not in trash]
         if len({destination for _, destination in moves}) < len(moves):
             raise ValueError(f'{directory.name}: files with the same name')
         for path, destination in moves:

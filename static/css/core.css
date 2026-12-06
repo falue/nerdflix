@@ -1974,6 +1974,23 @@ body.smart-tv:not(.tv-watch) .video-container {
     text-align: center;
 }
 
+.split-table input {
+    accent-color: var(--accent);
+}
+
+.split-warning {
+    color: var(--accent);
+}
+
+.split-table td.split-film {
+    padding-top: 12px;
+    font-weight: 600;
+}
+
+.split-copy-label {
+    color: var(--text-3);
+}
+
 .split-folder-toggle {
     padding: 0;
     border: none;

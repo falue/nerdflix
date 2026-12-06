@@ -34,8 +34,8 @@ const Preflight = {
     },
 
     // "Split into folders" (a button with data-path): a folder with several films into a folder
-    // per film (/api/split-folder). Files of no film are asked about first (askLeftovers).
-    // Resolves the new folder names, null if it failed or was cancelled.
+    // per film (/api/split-folder). Films there more than once and files of no film are asked
+    // about first (askSplit). Resolves the new folder names, null if it failed or was cancelled.
     async split(button) {
         const label = button.textContent;
         const path = button.dataset.path;
@@ -49,14 +49,15 @@ const Preflight = {
         const preview = await fetch(`/api/split-folder?${new URLSearchParams({ path })}`, { cache: 'no-store' });
         const plan = await preview.json();
         if (!preview.ok) return failed(plan.error);
-        const leftovers = plan.leftovers.length ? await this.askLeftovers(path, plan) : {};
-        if (!leftovers) {
+        const answer = plan.leftovers.length || Object.keys(plan.copies).length
+            ? await this.askSplit(path, plan) : { leftovers: {}, trash_copies: [] };
+        if (!answer) {
             button.disabled = false;
             return null;
         }
         button.textContent = 'Splitting…';
         const res = await fetch('/api/split-folder', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, leftovers }),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path, ...answer }),
         });
         const result = await res.json();
         if (!res.ok) return failed(result.error);
@@ -64,97 +65,140 @@ const Preflight = {
         return result.folders;
     },
 
-    // A dialog over everything: the files of no film as folded folders, a column each for
-    // "Trash" and the new folders, a radio button each per row (a folder's sets all inside it).
-    // Split once every file has one. Resolves {relative path: 'trash' | folder name}, null on cancel.
-    askLeftovers(path, { folders, leftovers }) {
+    // A dialog over everything, with up to two tables of radio buttons:
+    // - films there more than once: keep or trash each copy, the worse ones set to Trash (warned);
+    //   one copy of each must stay
+    // - files of no film as folded folders: "Trash" or a new folder each (a folder's sets all
+    //   inside it); every file needs one
+    // Resolves {leftovers: {relative path: 'trash' | folder name}, trash_copies: [relative path]},
+    // null on cancel.
+    askSplit(path, { folders, leftovers, copies }) {
         const add = (parent, tag, text, className) => {
             const el = parent.appendChild(document.createElement(tag));
             if (text) el.textContent = text;
             if (className) el.className = className;
             return el;
         };
-        const actions = ['trash', ...folders];
-        // .nfo and .jpg (metadata, covers): Trash chosen already
-        const choice = new Map(leftovers.map((file) => [file, /\.(nfo|jpe?g)$/i.test(file) ? 'trash' : null]));
-        // Rows in tree order: folders before files; a folder row knows its files
-        const rows = [];
-        const tree = {};
-        leftovers.forEach((file) => {
-            let node = tree;
-            file.split('/').slice(0, -1).forEach((part) => { node = node[part] ??= {}; });
-            node[file.split('/').pop()] = file;
-        });
-        const walk = (node, depth, parent) => Object.entries(node)
-            .sort(([a, x], [b, y]) => (typeof x === 'string') - (typeof y === 'string') || a.localeCompare(b))
-            .flatMap(([name, child]) => {
-                const row = { name, depth, parent, isFile: typeof child === 'string' };
-                rows.push(row);
-                row.files = row.isFile ? [child] : walk(child, depth + 1, row);
-                return row.files;
-            });
-        walk(tree, 0, null);
-
+        const table = (parent, columns) => {
+            const t = add(parent, 'table', '', 'split-table');
+            const head = add(add(t, 'thead'), 'tr');
+            ['', ...columns].forEach((column) => add(head, 'th', column));
+            return add(t, 'tbody');
+        };
+        const radio = (td, name, label, onChange) => {
+            const box = add(td, 'input', '', 'focusable');
+            box.type = 'radio';
+            box.name = name;
+            box.setAttribute('aria-label', label);
+            box.addEventListener('change', onChange);
+            return box;
+        };
         const backdrop = add(document.body, 'div', '', 'nf-modal-backdrop');
         const modal = add(backdrop, 'div', '', 'nf-modal split-dialog');
-        add(modal, 'h3', 'Files of no film');
-        add(modal, 'p', `These files in "${path.split('/').pop()}" belong to none of the films. Choose what happens to each; the folder is removed after.`);
-        const table = add(modal, 'table', '', 'split-table');
-        const head = add(add(table, 'thead'), 'tr');
-        add(head, 'th');
-        actions.forEach((action) => add(head, 'th', action === 'trash' ? 'Trash' : `Move to ${action}`));
-        const body = add(table, 'tbody');
-        const hidden = (row) => row.parent && (!row.parent.open || hidden(row.parent));
-        const common = (row) => {
-            const first = choice.get(row.files[0]);
-            return row.files.every((file) => choice.get(file) === first) ? first : null;
-        };
-        const update = () => {
-            rows.forEach((row) => {
+        add(modal, 'h3', 'Before splitting');
+        const folderName = path.split('/').pop();
+        const update = [];  // redraws of the tables
+        const ready = [];   // checks that must pass to split
+
+        // Films there more than once: the best copy (first) kept, the others to the Trash
+        const trash = new Set(Object.values(copies).flatMap((videos) => videos.slice(1).map((v) => v.file)));
+        if (Object.keys(copies).length) {
+            add(modal, 'p', `⚠ Some films are in "${folderName}" more than once. The worse copies are set to go to the Trash: check before you split.`, 'split-warning');
+            const body = table(modal, ['Keep', 'Trash']);
+            Object.entries(copies).forEach(([film, videos], n) => {
+                add(add(body, 'tr'), 'td', film, 'split-film').colSpan = 3;
+                const boxes = videos.map((video) => {
+                    const tr = add(body, 'tr');
+                    const name = add(tr, 'td');
+                    name.style.paddingLeft = '22px';
+                    add(name, 'span', video.file);
+                    add(name, 'span', ` · ${video.label}`, 'split-copy-label');
+                    return ['keep', 'trash'].map((action) => radio(add(tr, 'td'), `split-copy-${n}-${video.file}`,
+                        action === 'keep' ? 'Keep' : 'Trash', () => {
+                            trash[action === 'trash' ? 'add' : 'delete'](video.file);
+                            redraw();
+                        }));
+                });
+                update.push(() => videos.forEach((video, i) => {
+                    boxes[i][0].checked = !trash.has(video.file);
+                    boxes[i][1].checked = trash.has(video.file);
+                }));
+                ready.push(() => videos.some((video) => !trash.has(video.file)));
+            });
+        }
+
+        // Files of no film; .nfo and .jpg (metadata, covers) set to Trash already
+        const choice = new Map(leftovers.map((file) => [file, /\.(nfo|jpe?g)$/i.test(file) ? 'trash' : null]));
+        if (leftovers.length) {
+            const actions = ['trash', ...folders];
+            // Rows in tree order: folders before files; a folder row knows its files
+            const rows = [];
+            const tree = {};
+            leftovers.forEach((file) => {
+                let node = tree;
+                file.split('/').slice(0, -1).forEach((part) => { node = node[part] ??= {}; });
+                node[file.split('/').pop()] = file;
+            });
+            const walk = (node, depth, parent) => Object.entries(node)
+                .sort(([a, x], [b, y]) => (typeof x === 'string') - (typeof y === 'string') || a.localeCompare(b))
+                .flatMap(([name, child]) => {
+                    const row = { name, depth, parent, isFile: typeof child === 'string' };
+                    rows.push(row);
+                    row.files = row.isFile ? [child] : walk(child, depth + 1, row);
+                    return row.files;
+                });
+            walk(tree, 0, null);
+            add(modal, 'p', `These files in "${folderName}" belong to none of the films. Choose what happens to each; the folder is removed after.`);
+            const body = table(modal, actions.map((action) => (action === 'trash' ? 'Trash' : `Move to ${action}`)));
+            const hidden = (row) => row.parent && (!row.parent.open || hidden(row.parent));
+            const common = (row) => {
+                const first = choice.get(row.files[0]);
+                return row.files.every((file) => choice.get(file) === first) ? first : null;
+            };
+            rows.forEach((row, i) => {
+                row.tr = add(body, 'tr');
+                const name = add(row.tr, 'td');
+                name.style.paddingLeft = `${row.depth * 18 + 4}px`;
+                if (row.isFile) {
+                    add(name, 'span', row.name);
+                } else {
+                    const toggle = add(name, 'button', `▸ ${row.name}/`, 'split-folder-toggle focusable');
+                    toggle.type = 'button';
+                    toggle.addEventListener('click', () => {
+                        row.open = !row.open;
+                        toggle.textContent = `${row.open ? '▾' : '▸'} ${row.name}/`;
+                        redraw();
+                    });
+                }
+                row.boxes = actions.map((action) => radio(add(row.tr, 'td'), `split-row-${i}`,
+                    action === 'trash' ? 'Trash' : `Move to ${action}`, () => {
+                        row.files.forEach((file) => choice.set(file, action));
+                        redraw();
+                    }));
+            });
+            update.push(() => rows.forEach((row) => {
                 row.tr.hidden = hidden(row);
                 const action = common(row);
                 row.boxes.forEach((box, i) => { box.checked = actions[i] === action; });
-            });
-            split.disabled = [...choice.values()].includes(null);
-        };
-        rows.forEach((row, i) => {
-            row.tr = add(body, 'tr');
-            const name = add(row.tr, 'td');
-            name.style.paddingLeft = `${row.depth * 18 + 4}px`;
-            if (row.isFile) {
-                add(name, 'span', row.name);
-            } else {
-                const toggle = add(name, 'button', `▸ ${row.name}/`, 'split-folder-toggle focusable');
-                toggle.type = 'button';
-                toggle.addEventListener('click', () => {
-                    row.open = !row.open;
-                    toggle.textContent = `${row.open ? '▾' : '▸'} ${row.name}/`;
-                    update();
-                });
-            }
-            row.boxes = actions.map((action) => {
-                const box = add(add(row.tr, 'td'), 'input', '', 'focusable');
-                box.type = 'radio';
-                box.name = `split-row-${i}`;
-                box.setAttribute('aria-label', action === 'trash' ? 'Trash' : `Move to ${action}`);
-                box.addEventListener('change', () => {
-                    row.files.forEach((file) => choice.set(file, action));
-                    update();
-                });
-                return box;
-            });
-        });
+            }));
+            ready.push(() => ![...choice.values()].includes(null));
+        }
+
         const buttons = add(modal, 'div', '', 'btn-group');
         const split = add(buttons, 'button', 'Split', 'btn btn-primary focusable');
         const cancel = add(buttons, 'button', 'Cancel', 'btn focusable');
-        update();
+        const redraw = () => {
+            update.forEach((draw) => draw());
+            split.disabled = !ready.every((check) => check());
+        };
+        redraw();
         requestAnimationFrame(() => backdrop.classList.add('is-open'));
         return new Promise((resolve) => {
             const close = (result) => {
                 backdrop.remove();
                 resolve(result);
             };
-            split.addEventListener('click', () => close(Object.fromEntries(choice)));
+            split.addEventListener('click', () => close({ leftovers: Object.fromEntries(choice), trash_copies: [...trash] }));
             cancel.addEventListener('click', () => close(null));
             backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(null); });
             backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });

@@ -313,22 +313,28 @@ class MediaLibraryApp:
 
         @self.app.route('/api/split-folder')
         def split_folder_preview():
-            """What splitting a folder (?path=) makes: {folders: [name], leftovers: [relative path]}."""
+            """What splitting a folder (?path=) makes: {folders: [name], leftovers: [relative path],
+            copies: {folder: [{file, label}], best first}} (copies: films there more than once)."""
             try:
-                moves, leftovers = self.crawler.split_preview(Path(request.args['path']))
+                moves, leftovers, copies = self.crawler.split_preview(Path(request.args['path']))
             except (KeyError, ValueError, OSError) as e:
                 return jsonify({'error': str(e)}), 400
-            return jsonify({'folders': list(dict.fromkeys(d.parent.name for _, d in moves)),
-                            'leftovers': [str(p) for p in leftovers]})
+            return jsonify({
+                'folders': list(dict.fromkeys(d.parent.name for _, d in moves)),
+                'leftovers': [str(p) for p in leftovers],
+                'copies': {name: [{'file': str(rel), 'label': ' · '.join(
+                    ([f'{lines}p'] if lines else []) + [f'{size / 1e9:.1f} GB'])} for rel, lines, size in videos]
+                    for name, videos in copies.items()},
+            })
 
         @self.app.route('/api/split-folder', methods=['POST'])
         def split_folder():
-            """Several films in one folder ({path, leftovers: {relative path: 'trash' | folder name}})
-            into a folder each (MediaCrawler.split_folder), then the library is updated if it is in a
-            source: {folders: [name]}."""
+            """Several films in one folder ({path, leftovers: {relative path: 'trash' | folder name},
+            trash_copies: [relative path]}) into a folder each (MediaCrawler.split_folder), then the
+            library is updated if it is in a source: {folders: [name]}."""
             try:
                 data = request.get_json(force=True)
-                folders = self.crawler.split_folder(Path(data['path']), data.get('leftovers'))
+                folders = self.crawler.split_folder(Path(data['path']), data.get('leftovers'), data.get('trash_copies', []))
             except (KeyError, ValueError, OSError) as e:
                 return jsonify({'error': str(e)}), 400
             if sources.kind_of(folders[0]):
