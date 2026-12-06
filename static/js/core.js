@@ -374,6 +374,7 @@ class MediaLibrary {
         } else {
             this.filterBy('');
         }
+        window.scrollTo(0, 0);  // new results from the top
     }
 
     // Apply filters based on URL parameters
