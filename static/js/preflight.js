@@ -65,7 +65,7 @@ const Preflight = {
     },
 
     // A dialog over everything: the files of no film as folded folders, a column each for
-    // "Trash" and the new folders, one tick per row (a folder's tick sets all inside it).
+    // "Trash" and the new folders, a radio button each per row (a folder's sets all inside it).
     // Split once every file has one. Resolves {relative path: 'trash' | folder name}, null on cancel.
     askLeftovers(path, { folders, leftovers }) {
         const add = (parent, tag, text, className) => {
@@ -75,7 +75,7 @@ const Preflight = {
             return el;
         };
         const actions = ['trash', ...folders];
-        // .nfo and .jpg (metadata, covers): Trash ticked already
+        // .nfo and .jpg (metadata, covers): Trash chosen already
         const choice = new Map(leftovers.map((file) => [file, /\.(nfo|jpe?g)$/i.test(file) ? 'trash' : null]));
         // Rows in tree order: folders before files; a folder row knows its files
         const rows = [];
@@ -98,7 +98,7 @@ const Preflight = {
         const backdrop = add(document.body, 'div', '', 'nf-modal-backdrop');
         const modal = add(backdrop, 'div', '', 'nf-modal split-dialog');
         add(modal, 'h3', 'Files of no film');
-        add(modal, 'p', `These files in "${path.split('/').pop()}" belong to none of the films. Tick what happens to each; the folder is removed after.`);
+        add(modal, 'p', `These files in "${path.split('/').pop()}" belong to none of the films. Choose what happens to each; the folder is removed after.`);
         const table = add(modal, 'table', '', 'split-table');
         const head = add(add(table, 'thead'), 'tr');
         add(head, 'th');
@@ -117,7 +117,7 @@ const Preflight = {
             });
             split.disabled = [...choice.values()].includes(null);
         };
-        rows.forEach((row) => {
+        rows.forEach((row, i) => {
             row.tr = add(body, 'tr');
             const name = add(row.tr, 'td');
             name.style.paddingLeft = `${row.depth * 18 + 4}px`;
@@ -134,10 +134,11 @@ const Preflight = {
             }
             row.boxes = actions.map((action) => {
                 const box = add(add(row.tr, 'td'), 'input', '', 'focusable');
-                box.type = 'checkbox';
+                box.type = 'radio';
+                box.name = `split-row-${i}`;
                 box.setAttribute('aria-label', action === 'trash' ? 'Trash' : `Move to ${action}`);
                 box.addEventListener('change', () => {
-                    row.files.forEach((file) => choice.set(file, box.checked ? action : null));
+                    row.files.forEach((file) => choice.set(file, action));
                     update();
                 });
                 return box;
