@@ -74,7 +74,8 @@ const Preflight = {
             return el;
         };
         const actions = ['trash', ...folders];
-        const choice = new Map(leftovers.map((file) => [file, null]));
+        // .nfo and .jpg (metadata, covers): Trash ticked already
+        const choice = new Map(leftovers.map((file) => [file, /\.(nfo|jpe?g)$/i.test(file) ? 'trash' : null]));
         // Rows in tree order: folders before files; a folder row knows its files
         const rows = [];
         const tree = {};
