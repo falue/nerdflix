@@ -25,9 +25,10 @@ const Preflight = {
         return report;
     },
 
-    // Shows "<text> n/N" on a button, filled from the left as far as it got
+    // Shows "<text> n/N" on a button, filled from the left as far as it got; a click cancels
     progress(button, text, checked, total) {
         button.textContent = `${text} ${checked}/${total}`;
+        button.title = 'Click to cancel';
         button.classList.add('progressing');
         button.style.setProperty('--progress', `${100 * checked / total}%`);
     },
@@ -223,10 +224,10 @@ const Preflight = {
                     health.addEventListener('click', async () => {
                         if (run) return run.abort();
                         run = new AbortController();
-                        this.progress(health, 'Cancel health check', 0, report.videos);
+                        this.progress(health, 'Checking health…', 0, report.videos);
                         try {
                             report = { ...await this.run({ path: report.path, kind: report.kind, entries: report.entries, health: true },
-                                (checked, total) => this.progress(health, 'Cancel health check', checked, total), run.signal),
+                                (checked, total) => this.progress(health, 'Checking health…', checked, total), run.signal),
                                 entries: report.entries };
                             run = null;
                             render();

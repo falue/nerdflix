@@ -1904,6 +1904,13 @@ body.smart-tv:not(.tv-watch) .video-container {
 .source-preflight .preflight-note h4 { color: #90caf9; }
 .source-preflight .preflight-ok li::before { content: '✓ '; color: #81c784; }
 
+/* Counters that count up (n/N): digits of one width, so the text holds still */
+.btn.progressing,
+#status-text,
+.library-status {
+    font-variant-numeric: tabular-nums;
+}
+
 /* Preflight.progress: the done part of a running check */
 .btn.progressing {
     background-image: linear-gradient(to right, rgba(255, 255, 255, .2) var(--progress), transparent 0);
