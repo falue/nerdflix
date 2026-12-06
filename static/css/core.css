@@ -844,7 +844,7 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
     transition: opacity 500ms ease;
 }
 
-/* Search: a collection's row, then the other results (addCollectionRows) */
+/* Search: headings of the result groups (addResultGroups) */
 .media-grid .grid-heading {
     grid-column: 1 / -1;
     margin: 12px 0 -18px;

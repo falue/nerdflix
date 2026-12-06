@@ -539,25 +539,30 @@ class MediaLibrary {
         document.querySelectorAll('.media-grid :is([data-episode-clone="true"], .grid-heading)').forEach(el => el.remove());
     }
 
-    // Search: the shown films of each collection whose name has the query, if 2 or more,
-    // first, under the collection's name in release order; then the other results
-    addCollectionRows(grid, cards, query) {
+    // Search: the ranked results in groups: each collection whose name has the query (2 or
+    // more shown films, in release order), title matches (shown title, then the other-language
+    // one), the rest. Under headings when more than one group has results.
+    addResultGroups(grid, cards, query) {
         const rows = new Map();  // collection -> cards, best ranked collection first
         cards.forEach((card) => {
             const name = card.dataset.collection;
             if (name?.toLowerCase().includes(query)) rows.set(name, [...(rows.get(name) || []), card]);
         });
-        const shown = [...rows].filter(([, films]) => films.length > 1);
-        if (!shown.length) return;
-        const inRows = shown.reduce((n, [, films]) => n + films.length, 0);
-        const heading = (text) => Object.assign(document.createElement('h2'), { className: 'section-title grid-heading', textContent: text });
-        const rest = heading('All results');
-        grid.prepend(rest);
-        shown.forEach(([name, films]) => {
-            rest.before(heading(`${name} · ${films.length}`));
-            films.sort((a, b) => a.dataset.release.localeCompare(b.dataset.release)).forEach((card) => rest.before(card));
+        const groups = [...rows].filter(([, films]) => films.length > 1).map(([name, films]) =>
+            [name, films.sort((a, b) => a.dataset.release.localeCompare(b.dataset.release)), 'Collection']);
+        const inRows = new Set(groups.flatMap(([, films]) => films));
+        const rest = cards.filter((card) => !inRows.has(card));
+        groups.push(['Title matches', [...rest.filter((c) => c.dataset.match === 'title'), ...rest.filter((c) => c.dataset.match === 'alt')]],
+                    ['All results', rest.filter((c) => !c.dataset.match)]);
+        const shown = groups.filter(([, films]) => films.length);
+        shown.forEach(([title, films, kind]) => {
+            if (shown.length > 1) {
+                const heading = Object.assign(document.createElement('h2'), { className: 'section-title grid-heading', textContent: title });
+                if (kind) heading.append(' · ', Object.assign(document.createElement('span'), { className: 'muted', textContent: kind }));
+                grid.append(heading);
+            }
+            films.forEach((card) => grid.append(card));
         });
-        if (inRows === cards.length) rest.remove();
     }
 
     restoreOriginalOrder() {
@@ -686,8 +691,9 @@ class MediaLibrary {
                 const titleMatch = itemTitle.includes(query);
                 const altMatch = itemAlt.includes(query);
                 const searchMatch = itemSearch.includes(query);
-                // A film of a matching collection joins its row (addCollectionRows)
+                // A film of a matching collection joins its row (addResultGroups)
                 ok = titleMatch || altMatch || searchMatch || !!item.dataset.collection?.toLowerCase().includes(query);
+                item.dataset.match = titleMatch ? 'title' : altMatch ? 'alt' : '';
                 if (ok) {
                     // Shown titles starting with the query first, then other-language titles
                     // starting with it, then other title matches, then the rest
@@ -749,8 +755,7 @@ class MediaLibrary {
                 visibleItems.sort((a, b) =>
                     (parseInt(b.dataset.searchPriority || '0') - parseInt(a.dataset.searchPriority || '0'))
                     || (parseInt(a.dataset.origIndex, 10) - parseInt(b.dataset.origIndex, 10)));
-                visibleItems.forEach(el => mediaGridEl.appendChild(el));
-                this.addCollectionRows(mediaGridEl, visibleItems, query);
+                this.addResultGroups(mediaGridEl, visibleItems, query);
                 this.orderDirty = true;
             }
         }
