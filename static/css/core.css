@@ -844,6 +844,16 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
     transition: opacity 500ms ease;
 }
 
+/* Search: a collection's row, then the other results (addCollectionRows) */
+.media-grid .grid-heading {
+    grid-column: 1 / -1;
+    margin: 12px 0 -18px;
+}
+
+.media-grid:is(.library-view, .wheel-of-the-worst, .dice-confetti) .grid-heading {
+    display: none;
+}
+
 /* Nothing is ever drawn on top of a poster: status lives in the caption. */
 .media-item {
     display: flex;
@@ -1946,8 +1956,8 @@ body.smart-tv:not(.tv-watch) .video-container {
 }
 
 /* Splitting a folder: its files of no film, a tick column per action (Preflight.askLeftovers) */
-.split-dialog {
-    max-width: min(900px, 94vw);
+.nf-modal.split-dialog {
+    width: min(900px, 94vw);
 }
 
 .split-table {
