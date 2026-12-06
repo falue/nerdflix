@@ -58,6 +58,9 @@ SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
 DISC_FOLDERS = ('VIDEO_TS', 'BDMV')
 PARTS = re.compile(r'(?:^|[^a-z0-9])(?:cd|dis[ck]|part|pt)[\s._-]*\d', re.I)  # one movie split into files
 TRACK_NUMBER = re.compile(r'^\d{1,3}[\s._-]+')  # "01 Raiders of the Lost Ark 1981.mp4"
+# Sequel numbers as words, for comparing titles: "Evil Dead II" = "Evil Dead 2"
+ROMANS = ['ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']
+ROMAN = re.compile(rf'\b({"|".join(ROMANS)})\b')
 # Folder names: "(1999" wins over a bare year, which must not start the name ("2001 A Space Odyssey (1968)")
 PAREN_YEAR = re.compile(r'\(((?:19|20)\d{2})(?!\d)')
 # A number inside a title, as in numbered series folders: "Alien 04 Resurrection", "Hellraiser VII Deader"
@@ -312,7 +315,8 @@ class MediaCrawler:
         """Several films in one movie folder ("Indiana Jones Series" with "01 Raiders of the Lost Ark
         1981.mp4", "02 Temple of Doom 1984.mp4"): new folder name "Title (Year)" -> its files (the video,
         subtitles etc. of the same year and title, or track number if all videos have one), else None.
-        Every main video needs a title and year in its name, and another title or year. After classify()."""
+        Every main video needs a title and year in its name; copies of a film (same title, "2" = "II",
+        and year) share its folder. At least two films. After classify()."""
         mains = [v for v in video_files if not v.extra]
         if len(mains) < 2 or any(v.is_series or PARTS.search(v.filename) for v in mains):
             return None
@@ -324,10 +328,16 @@ class MediaCrawler:
             number = TRACK_NUMBER.match(title)
             if numbered:
                 title = TRACK_NUMBER.sub('', title)
-            key = int(number[0].rstrip(' ._-')) if numbered and number else re.sub(r'\W', '', title.casefold())
+            if title.islower():
+                title = title.title()  # "evil.dead.2013.720p.mkv": "Evil Dead (2013)"
+            key = int(number[0].rstrip(' ._-')) if numbered and number else re.sub(r'\W', '', ROMAN.sub(
+                lambda m: str(ROMANS.index(m[0]) + 2), title.casefold()))
             return (key, year), title
-        titles = dict(film(v.filename) for v in mains)
-        if len(titles) < len(mains) or not all(year and title for (_, year), title in titles.items()):
+        titles = {}
+        for v in mains:
+            key, title = film(v.filename)
+            titles.setdefault(key, title)  # the first copy names the folder
+        if len(titles) < 2 or not all(year and title for (_, year), title in titles.items()):
             return None
         plan = {f'{title} ({year})': [] for (_, year), title in titles.items()}
         for path in sorted(directory.rglob('*')):
