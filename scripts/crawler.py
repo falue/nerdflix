@@ -356,15 +356,17 @@ class MediaCrawler:
 
     def split_folder(self, directory: Path, leftovers: Optional[Dict[str, str]] = None) -> List[Path]:
         """Moves each film of split_plan into its own folder next to `directory` (its files
-        straight into it). leftovers: a file of no film (relative path) -> 'trash' or the name of
-        a new folder to move it into (keeping its subfolders); the others stay. Folders left with
-        nothing but hidden files are removed, `directory` too. Returns the new folders."""
+        straight into it). leftovers: every file of no film (relative path) -> 'trash' or the name
+        of a new folder to move it into (keeping its subfolders). `directory` is removed after.
+        Returns the new folders."""
         moves, unassigned = self.split_preview(directory)
         targets = {destination.parent.name: destination.parent for _, destination in moves}
-        unassigned = set(map(str, unassigned))
+        leftovers = leftovers or {}
+        if missing := set(map(str, unassigned)) - set(leftovers):
+            raise ValueError(f'No choice for: {", ".join(sorted(missing))}')
         trash = []
-        for rel, action in (leftovers or {}).items():
-            if rel not in unassigned or (action != 'trash' and action not in targets):
+        for rel, action in leftovers.items():
+            if Path(rel) not in unassigned or (action != 'trash' and action not in targets):
                 raise ValueError(f'{rel}: cannot {action}')
             if action == 'trash':
                 trash.append(directory / rel)
@@ -377,10 +379,7 @@ class MediaCrawler:
             path.rename(destination)
         for path in trash:
             send2trash(path)
-        # Deepest first, so a folder sees its emptied subfolders gone
-        for folder in sorted((p for p in [directory, *directory.rglob('*')] if p.is_dir()), key=lambda p: -len(p.parts)):
-            if folder.exists() and not any(f.is_file() and not f.name.startswith('.') for f in folder.rglob('*')):
-                shutil.rmtree(folder)
+        shutil.rmtree(directory)  # nothing but hidden files left
         return list(targets.values())
 
     def _number_episodes(self, video_files, parsed, relative):

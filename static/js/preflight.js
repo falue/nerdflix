@@ -65,7 +65,7 @@ const Preflight = {
 
     // A dialog over everything: the files of no film as folded folders, a column each for
     // "Trash" and the new folders, one tick per row (a folder's tick sets all inside it).
-    // Resolves {relative path: 'trash' | folder name} for the ticked files, null on cancel.
+    // Split once every file has one. Resolves {relative path: 'trash' | folder name}, null on cancel.
     askLeftovers(path, { folders, leftovers }) {
         const add = (parent, tag, text, className) => {
             const el = parent.appendChild(document.createElement(tag));
@@ -96,7 +96,7 @@ const Preflight = {
         const backdrop = add(document.body, 'div', '', 'nf-modal-backdrop');
         const modal = add(backdrop, 'div', '', 'nf-modal split-dialog');
         add(modal, 'h3', 'Files of no film');
-        add(modal, 'p', `These files in "${path.split('/').pop()}" belong to none of the films. Tick what happens to them; the others stay in that folder.`);
+        add(modal, 'p', `These files in "${path.split('/').pop()}" belong to none of the films. Tick what happens to each; the folder is removed after.`);
         const table = add(modal, 'table', '', 'split-table');
         const head = add(add(table, 'thead'), 'tr');
         add(head, 'th');
@@ -107,11 +107,14 @@ const Preflight = {
             const first = choice.get(row.files[0]);
             return row.files.every((file) => choice.get(file) === first) ? first : null;
         };
-        const update = () => rows.forEach((row) => {
-            row.tr.hidden = hidden(row);
-            const action = common(row);
-            row.boxes.forEach((box, i) => { box.checked = actions[i] === action; });
-        });
+        const update = () => {
+            rows.forEach((row) => {
+                row.tr.hidden = hidden(row);
+                const action = common(row);
+                row.boxes.forEach((box, i) => { box.checked = actions[i] === action; });
+            });
+            split.disabled = [...choice.values()].includes(null);
+        };
         rows.forEach((row) => {
             row.tr = add(body, 'tr');
             const name = add(row.tr, 'td');
@@ -138,22 +141,21 @@ const Preflight = {
                 return box;
             });
         });
-        update();
-
         const buttons = add(modal, 'div', '', 'btn-group');
         const split = add(buttons, 'button', 'Split', 'btn btn-primary focusable');
         const cancel = add(buttons, 'button', 'Cancel', 'btn focusable');
+        update();
         requestAnimationFrame(() => backdrop.classList.add('is-open'));
         return new Promise((resolve) => {
             const close = (result) => {
                 backdrop.remove();
                 resolve(result);
             };
-            split.addEventListener('click', () => close(Object.fromEntries([...choice].filter(([, action]) => action))));
+            split.addEventListener('click', () => close(Object.fromEntries(choice)));
             cancel.addEventListener('click', () => close(null));
             backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(null); });
             backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(null); });
-            split.focus();
+            cancel.focus();
         });
     },
 
