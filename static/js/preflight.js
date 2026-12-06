@@ -182,7 +182,7 @@ const Preflight = {
                     return row.files;
                 });
             walk(tree, 0, null);
-            add(modal, 'p', `The following files in "${folderName}" belong to none of the films specifically. Choose what happens to each; the folder is removed after.`, 'split-intro');
+            add(modal, 'p', `The following files and folders in "${folderName}" belong to none of the films specifically. What to do?`, 'split-intro');
             const body = table(modal, actions.map((action) => (action === 'trash' ? 'Trash' : `→ ${action}`)));
             const hidden = (row) => row.parent && (!row.parent.open || hidden(row.parent));
             const common = (row) => {
