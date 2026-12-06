@@ -138,7 +138,7 @@ const Preflight = {
         // Films there more than once: the best copy (first) kept, the others to the Trash
         const trash = new Set(Object.values(copies).flatMap((videos) => videos.slice(1).map((v) => v.file)));
         if (Object.keys(copies).length) {
-            add(modal, 'p', `⚠ Some films are in "${folderName}" more than once. The worse copies are set to go to the Trash: check before you split.`, 'split-intro');
+            add(modal, 'p', `⚠ Some films are in "${folderName}" more than once. What to do?`, 'split-intro');
             const body = table(modal, ['Keep', 'Trash']);
             Object.entries(copies).forEach(([film, videos], n) => {
                 add(add(body, 'tr'), 'td', film, 'split-film').colSpan = 3;
