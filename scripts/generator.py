@@ -1224,7 +1224,10 @@ class HTMLGenerator:
         search_parts.extend(_names(getattr(metadata, 'studios', []) if metadata else []))
         search_text = " ".join([p for p in search_parts if p]).lower()
 
-        display_title = self._title_of(metadata, item.title)
+        # A folder with several films (matched to one of them or not): the folders "Split into folders" makes
+        split = None if item.is_series else list(self.crawler.split_plan(Path(item.path), item.video_files) or [])
+        # Until it is split, such a folder goes by its own name, not that of the film it matched
+        display_title = Path(item.path).name if split else self._title_of(metadata, item.title)
         translated = getattr(metadata, 'title', None) if metadata else None
         original = getattr(metadata, 'original_title', None) if metadata else None
 
@@ -1257,8 +1260,7 @@ class HTMLGenerator:
             'description': getattr(metadata, 'plot', '') if metadata else '',
             'director': directors_with_ids[0] if directors_with_ids else {},
             'tmdb_id': getattr(metadata, 'tmdb_id', None) if metadata else None,
-            # A folder with several films (matched to one of them or not): the folders "Split into folders" makes
-            'split': None if item.is_series else list(self.crawler.split_plan(Path(item.path), item.video_files) or []),
+            'split': split,
             'runtime': getattr(metadata, 'runtime', 0) if metadata else 0,
             'cast': cast_list,
             'crew': getattr(metadata, 'crew', []) if metadata else [],
