@@ -31,6 +31,10 @@ const TvMode = {
             url.searchParams.delete('t');
             history.replaceState(history.state, '', url);
         }
+        // Fully offline: no QR hand-over
+        if (document.querySelector('.handover-button')) this.handOverOrigin().then((origin) => {
+            if (!origin) document.querySelectorAll('.handover-button').forEach((b) => b.remove());
+        });
         if (!this.on) return;
         if (document.querySelector('.media-grid')) await this.restoreFocus();
         if (document.querySelector('.detail-page')) this.initTitlePage();
@@ -228,13 +232,7 @@ const TvMode = {
         if (document.fullscreenElement) await document.exitFullscreen();  // or the dialog opens behind it
         video.pause();
         const seconds = Math.floor(AllWebPlayer.currentTime(video));
-        // A TV browser on the server itself knows only localhost: hand out the LAN address
-        let origin = location.origin;
-        if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-            const info = await (await fetch('/api/network-info')).json();
-            const ip = info.addresses[0]?.ip;
-            if (ip) origin = `${location.protocol}//${ip}:${info.port}`;
-        }
+        const origin = await this.handOverOrigin();
         const qr = qrcode(0, 'M');
         qr.addData(`${origin}${location.pathname}?${new URLSearchParams({ t: seconds, user: UserSettings.getUsername() })}`);
         qr.make();
@@ -250,6 +248,15 @@ const TvMode = {
             back.focus();
         });
         close.focus();
+    },
+
+    // Where a phone reaches this page; null when the server is on no network at all
+    async handOverOrigin() {
+        if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return location.origin;
+        // A browser on the server itself knows only localhost: hand out the LAN address
+        const info = await (await fetch('/api/network-info')).json();
+        const ip = info.addresses[0]?.ip;
+        return ip ? `${location.protocol}//${ip}:${info.port}` : null;
     },
 
     applyMode() {
