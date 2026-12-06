@@ -1994,6 +1994,10 @@ body.smart-tv:not(.tv-watch) .video-container {
     accent-color: var(--accent);
 }
 
+.split-table input:disabled {
+    opacity: .3;
+}
+
 .split-table tbody tr:hover > td:not(.split-film) {
     background: rgba(255, 255, 255, .05);
 }

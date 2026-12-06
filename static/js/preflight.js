@@ -214,7 +214,12 @@ const Preflight = {
             update.push(() => rows.forEach((row) => {
                 row.tr.hidden = hidden(row);
                 const action = common(row);
-                row.boxes.forEach((box, i) => { box.checked = actions[i] === action; });
+                // A folder whose files went different ways has no choice of its own
+                const mixed = new Set(row.files.map((file) => choice.get(file))).size > 1;
+                row.boxes.forEach((box, i) => {
+                    box.checked = actions[i] === action;
+                    box.disabled = mixed;
+                });
             }));
             ready.push(() => ![...choice.values()].includes(null));
         }
