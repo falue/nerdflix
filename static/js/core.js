@@ -655,6 +655,7 @@ class MediaLibrary {
         const mediaItems = document.querySelectorAll('.media-item');
         let found = 0;
         const progress = watched === 'in_progress' && this.getProgressData();
+        const watchlist = watched === 'watchlist' && this.watchlistKeys();
         const inProgress = [];  // [card, lastUpdated]
 
         mediaItems.forEach((item) => {
@@ -687,6 +688,7 @@ class MediaLibrary {
                 }
             }
             if (ok && watched === 'watched' && !isWatched) ok = false;
+            if (ok && watchlist && !this.onWatchlist(item, watchlist)) ok = false;
             if (ok && query) {
                 // For regular search, calculate relevance score
                 const titleMatch = itemTitle.includes(query);
@@ -837,6 +839,17 @@ class MediaLibrary {
         return {};
     }
     
+    watchlistKeys() {
+        const data = this.getWatchlistData();
+        return Object.keys(data).filter((key) => data[key] === true);
+    }
+
+    // The card, or of a series one of its episodes ("<id>-S01E02"), is on the watchlist
+    onWatchlist(card, keys) {
+        const id = card.dataset.mediaId;
+        return keys.some((key) => key === id || (card.dataset.mediaType === 'series' && key.startsWith(`${id}-`)));
+    }
+
     isWatchlisted(mediaId) {
         const watchlistData = this.getWatchlistData();
         return watchlistData[mediaId] === true;
@@ -1046,6 +1059,7 @@ class MediaLibrary {
         if (ok && filters.source && !item.dataset.source.split(' ').includes(filters.source)) ok = false;
         if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;
+        if (ok && filters.watched === 'watchlist' && !this.onWatchlist(item, this.watchlistKeys())) ok = false;
         if (ok && filters.query) {
             ok = itemSearch.includes(filters.query);
         }

@@ -42,6 +42,7 @@
             <option class="focusable" value="unwatched" {% if filters.watched == 'unwatched' %}selected{% endif %}>Unwatched</option>
             <option class="focusable" value="watched" {% if filters.watched == 'watched' %}selected{% endif %}>Watched</option>
             <option class="focusable" value="in_progress" {% if filters.watched == 'in_progress' %}selected{% endif %}>In Progress</option>
+            <option class="focusable" value="watchlist" {% if filters.watched == 'watchlist' %}selected{% endif %}>On Watchlist</option>
         </select>
 
         {% if media_sources|length > 1 %}
