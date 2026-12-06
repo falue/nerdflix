@@ -85,6 +85,17 @@ const Preflight = {
             ['', ...columns].forEach((column) => add(head, 'th', column));
             return add(t, 'tbody');
         };
+        // A long name shortened in the middle ("Army of Darkn…264.YIFY.mp4"), whole in its tooltip;
+        // `after` stays in full behind it
+        const middle = (parent, text, after = '') => {
+            const box = add(parent, 'span', '', 'split-name');
+            box.title = text;
+            const tail = Math.min(16, Math.floor(text.length / 2));
+            add(box, 'span', text.slice(0, -tail), 'split-name-start');
+            add(box, 'span', text.slice(-tail), 'split-name-end');
+            if (after) add(box, 'span', after, 'split-copy-label');
+            return box;
+        };
         const radio = (td, name, label, onChange) => {
             const box = add(td, 'input', '', 'focusable');
             box.type = 'radio';
@@ -111,8 +122,7 @@ const Preflight = {
                     const tr = add(body, 'tr');
                     const name = add(tr, 'td');
                     name.style.paddingLeft = '22px';
-                    add(name, 'span', video.file);
-                    add(name, 'span', ` · ${video.label}`, 'split-copy-label');
+                    middle(name, video.file.split('/').pop(), ` · ${video.label}`);
                     return ['keep', 'trash'].map((action) => radio(add(tr, 'td'), `split-copy-${n}-${video.file}`,
                         action === 'keep' ? 'Keep' : 'Trash', () => {
                             trash[action === 'trash' ? 'add' : 'delete'](video.file);
@@ -149,7 +159,7 @@ const Preflight = {
                 });
             walk(tree, 0, null);
             add(modal, 'p', `These files in "${folderName}" belong to none of the films. Choose what happens to each; the folder is removed after.`);
-            const body = table(modal, actions.map((action) => (action === 'trash' ? 'Trash' : `Move to ${action}`)));
+            const body = table(modal, actions.map((action) => (action === 'trash' ? 'Trash' : `→ ${action}`)));
             const hidden = (row) => row.parent && (!row.parent.open || hidden(row.parent));
             const common = (row) => {
                 const first = choice.get(row.files[0]);
@@ -160,13 +170,15 @@ const Preflight = {
                 const name = add(row.tr, 'td');
                 name.style.paddingLeft = `${row.depth * 18 + 4}px`;
                 if (row.isFile) {
-                    add(name, 'span', row.name);
+                    middle(name, row.name);
                 } else {
-                    const toggle = add(name, 'button', `▸ ${row.name}/`, 'split-folder-toggle focusable');
+                    const toggle = add(name, 'button', '', 'split-folder-toggle focusable');
                     toggle.type = 'button';
+                    const arrow = add(toggle, 'span', '▸ ');
+                    middle(toggle, `${row.name}/`);
                     toggle.addEventListener('click', () => {
                         row.open = !row.open;
-                        toggle.textContent = `${row.open ? '▾' : '▸'} ${row.name}/`;
+                        arrow.textContent = row.open ? '▾ ' : '▸ ';
                         redraw();
                     });
                 }
