@@ -76,9 +76,9 @@
 <button id="tv-restart-button" class="btn focusable tv-only" type="button" onclick="TvMode.play(0)">From the start</button>
 {%- endmacro %}
 
-{# A QR code that continues this title at the paused time on another device #}
+{# A QR code that continues this title at the paused time on a phone; big screens only #}
 {% macro handover_button() -%}
-<button class="btn focusable" type="button" onclick="TvMode.handOver()">Continue on another device</button>
+<button class="btn focusable handover-button" type="button" onclick="TvMode.handOver()">Continue on another device</button>
 {%- endmacro %}
 
 {# TV mode: buttons under the player's controls while it fills the screen (TvMode moves them in). #}

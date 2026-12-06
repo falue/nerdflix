@@ -1739,6 +1739,13 @@ body.smart-tv:not(.tv-watch) .video-container {
     display: none;
 }
 
+/* The QR hand-over goes from a big screen to a phone: not on touch devices */
+@media (pointer: coarse) {
+    body:not(.smart-tv) .handover-button {
+        display: none;
+    }
+}
+
 /* Watch: nothing but the player, with a row of buttons under its controls */
 .tv-watch > header,
 .tv-watch .detail-page > :not(.video-container) {
