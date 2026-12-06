@@ -212,17 +212,15 @@ class MediaLibrary {
         window.location.href = window.TvMode?.on && !info ? `${page}#play` : page;
     }
 
-    // Letter button of a title: its first letter (accents dropped), "0" for a digit, else "#"
-    letterOf(title) {
-        const ch = title.trim().charAt(0).normalize('NFD').charAt(0).toLowerCase();
+    // Letter button of a card: the first letter of its sort title (accents dropped), "0" for a digit, else "#"
+    cardLetter(card) {
+        const ch = card.dataset.sort.trim().charAt(0).normalize('NFD').charAt(0).toLowerCase();
         return /[a-z]/.test(ch) ? ch : /\d/.test(ch) ? '0' : '#';
     }
 
     markAvailableLetters() {
         const available = new Set();
-        document.querySelectorAll('.media-item .media-title').forEach(el => {
-            available.add(this.letterOf(el.getAttribute('title') || ''));
-        });
+        document.querySelectorAll('.media-item').forEach((card) => available.add(this.cardLetter(card)));
         document.querySelectorAll('.filters.letters .letter').forEach(btn => {
             if (!available.has(btn.dataset.letter)) {
                 btn.classList.remove('focusable');
@@ -250,10 +248,6 @@ class MediaLibrary {
     // Cards shown by the filters, in grid order
     visibleCards() {
         return [...document.querySelectorAll('.media-grid .media-item')].filter((card) => card.style.display !== 'none');
-    }
-
-    cardLetter(card) {
-        return this.letterOf(card.querySelector('.media-title')?.getAttribute('title') || '');
     }
 
     // Letter rail: scrolls to the first shown card with that letter
