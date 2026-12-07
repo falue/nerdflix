@@ -20,7 +20,6 @@ wrappers that translate its exceptions into HTTP responses.
 See also: `main.py` (control API + WebSocket, port 5001) and the Caddyfile
 (static file serving, port 8080).
 """
-import bisect
 import functools
 import json
 import math
@@ -819,10 +818,10 @@ def cleanup_stale_stills() -> None:
             pass
 
 
-def load_keyframes(filepath: Path) -> list[float]:
-    """Video keyframe times of a file (one packet scan, cached on disk)."""
+def load_keyframes(filepath: Path) -> list[list[float]]:
+    """[pts, dts] of a file's video keyframes, in pts order (one packet scan, cached on disk)."""
     st = filepath.stat()
-    key = f"{st.st_size}:{st.st_mtime_ns}"
+    key = f"{st.st_size}:{st.st_mtime_ns}:dts"
     cache_file = KEYFRAME_CACHE_DIR / f"{hashlib.md5(str(filepath).encode()).hexdigest()}.json"
     try:
         cached = json.loads(cache_file.read_text())
@@ -833,15 +832,15 @@ def load_keyframes(filepath: Path) -> list[float]:
 
     result = subprocess.run(
         [FFPROBE_BIN, "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(filepath)],
+         "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", str(filepath)],
         capture_output=True, text=True,
     )
     keyframes = []
     for line in result.stdout.splitlines():
-        pts, _, flags = line.partition(",")
+        pts, dts, flags = line.split(",")[:3]
         if "K" in flags:
             try:
-                keyframes.append(float(pts))
+                keyframes.append([float(pts), float(dts)])
             except ValueError:
                 pass
     keyframes.sort()
@@ -924,8 +923,9 @@ class HlsStream:
         audio_streams = get_audio_streams(probe)
         self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
         self.audio_args = build_audio_args(self.audio_stream, copy_audio_codecs)
-        self.keyframes = load_keyframes(filepath) if can_copy_video(probe, quality) else None
-        self.bounds = segment_bounds(float(probe["format"]["duration"]), self.keyframes)
+        keyframes = load_keyframes(filepath) if can_copy_video(probe, quality) else None
+        self.bounds = segment_bounds(float(probe["format"]["duration"]), keyframes and [pts for pts, _ in keyframes])
+        self.keyframe_dts = None if keyframes is None else {pts: dts for pts, dts in keyframes}  # copy mode only
         self.out_dir = HLS_CACHE_DIR / stream_id
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.done: dict[int, Path] = {}  # finished segment -> its file
@@ -1071,22 +1071,26 @@ class HlsStream:
             end += 1
         self.runs[viewer] = HlsRun(self, n, end)
 
+    def _cut(self, n: int) -> float:
+        """File time where segment n starts. Copy mode: just before its keyframe's DTS,
+        where the segment muxer cuts inside a run, so separate runs join without overlap."""
+        if n == 0 or self.keyframe_dts is None:
+            return self.bounds[n]
+        return self.keyframe_dts[self.bounds[n]] - 1e-6
+
     def _ffmpeg_cmd(self, n: int, end: int, out_dir: Path) -> list[str]:
         """ffmpeg run producing segments n .. end-1."""
         start = self.bounds[n]
-        if self.keyframes is not None:
-            # Trim a little before the keyframe (B-frame DTS precede its PTS);
-            # stream copy then drops leading non-keyframes and starts exactly on it.
-            i = bisect.bisect_left(self.keyframes, start - 1e-3)
-            previous = self.keyframes[i - 1] if i > 0 else 0.0
-            pre = max(0.0, start - min(0.5, (start - previous) / 2))
+        pre = self._cut(n)
+        if self.keyframe_dts is not None:
+            # Output -ss drops every packet before the cut: the leading non-keyframes
+            # and the audio the previous segment already holds.
             if pre > 0:
                 input_args = ["-ss", f"{pre:.6f}", "-copyts", "-fflags", "+genpts", "-i", str(self.filepath), "-ss", f"{pre:.6f}"]
             else:  # from the top a trim would drop the first keyframe (negative DTS)
                 input_args = ["-fflags", "+genpts", "-i", str(self.filepath)]
             video_args = ["-c:v", "copy"]
         else:
-            pre = start
             input_args = ["-fflags", "+genpts", "-i", str(self.filepath)]
             if pre > 0:  # "-ss 0" can fail on AVI and start decoding on a non-keyframe (grey first frames)
                 # Input -ss trims only decoded streams; copied audio would start at the
@@ -1105,7 +1109,7 @@ class HlsStream:
             *video_args, *self.audio_args,
         ]
         if end < self.segment_count:
-            cmd += ["-t", f"{self.bounds[end] - pre:.6f}"]
+            cmd += ["-t", f"{self._cut(end) - pre:.6f}"]
         # Cut times count from the first video frame (= start); the offset puts
         # timestamps back on the file timeline so separate runs line up seamlessly.
         cuts = ",".join(f"{b - start:.6f}" for b in self.bounds[n + 1:end])
