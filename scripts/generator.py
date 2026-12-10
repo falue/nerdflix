@@ -676,8 +676,10 @@ class HTMLGenerator:
         return [s for s in self._probe(video_path).get('streams', []) if s.get('codec_type') == codec_type]
 
     def _save_probe_cache(self, keep_paths: set):
-        """Write the probe cache, dropping entries of files not in `keep_paths`."""
-        pruned = {p: e for p, e in self._probe_cache.items() if p in keep_paths}
+        """Write the probe cache, dropping entries of files not in `keep_paths`, except
+        those on offline sources (unplugged drive), so their return needs no ffprobe."""
+        offline_roots = tuple(f'{s.path}{os.sep}' for s in sources.all_sources() if not sources.is_available(s))
+        pruned = {p: e for p, e in self._probe_cache.items() if p in keep_paths or p.startswith(offline_roots)}
         self._probe_dirty |= len(pruned) != len(self._probe_cache)
         self._probe_cache = pruned
         if self._probe_dirty:
@@ -1397,15 +1399,17 @@ class HTMLGenerator:
     
     # ----- Library in memory, pages rendered on request -------------------------
 
-    def build_library(self) -> Dict[str, Any]:
+    def build_library(self, online: bool = True) -> Dict[str, Any]:
         """(Re)scan the library and keep everything the pages need in memory; pages are
         rendered from it on request (render_page). Only from what is on disk, without
-        downloads (seconds, works offline); the online part follows in the background."""
-        self._online_pending = True  # also stops a running online part; it starts over after this
+        downloads (seconds, works offline); with `online`, the online part follows in the
+        background (not for a source going offline or coming back: no intake)."""
+        if online:
+            self._online_pending = True  # also stops a running online part; it starts over after this
         with self._lock:
             with offline.no_downloads():
                 media_data = self._build()
-            if self._online_thread is None:
+            if online and self._online_thread is None:
                 self._online_thread = threading.Thread(target=self._update_online, daemon=True)
                 self._online_thread.start()
             return media_data

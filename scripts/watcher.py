@@ -270,12 +270,12 @@ class MediaManager:
             self.status_callback(status, message)
 
     def sources_changed(self, messages):
-        """A source went offline or came back: rebuild and tell the user."""
+        """A source went offline or came back: rebuild from disk (no downloads) and tell the user."""
         text = '; '.join(messages)
         print(text)
         self._status('generating', f'{text} - updating library...')
         try:
-            self.generator.build_library()
+            self.generator.build_library(online=False)
             if self.status_callback:
                 self.status_callback('idling', {'message': f'{text}. Refresh to see changes.', 'showNotification': True, 'libraryUpdated': True})
         except Exception as e:
