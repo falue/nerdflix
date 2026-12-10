@@ -19,6 +19,7 @@ import os
 import re
 import socket
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -30,7 +31,8 @@ DEFAULT_SOURCES = [
     {'id': 'movies', 'name': 'Movies', 'path': './media/movies', 'kind': 'movies'},
     {'id': 'series', 'name': 'Series', 'path': './media/series', 'kind': 'series'},
 ]
-AVAILABILITY_TIMEOUT = 3  # seconds before an unresponsive (network) folder counts as offline
+AVAILABILITY_TIMEOUT = 3  # seconds a caller waits for a check before taking the last answer
+HANG_LIMIT = 60  # seconds a check may hang (busy drive) before the source counts as offline
 
 
 @dataclass(frozen=True)
@@ -126,22 +128,28 @@ def _slug(text: str) -> str:
     return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-') or 'source'
 
 
-_checks = {}  # source id -> check thread still waiting on a dead mount
+_checks = {}     # source -> (latest check thread, its start time)
+_reachable = {}  # source -> answer of the latest finished check
+
+
+def _check(source: Source) -> None:
+    _reachable[source] = os.path.isdir(source.path) and os.access(source.path, os.R_OK)
 
 
 def is_available(source: Source) -> bool:
-    """True if the folder can be listed. Runs in a thread with a timeout, since
-    listing a dead network mount can block for a minute; while such a check is
-    still stuck, the source counts as offline without starting another."""
-    stuck = _checks.get(source.id)
-    if stuck is not None and stuck.is_alive():
+    """True if the folder can be listed. Runs in a thread with a timeout, since a dead
+    network mount or a stalling drive can block for a minute. While a check runs (also
+    one another caller started), the last answer holds; only one hanging for HANG_LIMIT
+    makes the source offline, so a busy drive does not flap."""
+    check, started = _checks.get(source, (None, 0.0))
+    if check is None or not check.is_alive():
+        check, started = threading.Thread(target=_check, args=(source,), daemon=True), time.monotonic()
+        _checks[source] = (check, started)
+        check.start()
+        check.join(AVAILABILITY_TIMEOUT)
+    if check.is_alive() and time.monotonic() - started > HANG_LIMIT:
         return False
-    result = []
-    worker = threading.Thread(target=lambda: result.append(os.path.isdir(source.path) and os.access(source.path, os.R_OK)), daemon=True)
-    worker.start()
-    worker.join(AVAILABILITY_TIMEOUT)
-    _checks[source.id] = worker
-    return bool(result and result[0])
+    return _reachable.get(source, False)
 
 
 def locate(path) -> Optional[Tuple[Source, Path]]:

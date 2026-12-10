@@ -79,9 +79,6 @@ class MediaWatcher:
             print("File watching is disabled")
             return
         self.running = True
-        # Baseline: the library was just built.
-        self.signatures = {f: self._signature(f) for f in self._title_folders()}
-
         self.observer = Observer()
         self.observer.start()
         self.refresh_sources()
@@ -90,21 +87,23 @@ class MediaWatcher:
         threading.Thread(target=self._availability_loop, daemon=True).start()
         print(f"Started media watcher (safety scan every {self.scan_interval}s)")
 
-    def refresh_sources(self):
-        """Watch exactly the reachable sources (after a settings change or a
-        drive coming or going) and take their title folders as the new baseline."""
+    def refresh_sources(self, available: Optional[dict] = None):
+        """Watch exactly the reachable sources (at the start, after a settings change or a
+        drive coming or going) and take their title folders as the new baseline.
+        `available`: source id -> reachable, as just checked (else checked here)."""
         if self.observer is None:
             return
         self.observer.unschedule_all()
-        available = {}
-        for source in sources.all_sources():
-            available[source.id] = sources.is_available(source)
-            if available[source.id]:
-                try:
-                    self.observer.schedule(self.handler, str(source.path), recursive=True)
-                except OSError as e:
-                    print(f"Cannot watch {source.path}: {e}")
-        signatures = {f: self._signature(f) for f in self._title_folders()}
+        current = sources.all_sources()
+        if available is None:
+            available = {source.id: sources.is_available(source) for source in current}
+        roots = {Path(source.path) for source in current if available.get(source.id)}
+        for root in roots:
+            try:
+                self.observer.schedule(self.handler, str(root), recursive=True)
+            except OSError as e:
+                print(f"Cannot watch {root}: {e}")
+        signatures = {f: self._signature(f) for f in self._title_folders(roots)}
         with self.cond:
             self.available = available
             self.signatures = signatures
@@ -124,7 +123,7 @@ class MediaWatcher:
                     f"{src.name} is back" if now[src.id] else f"{src.name} is offline - its titles are hidden"
                     for src in current if now[src.id] != before.get(src.id, now[src.id])
                 ]
-                self.refresh_sources()
+                self.refresh_sources(now)
                 if messages:
                     self.media_manager.sources_changed(messages)
             except Exception as e:
@@ -225,20 +224,26 @@ class MediaWatcher:
             except Exception as e:
                 print(f"Error processing {folders}: {e}")
 
-    def _title_folders(self):
-        for source in sources.all_sources():
-            if sources.is_available(source):
-                for p in Path(source.path).iterdir():
-                    if p.is_dir() and not p.name.startswith('.'):
-                        yield p
+    @staticmethod
+    def _title_folders(roots):
+        for root in roots:
+            for p in root.iterdir():
+                if p.is_dir() and not p.name.startswith('.'):
+                    yield p
 
     def _scan_loop(self):
-        """Safety net for events watchdog misses (e.g. network volumes)."""
+        """Safety net for events watchdog misses (e.g. network volumes). Covers the sources
+        the availability loop counts as reachable: their coming and going is its business,
+        so a stalling drive never looks like hundreds of vanished titles."""
         while self.running:
             time.sleep(self.scan_interval)
-            current = {f: self._signature(f) for f in self._title_folders()}
             with self.cond:
-                known = dict(self.signatures)
+                roots = {Path(s.path) for s in sources.all_sources() if self.available.get(s.id)}
+                known = {f: sig for f, sig in self.signatures.items() if f.parent in roots}
+            try:
+                current = {f: self._signature(f) for f in self._title_folders(roots)}
+            except OSError:  # a source went away meanwhile
+                continue
             for f in current.keys() | known.keys():
                 if current.get(f) != known.get(f):
                     self._schedule(f)
