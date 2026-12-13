@@ -1,6 +1,6 @@
 #!/bin/bash
 # Nerdflix installer for a fresh macOS machine.
-# Installs: Xcode CLT (via Homebrew), Homebrew, python@3.13, ffmpeg, caddy, and the Python deps.
+# Installs: Xcode CLT (via Homebrew), Homebrew, python@3.13, ffmpeg-full, caddy, and the Python deps.
 
 set -e
 
@@ -25,21 +25,19 @@ else
 fi
 
 # 2. System packages
-echo "📦 Installing python@3.13, ffmpeg, caddy..."
-brew install python@3.13 ffmpeg caddy
+echo "📦 Installing python@3.13, ffmpeg-full, caddy..."
+brew install python@3.13 ffmpeg-full caddy
+# ffmpeg-full has libass (subtitle burn-in), which ffmpeg lacks; Homebrew does not link it by itself
+brew unlink ffmpeg 2>/dev/null || true
+brew link --overwrite --force ffmpeg-full
 
-# 3. Pick python
-PYTHON3=$(command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3)
-echo "🐍 Using $PYTHON3"
-
-# 4. Python packages
+# 3. Python packages (Homebrew's pip cannot upgrade itself)
 echo "📦 Installing Python requirements..."
-"$PYTHON3" -m pip install --upgrade pip --break-system-packages || "$PYTHON3" -m pip install --upgrade pip
-"$PYTHON3" -m pip install -r requirements.txt --break-system-packages || "$PYTHON3" -m pip install -r requirements.txt
+python3.13 -m pip install --break-system-packages -r requirements.txt
 
-# 5. Make scripts executable
+# 4. Make scripts executable
 chmod +x start.command stop.command generate.sh 2>/dev/null || true
 
 echo ""
 echo "✅ Install complete."
-echo "   Edit config.yaml (set media_root + TMDB/OpenSubtitles keys), then run ./start.command"
+echo "   Run ./start.command, then enter your TMDB / OpenSubtitles API keys and add media folders in the settings page."

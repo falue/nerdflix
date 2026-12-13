@@ -8,7 +8,7 @@ Starts a webserver that renders the pages on request - they need the running ser
 
 ## FFmpeg
 
-The stock Homebrew `ffmpeg` works (includes `libass` and the `subtitles` filter). `./install.sh` installs it for you.
+Subtitle burn-in needs `libass`, which Homebrew's `ffmpeg` does not include, but `ffmpeg-full` does. `./install.sh` installs and links it. On an older install: `brew install ffmpeg-full && brew unlink ffmpeg; brew link --overwrite --force ffmpeg-full`.
 
 To work, Nerdflix needs API keys for TMDB and OpenSubtitles: enter them in the settings page (API keys), or put them in `config.yaml`.
 
