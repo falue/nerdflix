@@ -1800,7 +1800,7 @@ body.smart-tv > main {
     user-select: none;
 }
 
-.osk.above-header {
+.smart-tv .osk.above-header {  /* there the header is at the bottom */
     bottom: var(--header-h);
 }
 

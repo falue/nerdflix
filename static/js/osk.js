@@ -1,4 +1,4 @@
-// On-screen keyboard for TV mode (per-device setting), for mouse and D-pad. Clicking a text
+// On-screen keyboard (per-device setting), for mouse and D-pad. Clicking a text
 // field or pressing OK on it opens the keyboard. The field keeps the focus: arrows move a
 // highlight over the keys, so typing on a real keyboard still works (and closes this one).
 // In the library search, keys that lead to no title are dimmed, likely next letters are
@@ -22,7 +22,7 @@ const Osk = {
     at: { row: 0, col: 0 }, // highlighted key
     library: null,          // promise of { texts, names, folded, vocabulary } (library search)
 
-    get on() { return TvMode.on && localStorage.getItem(this.KEY) === '1'; },
+    get on() { return localStorage.getItem(this.KEY) === '1'; },
 
     init() {
         window.addEventListener('keydown', (e) => this.onKeyDown(e), true);

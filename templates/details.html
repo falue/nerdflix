@@ -134,7 +134,7 @@
                 <details name="data" class="data-section">
                     <summary class="focusable">Crew</summary>
                     <div class="section-body">
-                        <input type="text" placeholder="Filter crew by name or job…" aria-label="Filter crew" onkeyup="filterCrew(this.value)" class="list-filter focusable">
+                        <input type="text" placeholder="Filter crew by name or job…" aria-label="Filter crew" oninput="filterCrew(this.value)" class="list-filter focusable">
                         <div id="crew-list" class="crew-list">
                             {% for job_title, crew_members in crew_by_job.items() %}
                             {% for crew_member in crew_members %}
@@ -157,7 +157,7 @@
                 <details name="data" class="data-section">
                     <summary class="focusable">Cast</summary>
                     <div class="section-body">
-                        <input type="text" placeholder="Filter cast by name or character…" aria-label="Filter cast" onkeyup="filterCast(this.value)" class="list-filter focusable">
+                        <input type="text" placeholder="Filter cast by name or character…" aria-label="Filter cast" oninput="filterCast(this.value)" class="list-filter focusable">
                         <div id="cast-list" class="cast-list">
                             {% for actor in cast %}
                             <a href="/index.html?q={{actor.name|urlencode}}" onclick="event.stopPropagation()" class="focusable" data-name="{{actor.name|lower}}" data-role="{{(actor.role or '')|lower}}">
