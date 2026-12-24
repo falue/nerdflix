@@ -31,13 +31,17 @@ html:has(.stills-screensaver) {
 
 /* When the mouse has been idle, hide the cursor and fade out the
    chrome (buttons, info pill, counter). */
-.stills-screensaver.is-idle {
+.stills-screensaver.is-idle,
+.stills-screensaver.is-idle * {
     cursor: none;
 }
 
-.stills-screensaver.is-idle .stills-top,
-.stills-screensaver.is-idle .stills-overlay {
+.stills-screensaver.is-idle :is(.stills-top, .stills-overlay) {
     opacity: 0;
+}
+
+/* The buttons and the info pill take clicks themselves, so they need it too */
+.stills-screensaver.is-idle :is(.stills-top, .stills-overlay) * {
     pointer-events: none;
 }
 
