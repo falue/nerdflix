@@ -1667,7 +1667,7 @@ class HTMLGenerator:
         episode = next((ep for ep in episodes if ep.get('episode') == number), None)
         if episode is None:
             return None
-        return self._episode_page_html(item, season, episode, episodes, version)
+        return self._episode_page_html(item, season, episode, version)
 
     def _index_page_html(self, media_data: Dict[str, Any], path: str, version: str) -> str:
         """Library overview: all items, or only movies / series."""
@@ -1806,7 +1806,24 @@ class HTMLGenerator:
             version=version,
         )
 
-    def _episode_page_html(self, item: Dict, season: int, episode: Dict, season_episodes: List[Dict], version: str) -> str:
+    @staticmethod
+    def _neighbor_episode(item: Dict, season: int, number: int, step: int) -> Optional[Dict[str, str]]:
+        """Page link of the next (step 1) or previous (-1) episode: {href, code, title}. From the
+        last or first episode of a season on to the season beside it; None if it is not there."""
+        episodes = {ep.get('episode', 1): ep for ep in item['episodes_by_season'][season]}
+        target, code = number + step, 'E{1:02d}'
+        if season and number == (max if step > 0 else min)(episodes):
+            season, code = season + step, 'S{0:02d}E{1:02d}'
+            # Season 0 holds the extras
+            episodes = {ep.get('episode', 1): ep for ep in item['episodes_by_season'].get(season, []) if season}
+            target = (min if step > 0 else max)(episodes, default=None)
+        if target not in episodes:
+            return None
+        return {'href': f's{season:02d}e{target:02d}.html', 'code': code.format(season, target),
+                'title': episodes[target].get('title') or f'Episode {target}'}
+
+    def _episode_page_html(self, item: Dict, season: int, episode: Dict, version: str) -> str:
+        next_episode = self._neighbor_episode(item, season, episode.get('episode', 1), 1)
         # The player's file entry, from the episode (which carries its video details)
         episode_video_files = [{
             'filename': episode.get('filename'),
@@ -1854,13 +1871,13 @@ class HTMLGenerator:
             current_episode=episode.get('episode', 1),
             current_episode_title=episode.get('title'),
             current_episode_description=episode.get('plot'),
-            # Player: intro/credits times; the next episode (same season, like the page's links)
+            prev_episode=self._neighbor_episode(item, season, episode.get('episode', 1), -1),
+            next_episode=next_episode,
+            # Player: intro/credits times and the next episode
             segments={**episode['segments'],
-                      'nextHref': f"s{season:02d}e{episode.get('episode', 1) + 1:02d}.html"
-                      if any(ep.get('episode') == episode.get('episode', 1) + 1 for ep in season_episodes) else None,
-                      'firstOfSeason': episode is season_episodes[0]} if episode.get('segments') else None,
+                      'nextHref': next_episode and next_episode['href'],
+                      'firstOfSeason': episode is item['episodes_by_season'][season][0]} if episode.get('segments') else None,
             video_poster_url=episode.get('thumb_url') or item.get('video_poster_url'),
-            current_season_episodes=season_episodes,
             is_episode_page=True,
             similar_movies=item.get('similar_movies', []),
             similar_series=item.get('similar_series', []),

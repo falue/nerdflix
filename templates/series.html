@@ -63,23 +63,20 @@
             {% endfor %}
             {% endif %}
         </video>
-        {% set prev_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode - 1)|first %}
-        {% set next_ep = current_season_episodes|selectattr('episode', 'equalto', current_episode + 1)|first %}
-        {{ watch_actions(('s%02de%02d.html#play'|format(current_season, current_episode - 1)) if prev_ep,
-                         ('s%02de%02d.html#play'|format(current_season, current_episode + 1)) if next_ep) }}
+        {{ watch_actions(prev_episode and prev_episode.href ~ '#play', next_episode and next_episode.href ~ '#play') }}
     </div>
 
     <!-- Next/Previous navigation -->
     <div class="nextPrevNavigation">
-        {% if prev_ep %}
-        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode - 1) }}.html" class="ep-nav prev focusable">
+        {% if prev_episode %}
+        <a href="{{prev_episode.href}}" class="ep-nav prev focusable">
             <span class="arrow">←</span>
-            <span><span class="person-role">Previous · E{{ "%02d"|format(current_episode - 1) }}</span><br>{{ prev_ep.get('title') or 'Episode ' ~ (current_episode - 1) }}</span>
+            <span><span class="person-role">Previous · {{prev_episode.code}}</span><br>{{prev_episode.title}}</span>
         </a>
         {% endif %}
-        {% if next_ep %}
-        <a href="s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode + 1) }}.html" class="ep-nav next focusable">
-            <span><span class="person-role">Next · E{{ "%02d"|format(current_episode + 1) }}</span><br>{{ next_ep.get('title') or 'Episode ' ~ (current_episode + 1) }}</span>
+        {% if next_episode %}
+        <a href="{{next_episode.href}}" class="ep-nav next focusable">
+            <span><span class="person-role">Next · {{next_episode.code}}</span><br>{{next_episode.title}}</span>
             <span class="arrow">→</span>
         </a>
         {% endif %}
