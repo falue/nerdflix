@@ -22,7 +22,7 @@ class MediaLibrary {
     constructor() {
         this.currentMedia = null;
         this.video = null;
-        this.lastRandomUnwatched = null; // Track last random selection
+        this.lastWinner = null;         // card the dice picked last
         this.cardInfo = new Map();      // card element -> { title, alt, search } (foldText)
         this.orderDirty = false;        // cards are not in their original order
         this.searchDebounce = null;     // timer: filters once typing pauses
@@ -366,7 +366,7 @@ class MediaLibrary {
             });
         }
         selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
-        // A roll's winner stays until a click anywhere but on it or the dice, Escape, or
+        // A roll's result stays until a click anywhere but on its cards or the dice, Escape, or
         // Back (the TV remote's too): the winner has its own history entry
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.media-grid.dice-confetti .media-item, .dice-btn')) this.leaveDice();
@@ -1119,87 +1119,45 @@ class MediaLibrary {
         return true;
     }
 
-    async rollTheDice(amount) {
-        const unwatchedItems = this.diceCandidates();
-        const availableItems = unwatchedItems.length;
-        let diceRolls = availableItems >= amount ? amount : availableItems;
-
-        if (availableItems === 0) {
+    // Spins a wheel of random titles; one wins in the middle, its neighbors can be picked too
+    async rollTheDice() {
+        const SLOTS = 26;  // cards that fit around the wheel (its size is in core.css)
+        const grid = document.querySelector('.media-grid');
+        if (grid?.classList.contains('wheel-of-the-worst')) return;  // still spinning
+        const picks = this.diceCandidates();
+        if (!picks.length) {
             this.showNotification('No unwatched movies found in current view');
             return;
         }
+        for (let i = picks.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [picks[i], picks[j]] = [picks[j], picks[i]];
+        }
+        if (picks[0] === this.lastWinner) picks.push(picks.shift());  // not twice in a row
+        picks.splice(SLOTS);
+        const [winner] = picks;
+        this.lastWinner = winner;
 
-        // Add shake effect to media grid
-        const mediaGrid = document.querySelector('.media-grid');
-        if (mediaGrid) {
-            mediaGrid.classList.add('wheel-of-the-worst');
-        }
-
-        // Each pick stays up a little longer than the previous one; the final
-        // pick gets the longest stay, so it is the one the shake settles on.
-        for(let dice = 0; dice < diceRolls; dice++) {
-            let duration = 444/(diceRolls-dice);
-            let isFinalRoll = (dice === diceRolls - 1);
-            let currentPickMediaId = this.pickRandomMovie(unwatchedItems, isFinalRoll);
-            console.log("currentPickMediaId", currentPickMediaId);
-            await new Promise(resolve => setTimeout(resolve, duration));
-        }
-        
-        // Remove shake effect and add confetti to winner
-        if (mediaGrid) {
-            mediaGrid.classList.remove('wheel-of-the-worst');
-            // Restore original grid display
-            mediaGrid.style.display = '';
-        }
-        
-        // Find the winning media item and add confetti to it
-        const winnerItem = document.querySelector('.media-item:not([style*="display: none"])');
-        console.log("Winner item found!");
-        if (winnerItem) {
-            mediaGrid.classList.add('dice-confetti');
-            if (!history.state?.dice) history.pushState({ dice: true }, '');
-        }
-    }
-    
-    pickRandomMovie(unwatchedItems, updateLastRandom) {
-        // Pick a random unwatched item, avoiding the same one as last time
-        let selectedItem;
-        if (unwatchedItems.length === 1) {
-            // Only one item available, use it
-            selectedItem = unwatchedItems[0];
-        } else {
-            // Multiple items available, avoid the last selected one
-            let attempts = 0;
-            const maxAttempts = 10; // Prevent infinite loop
-            
-            do {
-                const randomIndex = Math.floor(Math.random() * unwatchedItems.length);
-                selectedItem = unwatchedItems[randomIndex];
-                attempts++;
-            } while (selectedItem === this.lastRandomUnwatched && attempts < maxAttempts);
-            
-            // If we somehow couldn't find a different item (very unlikely), just use the random one
-        }
-        
-        // Only store the selected item for next time if this is the final roll
-        if (updateLastRandom) {
-            this.lastRandomUnwatched = selectedItem;
-        }
-        
-        // Hide all items except the selected one
-        let winnerMediaId = '';
-        const allMediaItems = document.querySelectorAll('.media-item');
-        allMediaItems.forEach(item => {
-            if(item === selectedItem) {
-                item.style.display = '';
-                console.log("winner winner chicken dinner!", item.dataset.mediaId);
-                winnerMediaId = item.dataset.mediaId;
-            } else {
-                item.style.display = 'none';
-            }
+        document.querySelectorAll('.media-item').forEach((card) => {
+            card.style.display = 'none';
+            card.classList.toggle('dice-winner', card === winner);
         });
-
-        return winnerMediaId;
+        // The winner on top of the wheel, the others alternately to its right and left
+        picks.forEach((card, i) => {
+            card.style.display = '';
+            card.style.setProperty('--angle', `${Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 360 / SLOTS}deg`);
+            card.querySelector('.media-poster').loading = 'eager';
+        });
+        // Far enough for every card of a small selection to come by
+        grid.style.setProperty('--spin', `${picks.length / 2 * 360 / SLOTS + 70}deg`);
+        window.scrollTo(0, 0);
+        grid.classList.remove('dice-confetti');
+        grid.classList.add('wheel-of-the-worst');
+        await Promise.allSettled(grid.getAnimations().map((animation) => animation.finished));
+        if (!grid.classList.contains('wheel-of-the-worst')) return;  // left by a search or filter
+        grid.classList.replace('wheel-of-the-worst', 'dice-confetti');
+        if (!history.state?.dice) history.pushState({ dice: true }, '');
+        if (window.TvMode.on) SpatialNavigation.focus(winner);
     }
 }
 

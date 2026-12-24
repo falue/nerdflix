@@ -988,36 +988,36 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
 }
 
 /* ===== Library view (DVD spines) ===== */
-.media-grid.library-view {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) {
     grid-template-columns: repeat(auto-fill, 45px);
     grid-auto-rows: 333px;
     gap: 15px 4px;
 }
-.media-grid.library-view .media-item {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item {
     gap: 0;
     overflow: hidden;
     border-radius: 4px;
 }
-.media-grid.library-view .media-item:not(:hover):not(:focus) {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:not(:hover):not(:focus) {
     border: solid rgba(0,0,0,.75) 1px;
     border-top: solid rgba(255,255,255,0.3) 2px;
     border-left-color: rgba(255,255,255,0.3);
 }
-.media-grid.library-view .media-item:not(:hover):not(:focus) img.media-poster {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:not(:hover):not(:focus) img.media-poster {
     object-fit: cover;
     height: 100%;
     border-radius: 0;
 }
-.media-grid.library-view .media-item:not(:hover):not(:focus) .progress-indicator,
-.media-grid.library-view .media-item:not(:hover):not(:focus) .media-info {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:not(:hover):not(:focus) .progress-indicator,
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:not(:hover):not(:focus) .media-info {
     display: none;
 }
 /* skew last dvd! */
-.media-grid.library-view .media-item:last-of-type:not(:hover) {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:last-of-type:not(:hover) {
     transform: translate(1.5em) rotate(-8deg);
 }
-.media-grid.library-view .media-item:hover,
-.media-grid.library-view .media-item:focus {
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:hover,
+.media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) .media-item:focus {
     width: 200px;
     height: fit-content;
     z-index: 666;
@@ -1029,30 +1029,39 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
 }
 
 /* ===== Dice roll ===== */
-/* The shaking picks and the winner in the middle of the screen */
+/* A wheel of cards (rollTheDice in core.js), its center below the screen; it turns until
+   the winner is on top. Everything scales with the card width --w. */
 .media-grid:is(.wheel-of-the-worst, .dice-confetti) {
-    min-height: calc(100vh - var(--header-h));
-    align-content: center;
-}
-.media-grid.wheel-of-the-worst {
-    animation: diceShake 1s ease-in-out forwards;
-    /* A wheel turning below the screen, its top in the middle */
-    transform-origin: center calc(50% + 1250px);
-    opacity: .5;
-    grid-template-columns: repeat(auto-fit, 25%);
-    justify-content: center;
-    justify-items: center;
-}
-
-.media-grid.dice-confetti {
+    --w: min((100vh - var(--header-h) - 120px) / 3.8, 45vw);
+    --radius: calc(var(--w) * 5);
+    --top: calc(var(--w) * .3);
     position: relative;
-    overflow: visible;
-    grid-template-columns: repeat(auto-fit, 25%);
-    justify-content: center;
-    justify-items: center;
+    display: block;
+    height: calc(var(--w) * 3.8);
 }
 
-.media-grid.dice-confetti:not(.wheel-of-the-worst)::before {
+/* No scrollbars for the part of the wheel outside the screen */
+main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
+    overflow: clip;
+    min-height: 100vh;
+}
+
+.media-grid.wheel-of-the-worst {
+    animation: diceSpin 2s cubic-bezier(.15, .6, .2, 1);
+    transform-origin: center calc(var(--top) + var(--w) * .75 + var(--radius));
+}
+
+/* A poster is 1.5 times as high as wide: the wheel goes through the posters' centers */
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item {
+    position: absolute;
+    top: var(--top);
+    left: calc(50% - var(--w) / 2);
+    width: var(--w);
+    transform: rotate(var(--angle));
+    transform-origin: center calc(var(--w) * .75 + var(--radius));
+}
+
+.media-grid.dice-confetti::before {
     content: '';
     position: absolute;
     top: 0%;
@@ -1066,29 +1075,40 @@ body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-co
     z-index: 0;
 }
 
-.media-grid.dice-confetti:not(.wheel-of-the-worst) .media-item {
+/* Captions side by side on the wheel: only title and year, centered in less than the
+   poster's width (they are closer to the wheel's center) */
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) .media-info {
+    padding: 0 15%;
+    text-align: center;
+}
+
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) .media-meta {
+    justify-content: center;
+}
+
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) :is(.media-director, .media-meta:has(+ .media-meta)),
+.media-grid.wheel-of-the-worst .dice-winner .media-director {
+    display: none;
+}
+
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) .media-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.media-grid.dice-confetti .dice-winner {
     outline: 3px solid var(--accent);
     outline-offset: 8px;
+    background: var(--bg);
+    box-shadow: 0 0 0 9px var(--bg);  /* covers its neighbors up to the outline */
     z-index: 1;
-    transform: scale(1.15);
-    transform-origin: center 200px;
+    transform: scale(1.1);
+    transform-origin: center calc(var(--w) * .75);
 }
 
-/* TV: small enough to fit the screen below the search bar */
-.smart-tv .media-grid:is(.wheel-of-the-worst, .dice-confetti) {
-    grid-template-columns: repeat(auto-fit, 16%);
-    padding-top: 48px;  /* the winner is scaled up */
-}
-
-@keyframes diceShake {
-    0% { transform: rotate(-45deg); }
-    25% { transform: rotate(45deg); }
-    26% { transform: rotate(-45deg); }
-    50% { transform: rotate(45deg); }
-    51% { transform: rotate(-45deg); }
-    75% { transform: rotate(45deg); }
-    76% { transform: rotate(-45deg); }
-    100% { transform: rotate(0deg); }
+@keyframes diceSpin {
+    from { transform: rotate(var(--spin)); }
 }
 
 @keyframes confettiBurst {
