@@ -55,6 +55,18 @@
         return JSON.stringify(val);
     }
 
+    // Re-read one key from the server (another device may have changed it since this
+    // page loaded), then return it like getItem
+    async function refresh(key) {
+        try {
+            const resp = await fetch(`${TRANSCODE_BASE}/user/${encodeURIComponent(getUsername())}/settings/${encodeURIComponent(key)}`);
+            if (resp.ok) _cache[key] = await resp.json() ?? undefined; // null: not set
+        } catch (e) {
+            console.warn('[userSettings] Refresh failed:', key, e);
+        }
+        return getItem(key);
+    }
+
     // Get parsed value directly
     function getParsed(key) {
         if (!MANAGED_KEYS.has(key)) return null;
@@ -238,6 +250,7 @@
     window.UserSettings = {
         init,
         getItem,
+        refresh,
         getParsed,
         setItem,
         setItemImmediate: setItem,

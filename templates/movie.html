@@ -147,10 +147,10 @@
         return nextAudioStream;
     }
 
-    function mediaPlayerSavedStill(meta) {
+    async function mediaPlayerSavedStill(meta) {
         try {
             const key = 'capturedStills';
-            const existing = JSON.parse(UserSettings.getItem(key) || '[]');
+            const existing = JSON.parse(await UserSettings.refresh(key) || '[]');
             existing.push({
                 url: meta.url,
                 relativePath: meta.relativePath,

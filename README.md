@@ -132,3 +132,7 @@ Included in the `start.command` script:
 - **Subtitles:** Auto-extracts from `.mkv` files and/or downloads from OpenSubtitles. Looks for original language first, then `EN` and third a user defined lang - `DE` as default (change in `config.yaml` - key `metadata.preferred_subtitle_languages`).
 - **Media API server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Also handles stills and user profiles/settings. Runs on port 9090.
 - **Pages:** Rendered from `templates/` on request - edit the templates, then "Update library" or restart
+- **Screensaver:** A half-hour fireplace that loops forever, your captured stills or the artwork of your titles (settings page, Screensaver)
+
+## Credits
+Fireplace (`static/video/`): ["Cozy Fireplace 4K No Loop. Realtime Burning Fireplace Sounds. Relaxing Fireplace with Burning Logs"](https://www.youtube.com/watch?v=ES7WS08e3_M) by Warm Guy - Realtime Fireplace 4K, licensed under [CC BY](https://creativecommons.org/licenses/by/3.0/). Changes: cut to half an hour, crossfaded into a loop, split into four parts and re-encoded.

@@ -1,4 +1,4 @@
-/* Stills screensaver overlay (static/js/screensaver.js), laid over the
+/* Screensaver overlay (static/js/screensaver.js): fireplace, stills or art, laid over the
    current page. Typography comes from core.css. */
 
 .stills-screensaver {
@@ -9,8 +9,13 @@
     color: #fff;
 }
 
-.stills-screensaver [hidden] {
-    display: none !important;
+/* Fills the whole screen, cropping what doesn't fit */
+.stills-screensaver .fireplace {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
 .stills-gallery {
@@ -208,32 +213,4 @@
 
 .stills-counter {
     font-variant-numeric: tabular-nums;
-}
-
-.stills-empty {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    text-align: center;
-    padding: 2rem;
-    color: #ccc;
-}
-
-.stills-empty h2 {
-    margin: 0;
-    font-weight: 500;
-}
-
-.stills-empty kbd {
-    background: #222;
-    border: 1px solid #444;
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    padding: 0.1em 0.4em;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 0.9em;
 }

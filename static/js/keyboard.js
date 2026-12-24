@@ -12,7 +12,7 @@ const defaultKeymap = {
     'navigate_progress': {value: '5', modifiers: [], comment: 'Navigate to In progress'},
     'navigate_watchlist': {value: '6', modifiers: [], comment: 'Navigate to Watchlist'},
     'navigate_settings': {value: 's', modifiers: [], comment: 'Navigate to Settings'},
-    'activate_screensaver': {value: 'x', modifiers: [], comment: 'Activate the stills screensaver'},
+    'activate_screensaver': {value: 'x', modifiers: [], comment: 'Activate the screensaver'},
     
     // Video player shortcuts (only work when player exists)
     'seek_backward_short': {value: 'ArrowLeft', modifiers: [], comment: 'Seek backward (short)'},
@@ -577,11 +577,11 @@ function saveStillFromPlayer() {
             try { body = await res.json(); } catch (_) { body = null; }
             _markStillIndicatorSaved();
 
-            // Build a viewable URL (served by Caddy at :8080 off the
-            // workspace root). body.path is like "user/<folder>/stills/<file>".
+            // Viewable URL (served by Caddy off the workspace root), without the host,
+            // so it works on every device. body.path is like "user/<folder>/stills/<file>".
             const savedRelativePath = body && body.path ? body.path : '';
             const viewUrl = savedRelativePath
-                ? `${window.location.origin}/${savedRelativePath.split('/').map(encodeURIComponent).join('/')}`
+                ? `/${savedRelativePath.split('/').map(encodeURIComponent).join('/')}`
                 : '';
 
             if (typeof options.onSaveStill === 'function') {
@@ -594,7 +594,7 @@ function saveStillFromPlayer() {
                         filename: body && body.filename ? body.filename : '',
                         relativePath: savedRelativePath,
                         url: viewUrl,
-                        pageUrl: window.location.href,
+                        pageUrl: window.location.pathname,
                         response: body,
                     });
                 } catch (cbErr) {
@@ -610,7 +610,7 @@ function saveStillFromPlayer() {
 
 // ===== SCREENSAVER AUTO-ACTIVATION =====
 // After `screensaverDelay` seconds of no user interaction (and no video
-// playing), lay the stills screensaver over the page. Disabled while it is
+// playing), lay the screensaver over the page. Disabled while it is
 // already open, while a video is actively playing, or when
 // `enableScreensaver` is false in settings.
 function setupScreensaverIdleTrigger() {

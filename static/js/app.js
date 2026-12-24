@@ -18,6 +18,7 @@ function getPlayerSettings() {
         stillsAutoAdvanceDelay: 4500,
         enableScreensaver: true,
         screensaverDelay: 30,
+        screensaverType: 'fireplace', // fireplace | stills (if there are any) | art
         kenBurns: false,
         libraryName: 'MEDIA LIBRARY',
         tvDetection: 'smarttv',

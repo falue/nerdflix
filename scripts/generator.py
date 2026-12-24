@@ -1610,6 +1610,17 @@ class HTMLGenerator:
                 library['pages'][path] = html
         return html
 
+    def art(self) -> List[Dict[str, Any]]:
+        """The titles' fanart (the player's poster image), as slides for the screensaver."""
+        items = self.library['data']['media_items'] if self.library else []
+        return [{
+            'url': item['fanart_url'],
+            'title': item['title'],
+            'year': item['year'],
+            'pageUrl': f"/media/{'series' if item['is_series'] else 'movies'}/{quote(item['id'])}/index.html",
+            'cinematographer': next((p['name'] for p in item['crew_by_job'].get('Director of Photography', [])), ''),
+        } for item in items if item['fanart_url']]
+
     def _render(self, library: Dict, path: str) -> Optional[str]:
         version = library['version']
         if path in ('/', '/index.html', '/movies.html', '/series.html'):

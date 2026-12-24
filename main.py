@@ -509,6 +509,11 @@ class MediaLibraryApp:
             self.take_along.remove(item)
             return jsonify({'ok': True})
 
+        @self.app.route('/api/art')
+        def art():
+            """Artwork of every title that has some, for the screensaver."""
+            return jsonify(self.generator.art())
+
         @self.app.route('/api/poster')
         def poster_choices():
             """TMDB posters of ?type=&id= (title folder) for the poster picker:

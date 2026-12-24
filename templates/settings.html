@@ -186,7 +186,7 @@
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="enableScreensaver">Screensaver</label>
-                        <small class="setting-help">The stills gallery starts after a while without input. Start it anytime with <span id="activate_screensaver_hint"></span>.</small>
+                        <small class="setting-help">Starts after a while without input. Start it anytime with <span id="activate_screensaver_hint"></span>.</small>
                     </div>
                     <input type="checkbox" id="enableScreensaver" class="switch focusable" onchange="savePlayerSettings()">
                 </div>
@@ -199,15 +199,29 @@
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
-                        <label for="stillsAutoAdvanceDelay">Still duration</label>
-                        <small class="setting-help">How long each still stays on screen.</small>
+                        <label for="screensaverType">Type</label>
+                        <small class="setting-help" data-requires="screensaverType=fireplace"><kbd>M</kbd> turns the sound on.</small>
+                        <small class="setting-help" data-requires="screensaverType=stills">The stills you captured while watching, the same on all your devices.</small>
+                        <small class="setting-help" data-requires="screensaverType=art">The artwork of the titles in your library.</small>
+                        <small class="setting-help" id="noStillsHelp">For "User stills", capture at least one first: press <span id="save_still_hint"></span> while watching.</small>
+                    </div>
+                    <select id="screensaverType" class="setting-input focusable" onchange="savePlayerSettings()">
+                        <option value="fireplace">Fireplace</option>
+                        <option value="stills">User stills</option>
+                        <option value="art">Art</option>
+                    </select>
+                </div>
+                <div class="setting-row" data-requires="screensaverType!=fireplace">
+                    <div class="setting-text">
+                        <label for="stillsAutoAdvanceDelay">Image duration</label>
+                        <small class="setting-help">How long each image stays on screen.</small>
                     </div>
                     <div class="setting-control"><input type="number" id="stillsAutoAdvanceDelay" min="500" max="60000" step="100" value="4500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
                 </div>
-                <div class="setting-row">
+                <div class="setting-row" data-requires="screensaverType!=fireplace">
                     <div class="setting-text">
                         <label for="kenBurns">Ken Burns</label>
-                        <small class="setting-help">Slow zoom on stills.</small>
+                        <small class="setting-help">Slow zoom on the images.</small>
                     </div>
                     <input type="checkbox" id="kenBurns" class="switch focusable" onchange="savePlayerSettings()">
                 </div>
@@ -741,6 +755,7 @@
                 stillsAutoAdvanceDelay: Number.isFinite(stillsAutoAdvanceRaw) && stillsAutoAdvanceRaw >= 500 ? stillsAutoAdvanceRaw : 4500,
                 enableScreensaver: !!document.getElementById('enableScreensaver').checked,
                 screensaverDelay: Number.isFinite(screensaverDelayRaw) && screensaverDelayRaw >= 1 ? screensaverDelayRaw : 30,
+                screensaverType: document.getElementById('screensaverType').value,
                 kenBurns: !!document.getElementById('kenBurns').checked,
                 libraryName: document.getElementById('libraryName').value.trim() || 'MEDIA LIBRARY',
                 tvDetection: document.getElementById('tvDetection').value.trim() || 'smarttv',
@@ -780,6 +795,11 @@
             document.getElementById('stillsAutoAdvanceDelay').value = settings.stillsAutoAdvanceDelay;
             document.getElementById('enableScreensaver').checked = !!settings.enableScreensaver;
             document.getElementById('screensaverDelay').value = settings.screensaverDelay;
+            const hasStills = (UserSettings.getParsed('capturedStills') || []).length > 0;
+            document.querySelector('#screensaverType [value="stills"]').disabled = !hasStills;
+            document.getElementById('noStillsHelp').hidden = hasStills;
+            // Without stills the fireplace burns instead (screensaver.js)
+            document.getElementById('screensaverType').value = settings.screensaverType === 'stills' && !hasStills ? 'fireplace' : settings.screensaverType;
             document.getElementById('kenBurns').checked = !!settings.kenBurns;
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
@@ -856,8 +876,8 @@
                 if (keymap.hasOwnProperty(action)) {
                     html += generateKeyboardField(action, keymap[action]);
                 }
-                // Update hints on top of page
-                if(['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long'].includes(action)) {
+                // Update hints next to other settings
+                if(['seek_backward_short', 'seek_forward_short', 'seek_backward_long', 'seek_forward_long', 'save_still'].includes(action)) {
                     // console.log(action, formatKeyDisplay(keymap[action].value, keymap[action].modifiers));
                     document.getElementById(action + '_hint').textContent = formatKeyDisplay(keymap[action].value, keymap[action].modifiers).replace("Arrow", "");
                 }
