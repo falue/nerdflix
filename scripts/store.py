@@ -3,7 +3,7 @@
 Nerdflix's own per-title data, kept outside the media folders:
 
     <cache_root>/library/<movies|series>/<title folder>/
-        state.json      tmdb_id (user override), added_at, fallback (no TMDB match)
+        state.json      tmdb_id, tmdb_kind (user override), added_at, fallback (no TMDB match)
         poster.jpg, fanart.jpg, <video>-thumb.jpg, <video>.<lang>.vtt
 
 Keyed by kind and title folder, not by source: a title keeps its data when its

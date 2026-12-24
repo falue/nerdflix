@@ -151,7 +151,7 @@
     </section>
     {% endif %}
 
-    {{ similar_block(similar_roles, similar_series, 'Viewers also watched') }}
+    {{ similar_block(similar_roles, similar_series or similar_movies, 'Viewers also watched') }}
 </div>
 {% endblock %}
 

@@ -267,9 +267,11 @@ class MetadataManager:
         media_dir = Path(media_path)
         
         # A TMDB id the user set wins over everything
-        tmdb_id_from_file = get_store().state(media_dir).get('tmdb_id')
+        state = get_store().state(media_dir)
+        tmdb_id_from_file = state.get('tmdb_id')
         if tmdb_id_from_file:
-            is_series = sources.kind_of(media_dir) == 'series'
+            # Older ids were stored without their kind
+            is_series = (state.get('tmdb_kind') or sources.kind_of(media_dir)) == 'series'
             if is_series:
                 tv_data = self._fetch_series_tmdb_data(tmdb_id_from_file)
                 if tv_data:
@@ -1168,14 +1170,23 @@ class MetadataManager:
             return None
     
     def match_choices(self, kind: str, query: str) -> List[Dict]:
-        """TMDB movies or series (kind) to choose a title's match from: for a TMDB id or
+        """TMDB titles to choose the match of a movie or series (kind) from: for a TMDB id or
         themoviedb.org link that one, else the search results ("Title (Year)": by that year
-        first). Online; raises requests.RequestException. [{id, title, original_title, year, poster}]"""
-        path = 'tv' if kind == 'series' else 'movie'
+        first). A series can also be a movie on TMDB (a collection of short films): series first,
+        then movies. Online; raises requests.RequestException.
+        [{kind, id, title, original_title, year, poster}]"""
+        link = re.fullmatch(r'\s*(?:\S*themoviedb\.org/(movie|tv)/)?(\d+)\S*\s*', query)
+        choices = []
+        for path in ('tv', 'movie') if kind == 'series' else ('movie',):
+            if not link or link[1] in (None, path):
+                choices += self._match_choices(path, query, link and link[2])
+        return choices
+
+    def _match_choices(self, path: str, query: str, tmdb_id: Optional[str] = None) -> List[Dict]:
+        """match_choices() in TMDB's movies ('movie') or series ('tv')"""
         params = {'api_key': self.tmdb.api_key, 'language': self.tmdb.language}
-        link = re.fullmatch(r'\s*(?:\S*themoviedb\.org/(?:movie|tv)/)?(\d+)\S*\s*', query)
-        if link:
-            response = requests.get(f'https://api.themoviedb.org/3/{path}/{link[1]}', params=params, timeout=15)
+        if tmdb_id:
+            response = requests.get(f'https://api.themoviedb.org/3/{path}/{tmdb_id}', params=params, timeout=15)
             if response.status_code == 404:
                 return []
             response.raise_for_status()
@@ -1190,7 +1201,7 @@ class MetadataManager:
                 results = response.json().get('results') or []
                 if results:
                     break
-        return [{'id': r['id'], 'title': r.get('title') or r.get('name'),
+        return [{'kind': 'series' if path == 'tv' else 'movie', 'id': r['id'], 'title': r.get('title') or r.get('name'),
                  'original_title': r.get('original_title') or r.get('original_name'),
                  'year': (r.get('release_date') or r.get('first_air_date') or '')[:4],
                  'poster': f"https://image.tmdb.org/t/p/w92{r['poster_path']}" if r.get('poster_path') else None}

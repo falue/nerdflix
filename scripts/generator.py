@@ -1237,6 +1237,8 @@ class HTMLGenerator:
         translated = getattr(metadata, 'title', None) if metadata else None
         original = getattr(metadata, 'original_title', None) if metadata else None
 
+        # What tmdb_id is: a series can be matched to a TMDB movie (chosen by the user)
+        tmdb_kind = self.store.state(item.path).get('tmdb_kind') or ('series' if item.is_series else 'movie')
         source = sources.locate(item.path)[0]
         place = sources.place(source.path)
         processed = {
@@ -1268,6 +1270,7 @@ class HTMLGenerator:
             'description': getattr(metadata, 'plot', '') if metadata else '',
             'director': directors_with_ids[0] if directors_with_ids else {},
             'tmdb_id': getattr(metadata, 'tmdb_id', None) if metadata else None,
+            'tmdb_kind': tmdb_kind,
             'split': split,
             'runtime': getattr(metadata, 'runtime', 0) if metadata else 0,
             'cast': cast_list,
@@ -1342,7 +1345,7 @@ class HTMLGenerator:
         tmdb_id = getattr(metadata, 'tmdb_id', None) if metadata else None
         if tmdb_id:
             try:
-                if item.is_series:
+                if tmdb_kind == 'series':
                     similar_items = self.metadata_manager.get_similar_series(tmdb_id)
                     # Check which similar items exist in local library
                     enhanced_similar = []
@@ -1482,7 +1485,7 @@ class HTMLGenerator:
         one main file and each episode outside season 0."""
         for item in items:
             tmdb_id = item.get('tmdb_id')
-            if not tmdb_id:
+            if not tmdb_id or item['tmdb_kind'] != item['type']:
                 continue
             if item['type'] == 'movie':
                 if sum(1 for vf in item['video_files'] if not vf.get('extra')) == 1:
@@ -1527,9 +1530,10 @@ class HTMLGenerator:
         # Seasons ascending, 0 (Extras) last
         episodes_by_season = dict(sorted(episodes_by_season.items(), key=lambda x: (x[0] == 0, x[0])))
 
-        series_tmdb_id = item.get('tmdb_id')
+        is_movie = item['tmdb_kind'] == 'movie'  # no episodes on TMDB
+        series_tmdb_id = None if is_movie else item.get('tmdb_id')
         series_metadata = None
-        if not series_tmdb_id or not item.get('cast') or not item.get('crew') or not item.get('year'):
+        if not is_movie and not (series_tmdb_id and item.get('cast') and item.get('crew') and item.get('year')):
             series_metadata = self.metadata_manager.create_series_metadata(item['title'], item.get('year'))
         if series_metadata:
             series_tmdb_id = series_tmdb_id or series_metadata.tmdb_id
@@ -1707,6 +1711,7 @@ class HTMLGenerator:
             description=item['description'],
             director=item['director'],
             tmdb_id=item.get('tmdb_id'),
+            tmdb_kind=item['tmdb_kind'],
             split=item.get('split'),
             split_dir=item['dir'],
             take_along=self._take_along(item),
@@ -1759,6 +1764,7 @@ class HTMLGenerator:
             description=item['description'],
             director=item['director'],
             tmdb_id=item.get('tmdb_id'),
+            tmdb_kind=item['tmdb_kind'],
             runtime=item['runtime'],
             cast=item['cast'],
             crew=item.get('crew', []),
@@ -1821,6 +1827,7 @@ class HTMLGenerator:
             description=item['description'],
             director=item['director'],
             tmdb_id=item.get('tmdb_id'),
+            tmdb_kind=item['tmdb_kind'],
             runtime=item['runtime'],
             cast=item['cast'],
             crew=item.get('crew', []),

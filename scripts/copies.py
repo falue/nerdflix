@@ -29,7 +29,7 @@ def merge(items: List[Dict], preferred: Set[str]) -> List[Dict]:
     'copies': all its items, best first."""
     groups = {}
     for item in items:
-        groups.setdefault((item['type'], item.get('tmdb_id') or item['id']), []).append(item)
+        groups.setdefault((item['type'], item['tmdb_kind'], item.get('tmdb_id') or item['id']), []).append(item)
     cards = []
     for members in groups.values():
         _mark_places(members)

@@ -20,7 +20,7 @@
                         {% if tmdb_id %}
                         <div>
                             <span class="detail-label">TMDB</span>
-                            <span><a href="https://www.themoviedb.org/{% if is_series %}tv{% else %}movie{% endif %}/{{tmdb_id}}" target="_blank" rel="noopener" title="Open on themoviedb.org" class="ext-pill" onclick="event.stopPropagation()">themoviedb.org · {{tmdb_id}} ↗</a></span>
+                            <span><a href="https://www.themoviedb.org/{{ 'tv' if tmdb_kind == 'series' else 'movie' }}/{{tmdb_id}}" target="_blank" rel="noopener" title="Open on themoviedb.org" class="ext-pill" onclick="event.stopPropagation()">themoviedb.org · {{tmdb_id}} ↗</a></span>
                         </div>
                         {% endif %}
 

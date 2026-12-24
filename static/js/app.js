@@ -321,7 +321,8 @@ function chooseTmdbMatch() {
             const text = button.appendChild(document.createElement('span'));
             text.appendChild(document.createElement('span')).textContent = `${result.title}${result.year ? ` (${result.year})` : ''}`;
             text.appendChild(document.createElement('small')).textContent = [
-                result.id === data.current && 'Current match',
+                result.current && 'Current match',
+                title.type === 'series' && (result.kind === 'movie' ? 'Movie' : 'Series'),
                 result.original_title !== result.title && result.original_title,
                 `TMDB ${result.id}`,
             ].filter(Boolean).join(' · ');
@@ -337,7 +338,7 @@ function chooseTmdbMatch() {
         status.textContent = 'Matching and downloading…';
         list.replaceChildren();
         const response = await fetch('/api/tmdb-match', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...title, tmdb_id: result.id }),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...title, tmdb_id: result.id, tmdb_kind: result.kind }),
         });
         if (!response.ok) {
             status.textContent = `Matching failed (HTTP ${response.status})`;

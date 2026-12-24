@@ -523,7 +523,7 @@ class MediaLibraryApp:
             if not item.get('tmdb_id') or not self.metadata_manager.tmdb:
                 return jsonify({'choices': [], 'custom': custom})
             try:
-                choices = self.metadata_manager.poster_choices(item['type'], item['tmdb_id'])
+                choices = self.metadata_manager.poster_choices(item['tmdb_kind'], item['tmdb_id'])
             except requests.RequestException as e:
                 return jsonify({'error': f'TMDB not reachable: {e}', 'custom': custom}), 502
             return jsonify({'choices': choices, 'custom': custom})
@@ -531,7 +531,7 @@ class MediaLibraryApp:
         @self.app.route('/api/tmdb-match')
         def tmdb_match_choices():
             """TMDB titles to match ?type=&id= (title folder) to, for ?q= (free text, "Title (Year)",
-            a TMDB id or link): {current: TMDB id, results: [...]} (MetadataManager.match_choices)"""
+            a TMDB id or link): {results: [{..., current}]} (MetadataManager.match_choices)"""
             item = self._library_item(request.args)
             if not self.metadata_manager.tmdb:
                 return jsonify({'error': 'No TMDB API key (settings)'}), 400
@@ -539,13 +539,16 @@ class MediaLibraryApp:
                 results = self.metadata_manager.match_choices(item['type'], request.args.get('q', ''))
             except requests.RequestException as e:
                 return jsonify({'error': f'TMDB not reachable: {e}'}), 502
-            return jsonify({'current': item.get('tmdb_id'), 'results': results})
+            current = (item['tmdb_kind'], item.get('tmdb_id'))
+            return jsonify({'results': [{**r, 'current': (r['kind'], r['id']) == current} for r in results]})
 
         @self.app.route('/api/tmdb-match', methods=['POST'])
         def set_tmdb_match():
-            """Match a title ({type, id}) to {tmdb_id}; returns once the library is updated."""
+            """Match a title ({type, id}) to {tmdb_id, tmdb_kind}; returns once the library is updated."""
             data = request.get_json(force=True)
-            self.set_tmdb_id(self._library_item(data), int(data['tmdb_id']))
+            if data['tmdb_kind'] not in ('movie', 'series'):
+                abort(400)
+            self.set_tmdb_id(self._library_item(data), int(data['tmdb_id']), data['tmdb_kind'])
             return jsonify({'ok': True})
 
         @self.app.route('/api/poster', methods=['POST'])
@@ -572,7 +575,7 @@ class MediaLibraryApp:
             then the text search; `installed`: already downloaded for this title."""
             item, vf = self._library_video(request.args.get('video', ''))
             lang = request.args.get('lang', 'en')
-            if not item.get('tmdb_id'):
+            if not item.get('tmdb_id') or item['tmdb_kind'] != item['type']:
                 ids = None
             elif item['type'] == 'movie':
                 ids = {'tmdb_id': item['tmdb_id']}
@@ -805,10 +808,10 @@ class MediaLibraryApp:
         except Exception as e:
             self.emit_status('error', {'message': f'Generation failed: {str(e)}', 'showNotification': True})
     
-    def set_tmdb_id(self, item, tmdb_id: int):
-        """Use a user-chosen TMDB id for a title (library item), refresh its images and rebuild"""
+    def set_tmdb_id(self, item, tmdb_id: int, tmdb_kind: str):
+        """Use a user-chosen TMDB movie or series (tmdb_kind) for a title (library item), refresh its images and rebuild"""
         media_dir = Path(item['dir'])
-        get_store().update_state(media_dir, tmdb_id=tmdb_id, fallback=None)
+        get_store().update_state(media_dir, tmdb_id=tmdb_id, tmdb_kind=tmdb_kind, fallback=None)
         # Another title: its own poster again
         (get_store().dir(media_dir) / self.generator.CUSTOM_POSTER).unlink(missing_ok=True)
         metadata = self.metadata_manager.load_metadata(str(media_dir))
