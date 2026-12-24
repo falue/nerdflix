@@ -605,6 +605,8 @@
       return;
     }
 
+    state.damagedAt = null;
+    state.lastBufferedStart = null;
     state.container.classList.add('loading');
     state.isAttachingPlayback = true;
     state.attachRequestKey = attachKey;
@@ -702,6 +704,16 @@
         hls.on(Hls.Events.MEDIA_ATTACHED, () => console.info('HLS media attached'));
       }
 
+      // As in the playlist: hls.js moves its own fragment times once they are loaded
+      hls.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+        state.segmentStarts = data.details.fragments.map((fragment) => fragment.start);
+      });
+
+      hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+        state.lastBufferedStart = state.segmentStarts[data.frag.sn];
+        checkForHole(video);
+      });
+
       let hlsMediaErrorCount = 0;
       hls.on(Hls.Events.ERROR, async (_event, data) => {
         if (state.attachGeneration !== attachGeneration) {
@@ -711,13 +723,20 @@
           leaveForGoneSource(video);
           return;
         }
-        // The server can't decode this segment; hls.js would skip on to the next one
+        // The server can't decode this segment: play up to it, then ask
         if (data?.response?.code === 422) {
           hls.stopLoad();
-          setError(video, 'This part of the file cannot be decoded. The file is probably damaged.');
+          state.damagedAt = state.segmentStarts[data.frag.sn];
+          // Already out of picture? (the part before it may still be on its way into the buffer)
+          setTimeout(() => {
+            if (state.attachGeneration === attachGeneration && state.damagedAt !== null && video.readyState < 3) {
+              handleDamage(video);
+            }
+          }, 500);
           return;
         }
-        if (!data?.fatal) {
+        // video.error: the video's own error handler takes over
+        if (!data?.fatal || video.error) {
           return;
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -1515,18 +1534,22 @@
     return fallbackMessage;
   }
 
-  function setError(video, message) {
+  // action: {label, run} for the button instead of Retry; it gets the focus (Enter/OK runs it)
+  function setError(video, message, action = null) {
     const state = playerStates.get(video);
     if (!state) {
       return;
     }
 
     state.errorMessage.textContent = message;
-    if (state.retryButton) {
-      state.retryButton.hidden = false;
-    }
+    state.errorAction = action?.run || retryPlayback;
+    state.retryButton.textContent = action?.label || 'Retry';
+    state.retryButton.hidden = false;
     state.errorDiv.style.display = 'flex';
     state.container.classList.remove('loading');
+    if (action) {
+      state.retryButton.focus();
+    }
   }
 
   function clearError(video) {
@@ -1536,9 +1559,10 @@
     }
 
     state.errorMessage.textContent = '';
-    if (state.retryButton) {
-      state.retryButton.hidden = true;
+    if (document.activeElement === state.retryButton) {
+      state.container.focus();
     }
+    state.retryButton.hidden = true;
     state.errorDiv.style.display = 'none';
   }
 
@@ -1558,6 +1582,85 @@
     } catch (error) {
       await showServerOrMediaError(video, 'Failed to recover playback', error);
     }
+  }
+
+  // Loads the source anew at a time (a decode error leaves the element unusable)
+  function restartAt(video, time, play) {
+    const state = playerStates.get(video);
+    const url = state.currentPlaybackUrl;
+    state.currentPlaybackUrl = '';
+    state.damagedAt = null;
+    if (!state.hlsInstance) {
+      video.load();
+    }
+    return attachPlaybackSource(video, url, play, time);
+  }
+
+  function nextSegmentStart(video) {
+    const state = playerStates.get(video);
+    return state.hlsInstance
+      ? state.segmentStarts.find((start) => start > state.damagedAt + 0.1)
+      : state.damagedAt + 10;
+  }
+
+  // Later segments are loaded but playback is stuck here: the file has a hole.
+  // hls.js jumps small ones by itself, so give it a moment.
+  function checkForHole(video) {
+    const state = playerStates.get(video);
+    const time = video.currentTime;
+    const stuck = () => state.damagedAt === null && video.readyState < 3
+      && state.lastBufferedStart !== null && state.lastBufferedStart > time && Math.abs(video.currentTime - time) < 0.5;
+    if (!stuck()) {
+      return;
+    }
+    clearTimeout(state.holeTimer);
+    state.holeTimer = setTimeout(() => {
+      if (!stuck()) {
+        return;
+      }
+      state.damagedAt = time;
+      const { buffered } = video;
+      const starts = Array.from({ length: buffered.length }, (_, i) => buffered.start(i));
+      const next = starts.find((start) => start > time);
+      handleDamage(video, next === undefined ? undefined : next + 0.05);
+    }, 1500);
+  }
+
+  // Playback reached state.damagedAt: pause and ask. Once confirmed, goes on from segment
+  // to segment without asking again until the video plays.
+  function handleDamage(video, next = nextSegmentStart(video)) {
+    const state = playerStates.get(video);
+    const from = state.damagedAt;
+    if (next === undefined || next >= (state.totalDuration || Infinity)) {
+      video.pause();
+      setError(video, 'The rest of the video is damaged.');
+      return;
+    }
+    const skip = () => {
+      state.skippedTo = next;
+      return restartAt(video, next, true);
+    };
+    if (state.skippedTo !== null && Math.abs(from - state.skippedTo) < 3) {
+      skip();
+      return;
+    }
+    video.pause();
+    setError(video, 'Video is damaged. Skip over damaged part?', { label: 'Skip', run: skip });
+  }
+
+  // The browser could not decode the video: try the same spot once more (its
+  // decoder can fail on a good file too), then treat it as damaged
+  function handleDecodeError(video, wasPlaying) {
+    const state = playerStates.get(video);
+    const time = video.currentTime;
+    const skipping = state.skippedTo !== null && Math.abs(time - state.skippedTo) < 3;
+    if (!skipping && (state.decodeErrorAt === null || Math.abs(time - state.decodeErrorAt) >= 3)) {
+      state.decodeErrorAt = time;
+      restartAt(video, time, wasPlaying);
+      return;
+    }
+    state.damagedAt = time;
+    handleDamage(video);
   }
 
   async function isFileReachable(video) {
@@ -1953,6 +2056,12 @@
     const state = playerStates.get(video);
     const targetTime = parseFloat(value);
 
+    // Loading has stopped at a damaged part: start again from the new position
+    if (state && state.damagedAt !== null) {
+      state.pendingSeekTarget = null;
+      restartAt(video, targetTime, wasPlaying);
+      return;
+    }
     if (state) {
       state.pendingSeekContext = { wasPlaying, targetTime };
       state.pendingSeekTarget = null;
@@ -2683,6 +2792,12 @@
       attachInFlightPromise: null,
       attachRequestKey: '',
       attachGeneration: 0,
+      segmentStarts: [],  // playlist times (s)
+      lastBufferedStart: null,  // latest segment loaded since the last seek
+      holeTimer: null,
+      damagedAt: null,  // playback can't go past this time
+      skippedTo: null,
+      decodeErrorAt: null,
       lastAttachErrorAt: 0,
       subtitleOffsetSlider,
       subtitleOffsetValue,
@@ -2897,7 +3012,11 @@
     });
 
     retryButton.addEventListener('click', async () => {
-      await retryPlayback(video);
+      await state.errorAction(video);
+    });
+    // The player's keys (Enter/Space = play/pause) must not see it
+    retryButton.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
     });
 
     audioSelect.addEventListener('change', async () => {
@@ -2968,16 +3087,25 @@
     video.addEventListener('loadedmetadata', () => {
       applySubtitleOffset(video);
     });
+    video.addEventListener('seeking', () => {
+      state.lastBufferedStart = null;
+    });
     video.addEventListener('seeked', () => {
       handleSeekLoadedFrame(video);
     });
     video.addEventListener('error', async () => {
-      const currentState = playerStates.get(video);
-      if (currentState?.hlsInstance) {
+      const decodeError = video.error?.code === MediaError.MEDIA_ERR_DECODE;
+      // The browser has paused it by now, but its pause event is still to come
+      const wasPlaying = state.container.classList.contains('is-playing');
+      if (state.hlsInstance && !decodeError) {
         return;
       }
       if (!(await isFileReachable(video))) {
         leaveForGoneSource(video);
+        return;
+      }
+      if (decodeError) {
+        handleDecodeError(video, wasPlaying);
         return;
       }
       restorePoster(video);
@@ -2996,6 +3124,11 @@
       handleSeekLoadedFrame(video);
     });
     video.addEventListener('waiting', () => {
+      if (state.damagedAt !== null) {
+        handleDamage(video);
+        return;
+      }
+      checkForHole(video);
       setLoading(video, true);
     });
     video.addEventListener('playing', () => {

@@ -1016,7 +1016,7 @@ class HlsStream:
             if n not in self.done:
                 # The viewer's own run first, else one another viewer is already on
                 candidates = sorted(self.runs.items(), key=lambda item: item[0] != viewer)
-                run = next((r for _, r in candidates if r.running and r.covers(n)), None)
+                run = next((r for _, r in candidates if r.running and r.covers(n) and n >= r.position), None)
                 if run is None:
                     self._start(viewer, n)
                     run = self.runs[viewer]
@@ -1036,9 +1036,9 @@ class HlsStream:
                 self._harvest()
                 if n in self.done:
                     return self.done[n]
-                if run is None or not run.running:
-                    # Started at n and exited by itself (a kill gives -9) without it: retrying won't help
-                    if run and run.start == n and run.process.returncode >= 0:
+                if run is None or run.position > n or not run.running:
+                    # Started at n and went past it or exited by itself (a kill gives -9): retrying won't help
+                    if run and run.start == n and (run.position > n or run.process.returncode >= 0):
                         raise HlsSegmentUndecodable(n)
                     return None
                 if time.time() > deadline:
@@ -1092,12 +1092,19 @@ class HlsStream:
             for line in lines[run.harvested:]:
                 path = run.dir / line.split(",", 1)[0]
                 n = int(path.name[4:-3])
-                # Another run was first, or nothing decodable (ffmpeg still lists an empty file)
-                if n in self.done or path.stat().st_size == 0:
+                # Another run was first, or a damaged part (ffmpeg still lists a file)
+                if n in self.done or not self._is_complete(path):
                     path.unlink(missing_ok=True)
                 else:
                     self.done[n] = path
             run.harvested = len(lines)
+
+    def _is_complete(self, path: Path) -> bool:
+        """False if a segment lacks picture or sound: players stall on it.
+        Looks for the MPEG-TS packet headers of video, and of audio (AAC/MP3 or AC-3)."""
+        data = path.read_bytes()
+        return b"\x00\x00\x01\xe0" in data and (
+            self.audio_stream is None or b"\x00\x00\x01\xc0" in data or b"\x00\x00\x01\xbd" in data)
 
     def _stop(self, viewer: str) -> None:
         run = self.runs.get(viewer)
