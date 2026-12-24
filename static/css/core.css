@@ -1097,6 +1097,15 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
     text-overflow: ellipsis;
 }
 
+/* Once it stops, the others fade back; the one pointed at gets its colors again */
+.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item {
+    transition: filter .4s ease;
+}
+
+.media-grid.dice-confetti .media-item:not(.dice-winner, :hover, :focus) {
+    filter: grayscale(1) brightness(.45);
+}
+
 .media-grid.dice-confetti .dice-winner {
     outline: 3px solid var(--accent);
     outline-offset: 8px;
