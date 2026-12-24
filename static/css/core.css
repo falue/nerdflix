@@ -1861,11 +1861,12 @@ body.smart-tv:not(.tv-watch) .video-container {
     font: inherit;
     font-size: 15px;
     cursor: pointer;
-    transition: bottom .2s;
+    transition: bottom .2s, opacity .6s, display .6s allow-discrete;
 }
 
 .allWebPlayer-container > .segment-button[hidden] {
     display: none;
+    opacity: 0;
 }
 
 .allWebPlayer-container > .segment-button:is(:hover, :focus) {

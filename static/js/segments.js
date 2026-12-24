@@ -1,6 +1,8 @@
 // Intro and credits times (TheIntroDB, stored at the library update) in the player:
 // "Skip intro" button or automatic skip, and the action chosen for the credits.
 const Segments = {
+    SKIP_INTRO_SECONDS: 8, // of playback, then the button fades away
+
     // segments: {intro: [start, end] | null, credits: start | null} in seconds; on episodes
     // also nextHref (the next episode's page) and firstOfSeason (intro never skipped automatically)
     attach(video, segments) {
@@ -25,6 +27,7 @@ const Segments = {
         observer.observe(container);
         observer.observe(controls);
         let autoSkipped = false;
+        let hideSkipAt = Infinity;
         let inCredits = false;
         let countdown = null;
 
@@ -47,7 +50,9 @@ const Segments = {
                 AllWebPlayer.seek(video, intro[1]);
                 return;
             }
-            if (skip) this.show(skip, inIntro);
+            if (!inIntro) hideSkipAt = Infinity;
+            else if (!video.paused) hideSkipAt = Math.min(hideSkipAt, t + this.SKIP_INTRO_SECONDS);
+            if (skip) this.show(skip, inIntro && t < hideSkipAt);
             const credits = action !== 'none' && t >= segments.credits + settings.creditsDelay;
             if (credits === inCredits) return;
             inCredits = credits;
