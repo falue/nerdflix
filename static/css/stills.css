@@ -9,6 +9,11 @@
     color: #fff;
 }
 
+/* No scrollbar of the page underneath */
+html:has(.stills-screensaver) {
+    overflow: hidden;
+}
+
 /* Fills the whole screen, cropping what doesn't fit */
 .stills-screensaver .fireplace {
     position: fixed;
