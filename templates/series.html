@@ -7,9 +7,9 @@
 
 {% block content %}
 {% from 'macros.html' import copy_choice, credits, similar_block, take_along_buttons, tv_play_buttons, watch_actions, handover_button %}
-{% macro episode_card(episode, season, current=False) -%}
+{% macro episode_card(episode, season) -%}
 {% set num = episode.get('episode', 1) %}
-<a href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable{% if current %} current-episode{% endif %}" data-media-id="{{progress_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
+<a id="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}" href="s{{ "%02d"|format(season) }}e{{ "%02d"|format(num) }}.html" class="episode-link focusable" data-media-id="{{progress_id}}-S{{ "%02d"|format(season) }}E{{ "%02d"|format(num) }}">
     {% if episode.get('thumb_url') %}<img src="{{ episode.thumb_url }}" alt="" loading="lazy" class="episode-thumb">{% else %}<div class="episode-thumb"></div>{% endif %}
     <div class="progress-indicator"><div class="progress-bar-item" style="width: 0%"></div></div>
     <div class="media-meta"><span>{% if season == 0 %}Extra{% else %}Episode {{num}}{% endif %}</span><span class="media-status"></span></div>
@@ -21,9 +21,10 @@
     <div class="page-head">
         {% if is_episode_page %}
         <nav class="breadcrumb" aria-label="Breadcrumb">
-            <a href="/media/series/{{media_id|urlencode}}/index.html" class="season-nav-link focusable">{{title}}</a><span>›</span>
-            {% if current_season == 0 %}<span>Extras</span>
-            {% else %}<span>Season {{current_season}}</span><span>›</span><span>Episode {{current_episode}}</span>{% endif %}
+            {% set overview = '/media/series/' ~ media_id|urlencode ~ '/index.html' %}
+            <a href="{{overview}}" class="focusable">{{title}}</a><span>›</span>
+            <a href="{{overview}}#season-{{current_season}}" class="focusable">{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</a><span>›</span>
+            <a href="{{overview}}#s{{ "%02d"|format(current_season) }}e{{ "%02d"|format(current_episode) }}" class="focusable">{% if current_season == 0 %}{{current_episode_title or 'Extra ' ~ current_episode}}{% else %}Episode {{current_episode}}{% endif %}</a>
         </nav>
         <div class="page-title-row">
             <h1 class="page-title">{{current_episode_title or title}}<span id="episode-title"></span></h1>
@@ -119,7 +120,7 @@
 
     {% if is_series_index and episodes_by_season %}
     {% for season, episodes in episodes_by_season.items() %}
-    <section class="page-section">
+    <section class="page-section" id="season-{{season}}">
         <div class="section-head">
             <h2 class="section-title">{% if season == 0 %}Extras{% else %}Season {{season}}{% endif %}</h2>
             {% set away = take_along.seasons.get(season) %}
@@ -135,20 +136,6 @@
         </div>
     </section>
     {% endfor %}
-    {% endif %}
-
-    {% if is_episode_page %}
-    <section class="page-section">
-        <div class="section-head">
-            <h2 class="section-title">{% if current_season == 0 %}Extras{% else %}Season {{current_season}}{% endif %}</h2>
-            <a href="/media/series/{{media_id|urlencode}}/index.html" class="season-nav-link focusable">← Back to overview</a>
-        </div>
-        <div class="episode-grid">
-            {% for episode in current_season_episodes %}
-            {{ episode_card(episode, current_season, episode.get('episode') == current_episode) }}
-            {% endfor %}
-        </div>
-    </section>
     {% endif %}
 
     {{ similar_block(similar_roles, similar_series or similar_movies, 'Viewers also watched') }}
@@ -223,13 +210,6 @@
 
     document.addEventListener('DOMContentLoaded', async function() {
         if (window.UserSettings) await window.UserSettings.whenReady();
-        // Soft-navigate season links
-        document.querySelectorAll('.season-nav-link').forEach(link => {
-            link.addEventListener('click', function() {
-                window.location.href = link.href;
-            });
-        });
-
         if (!window.AllWebPlayer) {
             console.log('AllWebPlayer not found');
             return;

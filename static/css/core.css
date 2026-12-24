@@ -1570,6 +1570,16 @@ details.data-section > summary:hover {
     outline-offset: 6px;
 }
 
+/* Breadcrumb targets: clear of the header, the episode marked */
+.page-section,
+.episode-link {
+    scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+.episode-link:target .episode-title {
+    color: var(--accent);
+}
+
 .episode-thumb {
     display: block;
     width: 100%;
@@ -1665,7 +1675,6 @@ body.hideSpoilers *:focus .spoiler,
 body.hideSpoilers .spoiler:focus,
 body.hideSpoilers .spoiler:hover {
     filter: blur(0px);
-    cursor: none;
 }
 
 .notification {
