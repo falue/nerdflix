@@ -202,24 +202,40 @@ function setupClickOutsideHandler() {
 // ===== SYSTEM FUNCTIONS =====
 
 function rebootSystem() {
-    if (confirm('Are you sure you want to reboot the system? This will stop and restart all services.')) {
-        fetch('/api/reboot', {method: 'POST'})
-            .then(response => response.json())
-            .then(data => {
-                console.log('Reboot initiated:', data);
-                if (window.statusClient) {
-                    window.statusClient.updateStatus({status: 'scanning', message: 'System rebooting...'});
-                }
-                setTimeout(() => {
-                    window.location.reload();
-                }, 5000);
-            })
-            .catch(error => {
-                console.error('Reboot failed:', error);
-                alert('Reboot failed. Please run ./stop.command && ./start.command manually.');
-            });
-    }
-    toggleSettings();
+    if (!confirm('Are you sure you want to reboot the system? This will stop and restart all services.')) return;
+    fetch('/api/reboot', {method: 'POST'})
+        .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
+        .then(() => waitForRestart('Rebooting…'))
+        .catch(() => alert('Reboot failed. Please run ./stop.command && ./start.command manually.'));
+}
+
+// Blocks the page until the services went down and answer again, then reloads it
+function waitForRestart(message) {
+    document.querySelectorAll('video').forEach((video) => video.pause());
+    const overlay = document.createElement('dialog');
+    overlay.className = 'restart-overlay';
+    overlay.innerHTML = '<div class="restart-logo"></div><p></p>';
+    const text = overlay.querySelector('p');
+    text.textContent = message;
+    document.body.append(overlay);
+    overlay.showModal();
+    // No shortcuts, and Esc must not close it
+    window.addEventListener('keydown', (e) => {
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') e.preventDefault();
+    }, true);
+
+    let down = false;
+    setTimeout(() => { text.textContent = 'This takes longer than usual, still waiting…'; }, 60000);
+    (async function check() {
+        const up = await fetch('/api/build-status', {cache: 'no-store'}).then((res) => res.ok, () => false);
+        if (up && down) {
+            location.reload();
+            return;
+        }
+        down ||= !up;
+        setTimeout(check, 1000);
+    })();
 }
 
 function shutdownSystem() {

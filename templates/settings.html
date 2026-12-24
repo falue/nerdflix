@@ -1448,13 +1448,6 @@
             showNotification(res.ok ? 'Cache cleared, library updating' : 'Clearing the cache failed', res.ok ? 'success' : 'error');
         }
         
-        function rebootSystem() {
-            if (!confirm('Are you sure you want to reboot the system? This will stop and restart all services.')) return;
-            fetch('/api/reboot', {method: 'POST'})
-                .then(() => waitForRestart('System rebooting...'))
-                .catch(() => showNotification('Reboot failed. Please run ./stop.command && ./start.command manually.', 'error'));
-        }
-
         // Fetches the newest version; restarts and reloads when there was one
         async function updateApp(button) {
             const label = button.textContent;
@@ -1468,30 +1461,13 @@
                     showNotification('Already the newest version', 'success');
                 } else {
                     showNotification(data.changes.length ? `New: ${data.changes.join(' · ')}` : 'Updated', 'success');
-                    return waitForRestart('Updated, restarting...');
+                    return waitForRestart('Updated, restarting…');
                 }
             } catch (e) {
                 showNotification(`Update failed: ${e.message}`, 'error');
             }
             button.disabled = false;
             button.textContent = label;
-        }
-
-        // Reloads once the services answer again (after they went down)
-        function waitForRestart(message) {
-            statusClient?.updateStatus({status: 'scanning', message});
-            let down = false;
-            const started = Date.now();
-            const check = setInterval(() => {
-                fetch('/settings.html', {method: 'HEAD', cache: 'no-store'})
-                    .then((res) => { if (!res.ok) down = true; else if (down) location.reload(); })
-                    .catch(() => { down = true; })
-                    .finally(() => {
-                        if (Date.now() - started < 60000) return;
-                        clearInterval(check);
-                        showNotification('Restart taking longer than expected. Please refresh manually.', 'error');
-                    });
-            }, 1000);
         }
 
         function shutdownSystem() {

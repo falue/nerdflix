@@ -2294,6 +2294,39 @@ input[type="checkbox"].switch:focus-visible {
     outline-offset: 3px;
 }
 
+/* Reboot or update (waitForRestart in app.js): covers the page until the server is back */
+.restart-overlay {
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    outline: 0;
+    background: var(--bg);
+    color: var(--text-3);
+    cursor: progress;
+}
+
+.restart-overlay[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    align-items: center;
+    justify-content: center;
+}
+
+.restart-logo {
+    width: 240px;
+    height: 53px;
+    background: var(--accent);
+    mask: url('/static/images/logo.png') no-repeat center / contain;
+    animation: restart-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes restart-pulse {
+    from { opacity: .3; }
+}
+
 /* ===== Reusable Modal ===== */
 .nf-modal-backdrop {
     position: fixed;
