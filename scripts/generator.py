@@ -7,6 +7,7 @@ Generates HTML pages from media data using Jinja2 templates
 import os
 import re
 import json
+from collections import Counter
 import shutil
 import unicodedata
 import subprocess
@@ -1228,6 +1229,7 @@ class HTMLGenerator:
         search_parts.extend(_names(getattr(metadata, 'production_countries', []) if metadata else []))
         search_parts.extend(_names(getattr(metadata, 'countries', []) if metadata else []))
         search_parts.extend(_names(getattr(metadata, 'studios', []) if metadata else []))
+        search_parts.append(getattr(metadata, 'collection', None) or '')
         search_text = " ".join([p for p in search_parts if p]).lower()
 
         # A folder with several films (matched to one of them or not): the folders "Split into folders" makes
@@ -1290,6 +1292,7 @@ class HTMLGenerator:
             'imdb_id': getattr(metadata, 'imdb_id', None) if metadata else None,
             'aspect_ratio': getattr(metadata, 'aspect_ratio', None) if metadata else None,
             'search_text': search_text,
+            'people': {*cast_names, *crew_names},
             'watched': watched,
             'progress_percent': progress_percent,
             'resume_position': resume_position,
@@ -1447,6 +1450,15 @@ class HTMLGenerator:
                     self.status_callback('idling', {'message': 'Library updated with new info from TMDB',
                                                     'libraryUpdated': True})
 
+    @staticmethod
+    def _search_names(items: List[Dict[str, Any]]) -> List[str]:
+        """Everyone in the library's cast and crew, by number of titles (one directed counts as four)"""
+        titles = Counter()
+        for item in items:
+            titles.update(item['people'])
+            titles.update({person['name']: 3 for person in item['crew_by_job'].get('Director', [])})
+        return sorted(filter(None, titles), key=lambda name: (-titles[name], name))
+
     def _build(self) -> Dict[str, Any]:
         """One build (under self._lock): swaps in the new library."""
         self.build_message = 'Reading the media folders'
@@ -1467,6 +1479,7 @@ class HTMLGenerator:
             'items': {**{(item['type'], copy['id']): item for item in media_data['media_items'] for copy in item['copies']},
                       **{(item['type'], item['id']): item for item in media_data['media_items']}},
             'search_index': json.dumps({item['id']: item['search_text'] for item in media_data['media_items']}),
+            'search_names': json.dumps(self._search_names(media_data['media_items'])),
             'version': str(int(time.time())),  # cache-busting for static assets
             'pages': {},                        # rendered HTML per path
         }

@@ -52,6 +52,13 @@
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
+                        <label for="osk">On-screen keyboard in TV mode</label>
+                        <small class="setting-help">For this device. Opens when you click a text field or press OK on it, for a mouse or the arrow keys of a remote. QWERTZ if the browser's language is German, else QWERTY.</small>
+                    </div>
+                    <input type="checkbox" id="osk" class="switch focusable" onchange="localStorage.setItem(Osk.KEY, this.checked ? '1' : '0')">
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
                         <label for="displaySimilar">Show similar titles</label>
                         <small class="setting-help">"From director …" and "Viewers also watched" lists on movie and series pages. Which crew jobs appear there is set under Crew roles.</small>
                     </div>
@@ -804,6 +811,7 @@
             document.getElementById('libraryName').value = settings.libraryName;
             document.getElementById('tvDetection').value = settings.tvDetection;
             document.getElementById('tvCols').value = localStorage.getItem(TvMode.COLS_KEY) || TvMode.DEFAULT_COLS;
+            document.getElementById('osk').checked = localStorage.getItem(Osk.KEY) === '1';
             document.getElementById('displaySimilar').checked = !!settings.displaySimilar;
             document.getElementById('blurSpoilers').checked = !!settings.blurSpoilers;
             document.getElementById('preferOriginalLanguage').checked = !!settings.preferOriginalLanguage;

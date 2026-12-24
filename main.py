@@ -192,6 +192,14 @@ class MediaLibraryApp:
                 abort(503)
             return Response(library['search_index'], mimetype='application/json')
 
+        @self.app.route('/api/search-names')
+        def search_names():
+            """Cast and crew names for the on-screen keyboard, most prominent first"""
+            library = self.generator.library
+            if library is None:
+                abort(503)
+            return Response(library['search_names'], mimetype='application/json')
+
         # Files pages may load from a source: videos, subtitles, images (nothing else on that disk)
         media_suffixes = {*self.config['video_formats'], *self.config['subtitle_formats'], 'jpg', 'jpeg', 'png', 'webp'}
 

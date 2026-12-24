@@ -409,11 +409,11 @@
 function filterCrew(search) {
     const crewList = document.getElementById('crew-list');
     const crewItems = crewList.getElementsByTagName('a');
-    const query = search.toLowerCase();
+    const query = foldText(search);
 
     for (let item of crewItems) {
-        const name = item.dataset.name;
-        const job = item.dataset.job;
+        const name = foldText(item.dataset.name);
+        const job = foldText(item.dataset.job);
         const matches = name.includes(query) || job.includes(query);
         item.style.display = matches ? '' : 'none';
     }
@@ -422,11 +422,11 @@ function filterCrew(search) {
 function filterCast(search) {
     const castList = document.getElementById('cast-list');
     const castItems = castList.getElementsByTagName('a');
-    const query = search.toLowerCase();
+    const query = foldText(search);
 
     for (let item of castItems) {
-        const name = item.dataset.name;
-        const role = item.dataset.role;
+        const name = foldText(item.dataset.name);
+        const role = foldText(item.dataset.role);
         const matches = name.includes(query) || role.includes(query);
         item.style.display = matches ? '' : 'none';
     }

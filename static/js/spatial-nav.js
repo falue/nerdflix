@@ -65,6 +65,13 @@ document.addEventListener('DOMContentLoaded', () => {
             restrict: 'self-first',
         });
         
+        // Dialogs keep the focus (a dropdown keeps its own arrow keys)
+        SpatialNavigation.add('dialog', {
+            selector: '.nf-modal .focusable:not(select)',
+            straightOnly: false,
+            restrict: 'self-only',
+        });
+        
         // Make elements focusable
         SpatialNavigation.makeFocusable();
         
@@ -162,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Handle Enter key activation
         document.addEventListener('sn:enter-down', (e) => {
+            if (e.target.closest('.nf-modal')) return;  // the browser's own Enter does it
             console.log('Enter key pressed on:', e.target, e.target.tagName);
             activateElement(e.target);
         });

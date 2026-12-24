@@ -872,7 +872,7 @@
     // Check if focused element is an input field and block left/right navigation
     if (currentFocusedElement && 
         currentFocusedElement.tagName === 'INPUT' && 
-        currentFocusedElement.type === 'text' &&
+        (currentFocusedElement.type === 'text' || currentFocusedElement.type === 'search') &&
         (direction === 'left' || direction === 'right')) {
       // Allow left/right arrows to work normally in text inputs
       // ..if the cursor is not at the first position

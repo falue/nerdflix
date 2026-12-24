@@ -8,13 +8,24 @@
 // Filter selects above the grid, by their name (also the URL parameter)
 const FILTER_NAMES = ['type', 'genre', 'year', 'watched', 'source'];
 
+// Search text: lowercase and without accents ("Almodóvar" is found by "almodovar")
+const PLAIN_LETTERS = { ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe' };
+function foldText(text) {
+    return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[øłđßæœ]/g, (c) => PLAIN_LETTERS[c]);
+}
+
+function escapeRegExp(text) {
+    return text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+}
+
 class MediaLibrary {
     constructor() {
         this.currentMedia = null;
         this.video = null;
         this.lastRandomUnwatched = null; // Track last random selection
-        this.cardInfo = new Map();      // card element -> { title, search } (lowercase)
+        this.cardInfo = new Map();      // card element -> { title, alt, search } (foldText)
         this.orderDirty = false;        // cards are not in their original order
+        this.searchDebounce = null;     // timer: filters once typing pauses
         this.searchLoaded = false;      // search-index.json applied to cardInfo
         this.searchReady = Promise.resolve();
         // console.log('MediaLibrary initialized');
@@ -43,8 +54,8 @@ class MediaLibrary {
                 item.dataset.origIndex = String(index);
             }
             this.cardInfo.set(item, {
-                title: (item.querySelector('.media-title')?.getAttribute('title') || '').toLowerCase(),
-                alt: (item.dataset.altTitle || '').toLowerCase(),  // the other-language title
+                title: foldText(item.querySelector('.media-title')?.getAttribute('title') || ''),
+                alt: foldText(item.dataset.altTitle || ''),  // the other-language title
                 search: '',
             });
             // console.log(`Setting up click for item ${index}: ${item.dataset.mediaId}`);
@@ -287,6 +298,7 @@ class MediaLibrary {
     }
 
     handleSearch() {
+        clearTimeout(this.searchDebounce);  // a second search would move the cards and drop their focus
         const q = (document.querySelector('.search-input')?.value || '').trim();
         this.filterBy(q);
         this.updateClearSearchVisibility(q);
@@ -345,13 +357,12 @@ class MediaLibrary {
                     this.handleSearch();
                 }
             });
-            let searchDebounce = null;
             searchInput.addEventListener('input', (e) => {
                 const val = (e.target.value || '').trim();
                 this.updateClearSearchVisibility(val);
                 // Filter once typing pauses, not on every keystroke
-                clearTimeout(searchDebounce);
-                searchDebounce = setTimeout(() => this.onSearchInput(val), 150);
+                clearTimeout(this.searchDebounce);
+                this.searchDebounce = setTimeout(() => this.onSearchInput(val), 150);
             });
         }
         selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
@@ -526,7 +537,7 @@ class MediaLibrary {
         try {
             const index = await (await fetch(url)).json();
             this.cardInfo.forEach((info, el) => {
-                info.search = (index[el.dataset.folder] || '').toLowerCase();
+                info.search = foldText(index[el.dataset.folder] || '');
             });
         } catch (e) {
             console.warn('Search index unavailable, searching titles only:', e);
@@ -547,7 +558,7 @@ class MediaLibrary {
         const rows = new Map();  // collection -> cards, best ranked collection first
         cards.forEach((card) => {
             const name = card.dataset.collection;
-            if (name?.toLowerCase().includes(query)) rows.set(name, [...(rows.get(name) || []), card]);
+            if (name && foldText(name).includes(query)) rows.set(name, [...(rows.get(name) || []), card]);
         });
         const groups = [...rows].filter(([, films]) => films.length > 1).map(([name, films]) =>
             [name, films.sort((a, b) => a.dataset.release.localeCompare(b.dataset.release)), 'Collection']);
@@ -646,7 +657,7 @@ class MediaLibrary {
         if (mediaGrid) {
             mediaGrid.classList.remove('wheel-of-the-worst', 'dice-confetti');
         }
-        const query = (q || '').toLowerCase();
+        const query = foldText(q || '');
         // A ranked search orders all visible cards itself; anything else
         // starts from the original (alphabetic) order.
         if (query) this.removeEpisodeClones();
@@ -695,7 +706,7 @@ class MediaLibrary {
                 const altMatch = itemAlt.includes(query);
                 const searchMatch = itemSearch.includes(query);
                 // A film of a matching collection joins its row (addResultGroups)
-                ok = titleMatch || altMatch || searchMatch || !!item.dataset.collection?.toLowerCase().includes(query);
+                ok = titleMatch || altMatch || searchMatch || foldText(item.dataset.collection || '').includes(query);
                 item.dataset.match = titleMatch ? 'title' : altMatch ? 'alt' : '';
                 if (ok) {
                     // Shown titles starting with the query first, then other-language titles
@@ -705,7 +716,7 @@ class MediaLibrary {
                     if (titleMatch) {
                         score += 1000; // Base score for title match
                         // Bonus for exact word match (word boundary)
-                        const wordRegex = new RegExp(`\\b${query}\\b`, 'i');
+                        const wordRegex = new RegExp(`\\b${escapeRegExp(query)}\\b`);
                         if (wordRegex.test(itemTitle)) {
                             score += 500;
                         }
@@ -1028,7 +1039,7 @@ class MediaLibrary {
     
     getFilterValues() {
         return {
-            query: (document.querySelector('.search-input')?.value || '').trim().toLowerCase(),
+            query: foldText((document.querySelector('.search-input')?.value || '').trim()),
             ...this.selectedFilters(),
         };
     }

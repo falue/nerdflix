@@ -1789,6 +1789,86 @@ body.smart-tv > main {
     display: none;
 }
 
+/* On-screen keyboard (osk.js) */
+.osk {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 100000;  /* above dialogs */
+    padding: 10px max(12px, calc(50vw - 640px));
+    background: var(--surface);
+    border-top: 1px solid var(--line-2);
+    user-select: none;
+}
+
+.osk.above-header {
+    bottom: var(--header-h);
+}
+
+.osk-row {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-auto-rows: clamp(44px, 7vh, 84px);
+}
+
+.osk-names[hidden] {
+    display: none;
+}
+
+.osk-names {
+    height: clamp(40px, 5.5vh, 64px);  /* also when empty: the keys never move */
+    grid-auto-rows: 100%;
+}
+
+/* The gaps are borders, so a click between two keys still hits one */
+.osk button {
+    overflow: hidden;
+    border: 3px solid transparent;
+    border-radius: 11px;
+    background: var(--line-2) padding-box;
+    color: var(--text-strong);
+    font: 600 clamp(18px, 2.4vh, 30px) 'Inter', system-ui, sans-serif;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.osk .osk-names button {
+    font-size: clamp(15px, 1.8vh, 22px);
+}
+
+.osk button.is-likely {
+    background-color: color-mix(in srgb, var(--accent) 35%, var(--line-2));
+}
+
+.osk button.is-dim {
+    background-color: var(--surface-2);
+    color: var(--faint);
+}
+
+.osk button.is-on {
+    background-color: var(--text-2);
+    color: var(--bg);
+}
+
+.osk button.is-at {
+    background-color: var(--accent);
+    color: var(--bg);
+}
+
+/* What the keyboard would cover stays reachable */
+.osk-open > main {
+    padding-bottom: calc(var(--osk-h) + var(--header-h));
+}
+
+.osk-open .nf-modal-backdrop {
+    align-items: flex-start;
+    padding: 2vh 0 var(--osk-h);
+}
+
+.osk-open .nf-modal {
+    max-height: 100%;
+}
+
 /* Info: the title page without the player, every section open */
 body.smart-tv:not(.tv-watch) .video-container {
     display: none;
