@@ -118,6 +118,7 @@ KEYFRAME_CACHE_DIR = BASE_DIR / "cache" / "keyframes"
 STILL_CACHE_DIR = Path("/tmp/transcode_stills")
 STILL_CACHE_DIR.mkdir(exist_ok=True)
 
+TRACK_END_TOLERANCE_SECONDS = 0.5  # a track ending this much before the others still counts as complete
 HLS_SEGMENT_SECONDS = 4          # target segment length (copy mode: at least this, cut on keyframes)
 HLS_MAX_STREAMS = 4              # least recently used stream is dropped beyond this
 HLS_IDLE_TTL_SECONDS = 1800      # drop a stream nobody requested for this long
@@ -264,6 +265,40 @@ def _run_ffprobe_cached(filepath: str, size: int, mtime_ns: int) -> dict:
         return json.loads(result.stdout)
     except json.JSONDecodeError as e:
         raise RuntimeError(f"Invalid ffprobe JSON: {e}") from e
+
+
+def stream_end(filepath: Path, probe: dict, stream: dict) -> float:
+    """Time of a stream's last packet; cached until the file changes."""
+    st = filepath.stat()
+    fmt = probe["format"]
+    return _stream_end_cached(str(filepath), st.st_size, st.st_mtime_ns, stream["index"],
+                              float(fmt.get("start_time") or 0), float(fmt["duration"]))
+
+
+@functools.lru_cache(maxsize=128)
+def _stream_end_cached(filepath: str, size: int, mtime_ns: int, index: int, start: float, duration: float) -> float:
+    # Nearly always found in the last second; else look further back, then everywhere
+    for tail in (1, 120, duration):
+        # No -select_streams: with it ffprobe can take 10+ s to seek in an MKV
+        result = subprocess.run(
+            [FFPROBE_BIN, "-v", "error", "-read_intervals", f"{start + max(0.0, duration - tail):.3f}",
+             "-show_entries", "packet=stream_index,pts_time", "-of", "csv=p=0", filepath],
+            capture_output=True, text=True,
+        )
+        packets = (line.split(",") for line in result.stdout.splitlines())
+        times = [float(p[1]) for p in packets if p[0] == str(index) and p[1] != "N/A"]
+        if times:
+            return max(times) - start
+    return duration
+
+
+def playable_duration(filepath: Path, probe: dict) -> float:
+    """The file's duration, or where its picture ends if that is earlier: players
+    wait forever for frames that never come."""
+    duration = float(probe["format"]["duration"])
+    video_stream = get_first_stream(probe, "video")
+    video_end = stream_end(filepath, probe, video_stream) if video_stream else duration
+    return video_end if video_end < duration - TRACK_END_TOLERANCE_SECONDS else duration
 
 
 def ffmpeg_supports_subtitles_filter() -> bool:
@@ -507,11 +542,20 @@ def build_audio_args(audio_stream: Optional[dict], copy_codecs: frozenset) -> li
     return ["-c:a", DEFAULT_AUDIO_CODEC, "-ch_layout", layout, "-b:a", str(count * AAC_BITRATE_PER_CHANNEL)]
 
 
+def audio_ends_early(filepath: Path, probe: dict, audio_stream: Optional[dict]) -> bool:
+    """True when the track stops before the picture does. HLS then pads it with silence:
+    players stall where one of the two runs out."""
+    return bool(audio_stream) and (
+        stream_end(filepath, probe, audio_stream) < playable_duration(filepath, probe) - TRACK_END_TOLERANCE_SECONDS)
+
+
 def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset) -> dict:
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
     copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY)
+    if mode != "direct" and audio_ends_early(filepath, probe, selected_audio_stream):
+        copy_audio_codecs = frozenset()  # padding needs a re-encode
     audio_args = build_audio_args(selected_audio_stream, copy_audio_codecs)
     audio_untouched = mode == "direct" or audio_args[1] == "copy"
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, selected_audio_stream)
@@ -922,10 +966,17 @@ class HlsStream:
         self.quality = quality
         audio_streams = get_audio_streams(probe)
         self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
-        self.audio_args = build_audio_args(self.audio_stream, copy_audio_codecs)
+        self.pad_audio = audio_ends_early(filepath, probe, self.audio_stream)
+        self.audio_args = build_audio_args(self.audio_stream, frozenset() if self.pad_audio else copy_audio_codecs)
         keyframes = load_keyframes(filepath) if can_copy_video(probe, quality) else None
-        self.bounds = segment_bounds(float(probe["format"]["duration"]), keyframes and [pts for pts, _ in keyframes])
+        self.bounds = segment_bounds(playable_duration(filepath, probe), keyframes and [pts for pts, _ in keyframes])
         self.keyframe_dts = None if keyframes is None else {pts: dts for pts, dts in keyframes}  # copy mode only
+        # Padding outruns the video copy, which would put all silence into the run's first
+        # segments: from this segment on (none has sound left) every segment is its own run
+        self.silent_from = self.segment_count
+        if self.pad_audio:
+            audio_end = stream_end(filepath, probe, self.audio_stream)
+            self.silent_from = next((n for n, t in enumerate(self.bounds[:-1]) if t >= audio_end), self.segment_count)
         self.out_dir = HLS_CACHE_DIR / stream_id
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.done: dict[int, Path] = {}  # finished segment -> its file
@@ -1067,14 +1118,14 @@ class HlsStream:
         self._stop(viewer)
         starts = {r.start for r in self.runs.values() if r.running}
         end = n + 1
-        while end < self.segment_count and end not in self.done and end not in starts:
+        while end < min(self.segment_count, self.silent_from) and end not in self.done and end not in starts:
             end += 1
         self.runs[viewer] = HlsRun(self, n, end)
 
     def _cut(self, n: int) -> float:
         """File time where segment n starts. Copy mode: just before its keyframe's DTS,
         where the segment muxer cuts inside a run, so separate runs join without overlap."""
-        if n == 0 or self.keyframe_dts is None:
+        if n in (0, self.segment_count) or self.keyframe_dts is None:
             return self.bounds[n]
         return self.keyframe_dts[self.bounds[n]] - 1e-6
 
@@ -1082,11 +1133,13 @@ class HlsStream:
         """ffmpeg run producing segments n .. end-1."""
         start = self.bounds[n]
         pre = self._cut(n)
+        output_args = []
         if self.keyframe_dts is not None:
             # Output -ss drops every packet before the cut: the leading non-keyframes
             # and the audio the previous segment already holds.
             if pre > 0:
-                input_args = ["-ss", f"{pre:.6f}", "-copyts", "-fflags", "+genpts", "-i", str(self.filepath), "-ss", f"{pre:.6f}"]
+                input_args = ["-ss", f"{pre:.6f}", "-copyts", "-fflags", "+genpts", "-i", str(self.filepath)]
+                output_args = ["-ss", f"{pre:.6f}"]
             else:  # from the top a trim would drop the first keyframe (negative DTS)
                 input_args = ["-fflags", "+genpts", "-i", str(self.filepath)]
             video_args = ["-c:v", "copy"]
@@ -1095,7 +1148,8 @@ class HlsStream:
             if pre > 0:  # "-ss 0" can fail on AVI and start decoding on a non-keyframe (grey first frames)
                 # Input -ss trims only decoded streams; copied audio would start at the
                 # previous index point, seconds early. Output -ss 0 drops those packets.
-                input_args = ["-ss", f"{pre:.6f}", *input_args, "-ss", "0"]
+                input_args = ["-ss", f"{pre:.6f}", *input_args]
+                output_args = ["-ss", "0"]
             video_stream = get_first_stream(self.probe, "video")
             video_args = [
                 *build_video_encoder_args(self.probe, video_stream, self.audio_stream, self.quality),
@@ -1103,13 +1157,14 @@ class HlsStream:
                 "-vf", build_video_filter(video_stream),
             ]
 
+        if self.pad_audio:
+            output_args += ["-af", "apad"]  # silence until -t
         cmd = [
-            FFMPEG_BIN, "-hide_banner", "-loglevel", "warning", *input_args,
+            FFMPEG_BIN, "-hide_banner", "-loglevel", "warning", *input_args, *output_args,
             "-map", "0:v:0", "-map", f"0:a:{self.audio_index}?", "-sn", "-dn",
             *video_args, *self.audio_args,
         ]
-        if end < self.segment_count:
-            cmd += ["-t", f"{self._cut(end) - pre:.6f}"]
+        cmd += ["-t", f"{self._cut(end) - pre:.6f}"]
         # Cut times count from the first video frame (= start); the offset puts
         # timestamps back on the file timeline so separate runs line up seamlessly.
         cuts = ",".join(f"{b - start:.6f}" for b in self.bounds[n + 1:end])
