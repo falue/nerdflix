@@ -44,7 +44,7 @@
                 <div class="setting-row">
                     <div class="setting-text">
                         <label for="tvCols">Posters per row in TV mode</label>
-                        <small class="setting-help">For this device; also under Filters in TV mode.</small>
+                        <small class="setting-help">For this device.</small>
                     </div>
                     <select id="tvCols" class="setting-input focusable" onchange="TvMode.setCols(Number(this.value))">
                         {% for n in [8, 10, 12, 16] %}<option value="{{n}}">{{n}}</option>{% endfor %}

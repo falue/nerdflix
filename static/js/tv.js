@@ -2,7 +2,8 @@
 // or the caption open the title page (Info). Watch is the title page with #play:
 // the player fills the screen. Back walks the browser history.
 const TvMode = {
-    DEFAULT_COLS: 12,       // posters per row; the choices are the .tv-cols buttons
+    COLS: [8, 10, 12, 16],  // posters per row, as in settings.html
+    DEFAULT_COLS: 12,
     HOLD_MS: 600,           // holding OK this long opens Info
     COLS_KEY: 'nerdflix:tvCols',
     FOCUS_KEY: 'nerdflix:tvFocus',
@@ -46,13 +47,11 @@ const TvMode = {
         document.body.dataset.tvCols = n;
         document.body.style.setProperty('--tv-cols', n);
         localStorage.setItem(this.COLS_KEY, n);
-        document.querySelectorAll('.tv-cols button').forEach((b) => b.classList.toggle('active', Number(b.value) === n));
     },
 
     stepCols(delta) {
-        const cols = [...document.querySelectorAll('.tv-cols button')].map((b) => Number(b.value));
-        const i = cols.indexOf(Number(document.body.dataset.tvCols)) + delta;
-        if (i >= 0 && i < cols.length) this.setCols(cols[i]);
+        const n = this.COLS[this.COLS.indexOf(Number(document.body.dataset.tvCols)) + delta];
+        if (n) this.setCols(n);
     },
 
     async restoreFocus() {

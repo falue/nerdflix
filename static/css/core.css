@@ -1780,23 +1780,6 @@ body.smart-tv > main {
     font-weight: 600;
 }
 
-.tv-cols {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-}
-
-.tv-cols .btn {
-    height: 40px;
-    padding: 0 14px;
-}
-
-.tv-cols .btn.active {
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
 .smart-tv .media-grid:not(.library-view, .wheel-of-the-worst, .dice-confetti) {
     grid-template-columns: repeat(var(--tv-cols), minmax(0, 1fr));
     gap: 32px 20px;

@@ -60,13 +60,6 @@
             <span>&times;</span>
             <span>Clear Filters</span>
         </button>
-
-        <div class="tv-cols tv-only" role="group" aria-label="Posters per row">
-            <span class="muted">Posters per row</span>
-            {% for n in [8, 10, 12, 16] %}
-            <button class="btn focusable" type="button" value="{{n}}" onclick="TvMode.setCols({{n}})">{{n}}</button>
-            {% endfor %}
-        </div>
     </div>
 
     <div class="filters letters">
