@@ -1178,6 +1178,34 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
     transform-origin: center calc(var(--w) * .75);
 }
 
+/* showWorstLogo in core.js */
+.worst-logo {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    text-align: center;
+    text-transform: uppercase;
+    font: 700 min(11vw, 170px)/1 'Oswald', sans-serif;
+    color: var(--accent);
+    text-shadow: 0 6px 40px #000;
+    filter: drop-shadow(0 6px 30px #000);
+    animation: worstLogo 2.6s both;
+}
+
+.worst-logo object {
+    width: min(80vw, 1400px);
+}
+
+@keyframes worstLogo {
+    0% { opacity: 0; transform: scale(.1) rotate(-20deg); }
+    15% { opacity: 1; transform: scale(1.1) rotate(2deg); }
+    22%, 80% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: scale(1.4); }
+}
+
 @keyframes diceSpin {
     from { transform: rotate(var(--spin)); }
 }

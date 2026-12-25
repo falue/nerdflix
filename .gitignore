@@ -63,3 +63,6 @@ config_local.yaml
 # Test files
 test_*
 *.test
+
+# Red Letter Media's logo (dice roll at one star and down): put your own copy here
+static/images/best-of-the-worst.png

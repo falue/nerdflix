@@ -1176,11 +1176,24 @@ class MediaLibrary {
         return true;
     }
 
+    // Rolling among the titles with one star and down: the logo over the turning wheel,
+    // its name while the image file is missing (it is not ours, so not in the repository)
+    showWorstLogo() {
+        document.querySelector('.worst-logo')?.remove();
+        const logo = document.createElement('div');
+        logo.className = 'worst-logo';
+        logo.innerHTML = '<object data="/static/images/best-of-the-worst.png" type="image/png">Best of the Worst</object>';
+        logo.addEventListener('animationend', () => logo.remove());
+        document.body.append(logo);
+    }
+
     // Spins a wheel of random titles; one wins in the middle, its neighbors can be picked too
     async rollTheDice() {
         const SLOTS = 26;  // cards that fit around the wheel (its size is in core.css)
         const grid = document.querySelector('.media-grid');
         if (grid?.classList.contains('wheel-of-the-worst')) return;  // still spinning
+        const rating = Number(this.selectedFilters().rating);
+        if (rating < 0 && rating >= -1) this.showWorstLogo();
         const picks = this.diceCandidates();
         if (!picks.length) {
             this.showNotification('No unwatched movies found in current view');
