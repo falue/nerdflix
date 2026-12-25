@@ -92,7 +92,7 @@ media/
     ├── ..
 ```
 
-**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the media API server (`scripts/media_api.py`, port 9090) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT. **Picture salvage** (player settings: low, mid, high) smooths the pixel blocks of badly encoded videos; the media API then transcodes the picture, also for files that would play directly. **Audio offset** (player settings, remembered per file) plays the sound earlier or later: the media API re-encodes the sound, and copies the picture where it can.
+**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the media API server (`scripts/media_api.py`, port 9090) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT. **Picture salvage** (player settings: off, low, mid, high) smooths the pixel blocks of badly encoded videos; the media API then transcodes the picture, also for files that would play directly. **Audio offset** (player settings, remembered per file) plays the sound earlier or later: the media API re-encodes the sound, and copies the picture where it can.
 
 **Best folder names:** Folder name `Movie Name (Year)` - TMDB uses this for matching. Name of the video file does not matter. Remove any additional information like resolution, codec, etc. for best matching.
 

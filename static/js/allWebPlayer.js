@@ -74,7 +74,7 @@
 
   // Picture salvage by the media server, per movie or series: {tmdbId: level}
   const SALVAGE_STORAGE_KEY = 'picture_salvage';
-  const SALVAGE_LEVELS = ['low', 'mid', 'high'];
+  const SALVAGE_LEVELS = ['off', 'low', 'mid', 'high'];
 
   // Audio track chosen per media file: {decoded video path: stream index}
   const AUDIO_TRACK_STORAGE_KEY = 'audio_track';
@@ -2633,7 +2633,7 @@
 
     aspectRatioGroup.append(aspectRatioLabel, aspectRatioSelect, aspectRatioNote);
 
-    // Picture salvage: a click on the active button switches it off
+    // Picture salvage
     const salvageGroup = document.createElement('div');
     salvageGroup.className = 'salvageGroup';
 
@@ -3056,16 +3056,17 @@
 
     const markSalvageLevel = () => {
       [...salvageButtons.children].forEach((button) => {
-        button.setAttribute('aria-pressed', String(button.value === state.salvage));
+        button.setAttribute('aria-pressed', String(button.value === (state.salvage ?? 'off')));
       });
     };
     markSalvageLevel();
     salvageButtons.addEventListener('click', async (event) => {
-      const level = event.target.closest('button')?.value;
-      if (!level) {
+      const value = event.target.closest('button')?.value;
+      const level = value === 'off' ? null : value;
+      if (level === undefined || level === state.salvage) {
         return;
       }
-      state.salvage = level === state.salvage ? null : level;
+      state.salvage = level;
       markSalvageLevel();
       if (window.tmdbId) {
         UserSettings.setEntry(SALVAGE_STORAGE_KEY, window.tmdbId, state.salvage);
