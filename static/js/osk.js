@@ -7,6 +7,7 @@ const Osk = {
     KEY: 'nerdflix:osk',
     COLS: 12,               // of the grid (core.css)
     LIKELY: 5,              // highlighted next letters
+    BOUNCE: 150,            // ms: the same key again this soon is the device's doing, not the user's
     TITLE_WEIGHT: 20,       // a title counts as much as this many names for them
     TYPES: ['text', 'search', 'password', 'number'],
     LETTERS: {
@@ -20,6 +21,7 @@ const Osk = {
     typedInto: null,        // field last typed into on a real keyboard: Enter there submits
     rows: [],               // [[{ el, char or action, start, width }]], the names first
     at: { row: 0, col: 0 }, // highlighted key
+    last: {},               // last press { id, time }
     library: null,          // promise of { texts, names, folded, vocabulary } (library search)
 
     get on() { return localStorage.getItem(this.KEY) === '1'; },
@@ -56,7 +58,14 @@ const Osk = {
         // Pressing a key leaves the focus in the field
         this.root.addEventListener('mousedown', (e) => e.preventDefault());
         this.root.addEventListener('mouseover', (e) => this.highlight(e.target.closest('button')));
-        this.root.addEventListener('click', (e) => this.press(this.keyOf(e.target.closest('button')), false));
+        this.root.addEventListener('click', (e) => {
+            const key = this.keyOf(e.target.closest('button'));
+            if (!key) return;
+            const id = key.name ?? key.char ?? key.action;
+            if (this.isBounce(id, e.timeStamp)) return;
+            if (!this.isRepeatable(key)) this.last = { id, time: e.timeStamp };
+            this.press(key, false);
+        });
         document.body.append(this.root);
         this.render();
         this.at = { row: 3, col: 5 };  // G
@@ -172,8 +181,16 @@ const Osk = {
         this.markCurrent();
     },
 
+    isRepeatable: (key) => ['back', 'left', 'right'].includes(key.action),
+
+    // Some mice and remotes send one press several times
+    isBounce(id, time) {
+        if (id !== this.last.id || time - this.last.time >= this.BOUNCE) return false;
+        this.last.time = time;
+        return true;
+    },
+
     press(key, byDpad) {
-        if (!key) return;
         const { input } = this;
         input.focus();
         // Number fields have no cursor to read: typing goes to the end
@@ -243,9 +260,12 @@ const Osk = {
 
     onKeyDown(e) {
         if (e.ctrlKey || e.altKey || e.metaKey || document.querySelector('.stills-screensaver')) return;
-        if (!this.input) {
+        if (e.key === 'Enter' && this.isBounce('Enter', e.timeStamp)) {
+            TvMode.stop(e);
+        } else if (!this.input) {
             if (e.key !== 'Enter' || e.repeat || !this.on || !this.accepts(e.target) || e.target === this.typedInto) return;
             TvMode.stop(e);
+            this.last = { id: 'Enter', time: e.timeStamp };
             this.open(e.target);
             if (e.target.type !== 'number') e.target.setSelectionRange(e.target.value.length, e.target.value.length);
             this.update();
@@ -255,7 +275,9 @@ const Osk = {
         } else if (e.key === 'Enter') {
             TvMode.stop(e);
             const key = this.current();
-            if (!e.repeat || key.action === 'back') this.press(key, true);
+            if (e.repeat && key.action !== 'back') return;
+            if (!this.isRepeatable(key)) this.last = { id: 'Enter', time: e.timeStamp };
+            this.press(key, true);
         } else if (['Escape', 'GoBack', 'BrowserBack'].includes(e.key)) {
             TvMode.stop(e);
             this.close();
