@@ -218,9 +218,17 @@ class MediaLibrary {
         });
     }
 
-    // The filter selects' values ({type, genre, year, watched, source}; '' = any)
+    // The filters' values ({type, genre, year, watched, source}; '' = any)
     selectedFilters() {
-        return Object.fromEntries(FILTER_NAMES.map((name) => [name, document.querySelector(`select[name="${name}"]`)?.value || '']));
+        return Object.fromEntries(FILTER_NAMES.map((name) => [name, document.querySelector(`.filters [name="${name}"]`)?.value || '']));
+    }
+
+    setFilters(valueOf) {
+        FILTER_NAMES.forEach((name) => {
+            const field = document.querySelector(`.filters [name="${name}"]`);
+            if (field) field.value = valueOf(name);
+        });
+        this.showRating();
     }
 
     // Filters the grid by search text `q` and the selects, and puts both in the URL
@@ -287,16 +295,67 @@ class MediaLibrary {
     }
 
     clearFilters() {
-        FILTER_NAMES.forEach((name) => {
-            const select = document.querySelector(`select[name="${name}"]`);
-            if (select) select.value = '';
-        });
+        this.setFilters(() => '');
         this.filterBy((document.querySelector('.search-input')?.value || '').trim());
     }
 
     // TV and desktop with the search in the header: the filters show on demand
     toggleFilters() {
         document.querySelector('.search-section').classList.toggle('filters-open');
+    }
+
+    // ===== Rating filter: the stars and "and up / down" set the field `rating` =====
+
+    initRating() {
+        const slider = document.querySelector('.star-slider');
+        if (!slider) return;
+        const apply = () => {
+            this.readRating();
+            this.handleSearch();
+        };
+        let before;  // value at the press; null once the drag changed it
+        slider.addEventListener('pointerdown', () => { before = slider.value; });
+        slider.addEventListener('input', () => {
+            before = null;
+            apply();
+        });
+        slider.addEventListener('click', () => {
+            if (slider.value !== before) return;
+            slider.value = 0;  // the same star again
+            apply();
+        });
+        document.querySelector('.star-direction').addEventListener('change', apply);
+
+        // Remote and arrow keys pass over the stars; OK switches to changing them and back
+        slider.addEventListener('sn:enter-down', (e) => {
+            e.stopPropagation();  // spatial-nav.js would take the focus away
+            slider.classList.toggle('editing');
+        });
+        slider.addEventListener('blur', () => slider.classList.remove('editing'));
+        slider.addEventListener('sn:willmove', (e) => {
+            const { direction } = e.detail;
+            if (!slider.classList.contains('editing') || !['left', 'right'].includes(direction)) return;
+            e.preventDefault();
+            if (direction === 'left') slider.stepDown();
+            else slider.stepUp();
+            apply();
+        });
+    }
+
+    readRating() {
+        const slider = document.querySelector('.star-slider');
+        const down = document.querySelector('.star-direction').value === 'down';
+        slider.style.setProperty('--stars', slider.value);
+        document.querySelector('.filters [name="rating"]').value = Number(slider.value) * (down ? -1 : 1) || '';
+    }
+
+    showRating() {
+        const slider = document.querySelector('.star-slider');
+        if (!slider) return;
+        const rating = Number(document.querySelector('.filters [name="rating"]').value) || 0;
+        slider.value = Math.abs(rating);
+        document.querySelector('.star-direction').value = rating < 0 ? 'down' : 'up';
+        this.readRating();
     }
 
     // Number of active filters, on the "Filters" button
@@ -313,7 +372,6 @@ class MediaLibrary {
 
     initSearchAndFiltersFromUrl() {
         const searchInput = document.querySelector('.search-input');
-        const selects = FILTER_NAMES.map((name) => document.querySelector(`select[name="${name}"]`)).filter(Boolean);
 
         if (searchInput) {
             searchInput.addEventListener('keydown', (e) => {
@@ -329,7 +387,8 @@ class MediaLibrary {
                 this.searchDebounce = setTimeout(() => this.onSearchInput(val), 150);
             });
         }
-        selects.forEach((select) => select.addEventListener('change', () => this.handleSearch()));
+        document.querySelectorAll('.filters select[name]').forEach((select) => select.addEventListener('change', () => this.handleSearch()));
+        this.initRating();
         // A roll's result stays until a click anywhere but on its cards or the dice, Escape, or
         // Back (the TV remote's too): the winner has its own history entry
         document.addEventListener('click', (e) => {
@@ -364,10 +423,7 @@ class MediaLibrary {
         if (!searchInput) return;  // a page without the grid
         clearTimeout(this.searchDebounce);
         searchInput.value = q;
-        FILTER_NAMES.forEach((name) => {
-            const select = document.querySelector(`select[name="${name}"]`);
-            if (select) select.value = (params.get(name) || '').trim();
-        });
+        this.setFilters((name) => (params.get(name) || '').trim());
         this.updateClearSearchVisibility(q);
         this.updateFilterCount();
         if (params.has('watchlist')) {
@@ -1023,10 +1079,10 @@ class MediaLibrary {
         };
     }
     
-    // limit 4: 4 stars and up, -2.5: under 2.5 stars; titles without a rating never match
+    // limit 4: 4 stars and up, -2.5: 2.5 stars and down; titles without a rating never match
     matchesRating(item, limit) {
         const rating = Number(item.dataset.rating);
-        return rating > 0 && (limit > 0 ? rating >= limit : rating < -limit);
+        return rating > 0 && (limit > 0 ? rating >= limit : rating <= -limit);
     }
 
     itemMatchesFilters(item, filters) {

@@ -696,6 +696,48 @@ body:has(#watchlist-link.active) .take-along-all {
     color: var(--accent);
 }
 
+/* Rating filter: a slider drawn as five stars. Starts a quarter star further left,
+   so that a click on a star's left half gives half of it, on its right half all of it */
+.star-filter {
+    display: flex;
+    height: 40px;
+    padding: 0 16px 0 11px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+}
+
+.star-filter:has(:focus) {
+    border-color: var(--accent);
+}
+
+/* OK pressed: left and right change the stars */
+.star-filter:has(.editing) {
+    box-shadow: 0 0 0 2px var(--accent);
+}
+
+.star-slider {
+    --star: 20px;
+    appearance: none;
+    width: calc(5.25 * var(--star));
+    height: 100%;
+    margin: 0;
+    border-radius: 0;
+    background: linear-gradient(to right, transparent calc(.25 * var(--star)), var(--accent) 0 calc((var(--stars, 0) + .25) * var(--star)), var(--line-2) 0);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z'/%3E%3C/svg%3E") calc(.25 * var(--star)) center / var(--star) repeat-x;
+    cursor: pointer;
+}
+
+.star-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 0;
+    height: 0;
+}
+
+.star-slider::-moz-range-thumb {
+    width: 0;
+    border: 0;
+}
+
 #clear-filters-btn,
 #clear-search-btn {
     height: 40px;
@@ -1511,24 +1553,6 @@ details.data-section > summary:hover {
     background: linear-gradient(to right, var(--accent) calc(var(--stars) * 20%), var(--line-2) 0);
     background-clip: text;
     color: transparent;
-}
-
-/* In the rating filter: five stars in place of the text "★★★½" */
-@supports (appearance: base-select) {
-    .filter-select button {
-        display: contents;
-    }
-
-    .filter-select .stars {
-        font-size: 0;
-    }
-
-    .filter-select .stars::before {
-        content: '★★★★★';
-        font-size: 17px;
-        background: inherit;
-        background-clip: text;
-    }
 }
 
 /* ===== Similar ===== */

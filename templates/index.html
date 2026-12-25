@@ -40,17 +40,14 @@
         </select>
         
         {% if media_items|selectattr('stars')|first %}
-        {# Coloured stars where the browser can (core.css), else the text #}
-        {% macro star_text(stars) %}<span class="stars" style="--stars: {{stars}}">{{'★' * stars|int}}{{'½' if stars % 1}}</span>{% endmacro %}
-        <select name="rating" class="filter-select focusable" aria-label="Rating">
-            <button><selectedcontent></selectedcontent></button>
-            <option value="">All Ratings</option>
-            {% for stars in [4.5, 4, 3.5, 3, 2.5] %}
-            <option value="{{stars}}">{{star_text(stars)}} and up</option>
-            {% endfor %}
-            {% for stars in [3, 2.5, 2] %}
-            <option value="-{{stars}}">Under {{star_text(stars)}}</option>
-            {% endfor %}
+        {# rating: "4" = 4 stars and up, "-4" = 4 and down, set from the two controls (core.js) #}
+        <input type="hidden" name="rating">
+        <div class="star-filter">
+            <input type="range" class="star-slider focusable" min="0" max="5.25" step="0.5" value="0" aria-label="Rating in stars" title="Rating: click or drag; the same star again clears it">
+        </div>
+        <select class="filter-select star-direction focusable" aria-label="Rating and up or down">
+            <option value="up">and up</option>
+            <option value="down">and down</option>
         </select>
         {% endif %}
 
