@@ -1023,7 +1023,7 @@ class MediaLibrary {
         };
     }
     
-    // limit 80: 80% and up, -50: under 50%; titles without a rating never match
+    // limit 4: 4 stars and up, -2.5: under 2.5 stars; titles without a rating never match
     matchesRating(item, limit) {
         const rating = Number(item.dataset.rating);
         return rating > 0 && (limit > 0 ? rating >= limit : rating < -limit);

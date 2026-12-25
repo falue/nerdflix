@@ -24,6 +24,12 @@
                         </div>
                         {% endif %}
 
+                        {% if stars %}
+                        <div>
+                            <span class="detail-label">Rating</span>
+                            <span><span class="stars" role="img" aria-label="{{stars}} of 5 stars" style="--stars: {{stars}}">★★★★★</span></span>
+                        </div>
+                        {% endif %}
                         {% for score in scores %}
                         <div>
                             <span class="detail-label">{{score.name}}</span>

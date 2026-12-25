@@ -1504,6 +1504,15 @@ details.data-section > summary:hover {
     border-radius: 3px;
 }
 
+/* Five stars, the first --stars of them filled (half ones too) */
+.stars {
+    font-size: 1.3em;
+    line-height: 1;
+    background: linear-gradient(to right, var(--accent) calc(var(--stars) * 20%), var(--line-2) 0);
+    background-clip: text;
+    color: transparent;
+}
+
 /* ===== Similar ===== */
 .similar-groups {
     display: grid;

@@ -1506,16 +1506,15 @@ class HTMLGenerator:
     MIN_SCORES = 3  # for a rating: a single vote on one site says nothing
 
     def _attach_scores(self, items: List[Dict]) -> None:
-        """'rating_percent': average of all stored scores (None with too few), for the filter;
-        'scores' for the title page: [{name, percent, text}], the rating first."""
+        """'stars': average of all stored scores in half stars up to 5 (None with too few);
+        'scores', one by one for the title page: [{name, percent, text}]."""
         for item in items:
             stored = self.metadata_manager.scores(item['tmdb_kind'], item['tmdb_id']) if item.get('tmdb_id') else {}
             percents = [value * 100 / self.SCORE_SCALES.get(source, 100) for source, value in stored.items()]
-            rating = round(sum(percents) / len(percents)) if len(percents) >= self.MIN_SCORES else None
-            item['rating_percent'] = rating
+            item['stars'] = int(sum(percents) / len(percents) / 10 + .5) / 2 if len(percents) >= self.MIN_SCORES else None
             values = [(name, stored.get(source), self.SCORE_SCALES.get(source, 100)) for source, name in self.SHOWN_SCORES]
             item['scores'] = [{'name': name, 'percent': value * 100 / top, 'text': f'{value:.0f}%' if top == 100 else f'{value:.1f}/{top}'}
-                              for name, value, top in [('Rating', rating, 100), *values, ('TMDB', item['rating'], 10)] if value]
+                              for name, value, top in [*values, ('TMDB', item['rating'], 10)] if value]
 
     def _fetch_scores(self) -> None:
         """Intake, online part: download missing and outdated scores (needs an MDBList key),
@@ -1762,6 +1761,7 @@ class HTMLGenerator:
             is_series=item.get('is_series', False),
             poster_url=item['poster_url'],
             video_poster_url=item.get('video_poster_url'),
+            stars=item['stars'],
             scores=item['scores'],
             genres=item['genres'],
             description=item['description'],
@@ -1815,6 +1815,7 @@ class HTMLGenerator:
             type=item['type'],
             poster_url=item['poster_url'],
             video_poster_url=item.get('video_poster_url'),
+            stars=item['stars'],
             scores=item['scores'],
             genres=item['genres'],
             description=item['description'],
@@ -1897,6 +1898,7 @@ class HTMLGenerator:
             type=item['type'],
             is_series=item.get('is_series', False),
             poster_url=item['poster_url'],
+            stars=item['stars'],
             scores=item['scores'],
             genres=item['genres'],
             description=item['description'],
