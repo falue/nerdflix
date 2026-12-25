@@ -22,11 +22,11 @@
 		path *.mp4 *.mkv *.avi *.mov *.wmv *.flv *.webm *.m4v *.mpg *.mpeg *.3gp
 	}
 	header @video Accept-Ranges bytes
-	header @video Cache-Control "public, max-age=3600"
 
-	# Serve static files with proper caching
+	# Serve static files with proper caching (main.py sets it for /media/*)
 	@static {
-		path *.css *.js *.jpg *.jpeg *.png *.gif *.ico *.svg *.webp
+		not path /media/*
+		path *.css *.js *.jpg *.jpeg *.png *.gif *.ico *.svg *.webp *.webm
 	}
 	header @static Cache-Control "public, max-age=86400"
 
@@ -65,8 +65,9 @@
 		respond "Not Found" 404
 	}
 
-	# Handle 404s
+	# Handle 404s; browsers must not remember them (e.g. from a restart)
 	handle_errors {
+		header Cache-Control no-store
 		respond "Not Found" 404
 	}
 }
