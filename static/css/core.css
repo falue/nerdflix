@@ -1513,6 +1513,24 @@ details.data-section > summary:hover {
     color: transparent;
 }
 
+/* In the rating filter: five stars in place of the text "★★★½" */
+@supports (appearance: base-select) {
+    .filter-select button {
+        display: contents;
+    }
+
+    .filter-select .stars {
+        font-size: 0;
+    }
+
+    .filter-select .stars::before {
+        content: '★★★★★';
+        font-size: 17px;
+        background: inherit;
+        background-clip: text;
+    }
+}
+
 /* ===== Similar ===== */
 .similar-groups {
     display: grid;

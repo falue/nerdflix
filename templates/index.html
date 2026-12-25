@@ -40,13 +40,16 @@
         </select>
         
         {% if media_items|selectattr('stars')|first %}
+        {# Coloured stars where the browser can (core.css), else the text #}
+        {% macro star_text(stars) %}<span class="stars" style="--stars: {{stars}}">{{'★' * stars|int}}{{'½' if stars % 1}}</span>{% endmacro %}
         <select name="rating" class="filter-select focusable" aria-label="Rating">
+            <button><selectedcontent></selectedcontent></button>
             <option value="">All Ratings</option>
             {% for stars in [4.5, 4, 3.5, 3, 2.5] %}
-            <option value="{{stars}}">{{'★' * stars|int}}{{'½' if stars % 1}} and up</option>
+            <option value="{{stars}}">{{star_text(stars)}} and up</option>
             {% endfor %}
             {% for stars in [3, 2.5, 2] %}
-            <option value="-{{stars}}">Under {{'★' * stars|int}}{{'½' if stars % 1}}</option>
+            <option value="-{{stars}}">Under {{star_text(stars)}}</option>
             {% endfor %}
         </select>
         {% endif %}
