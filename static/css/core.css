@@ -1857,10 +1857,6 @@ body.smart-tv > main {
     cursor: pointer;
 }
 
-.osk .osk-names button {
-    font-size: clamp(15px, 1.8vh, 22px);
-}
-
 .osk button.is-likely {
     background-color: color-mix(in srgb, var(--accent) 35%, var(--line-2));
 }
@@ -1878,6 +1874,19 @@ body.smart-tv > main {
 .osk button.is-at {
     background-color: var(--accent);
     color: var(--bg);
+}
+
+/* Suggested names: text links */
+.osk .osk-names button {
+    background: none;
+    color: var(--text-2);
+    font-size: clamp(15px, 1.8vh, 22px);
+}
+
+.osk .osk-names button.is-at {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
 }
 
 /* What the keyboard would cover stays reachable */
