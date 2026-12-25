@@ -90,16 +90,18 @@ const Osk = {
         const gap = { gap: true };  // the letters start below the 1
         const rows = [
             [{ action: 'close', text: 'Esc', label: 'Close keyboard' }, ...chars('1234567890'), { action: 'back', text: '⌫', label: 'Delete' }],
-            [gap, ...chars(letters[0])],
-            [gap, ...chars(letters[1])],
-            [this.isLibrary ? gap : { action: 'shift', text: '⇧', label: 'Capitals' }, ...chars(letters[2])],
             [
                 { action: 'symbols', text: this.symbols ? 'abc' : '#+=', label: this.symbols ? 'Letters' : 'Symbols' },
-                { char: ' ', text: 'Space', width: 5 },
+                ...chars(letters[0]),
+                { action: 'clear', text: 'Clear' },
+            ],
+            [gap, ...chars(letters[1]), { action: 'enter', text: enter, width: 2 }],
+            [this.isLibrary ? gap : { action: 'shift', text: '⇧', label: 'Capitals' }, ...chars(letters[2])],
+            [
+                gap,
+                { char: ' ', text: 'Space', width: 8 },
                 { action: 'left', text: '◀', label: 'Cursor left' },
                 { action: 'right', text: '▶', label: 'Cursor right' },
-                { action: 'clear', text: 'Clear', width: 2 },
-                { action: 'enter', text: enter, width: 2 },
             ],
         ];
         this.root.replaceChildren(document.createElement('div'));
