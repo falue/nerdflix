@@ -72,14 +72,9 @@
     video.style.setProperty('--aspect-ratio', override ? aspectRatio : '');
   }
 
-  // Picture cleanup by the media server, per movie or series: {tmdbId: value}
-  const CLEANUP_STORAGE_KEY = 'picture_cleanup';
-  const CLEANUP_OPTIONS = [
-    { value: '', label: 'Off' },
-    { value: 'low', label: 'Low' },
-    { value: 'mid', label: 'Mid' },
-    { value: 'high', label: 'High' },
-  ];
+  // Picture salvage by the media server, per movie or series: {tmdbId: level}
+  const SALVAGE_STORAGE_KEY = 'picture_salvage';
+  const SALVAGE_LEVELS = ['low', 'mid', 'high'];
 
   // Audio track chosen per media file: {decoded video path: stream index}
   const AUDIO_TRACK_STORAGE_KEY = 'audio_track';
@@ -323,8 +318,8 @@
     if (Number.isInteger(state.selectedAudioStream) && state.selectedAudioStream >= 0) {
       params.set('audio', String(state.selectedAudioStream));
     }
-    if (state.cleanup) {
-      params.set('clean', state.cleanup);
+    if (state.salvage) {
+      params.set('salvage', state.salvage);
     }
     if (!excludeSubtitles) {
       if (Number.isInteger(state.selectedSubtitleStream) && state.selectedSubtitleStream >= 0) {
@@ -2594,26 +2589,30 @@
 
     aspectRatioGroup.append(aspectRatioLabel, aspectRatioSelect, aspectRatioNote);
 
-    // Picture cleanup group
-    const cleanupGroup = document.createElement('div');
-    cleanupGroup.className = 'cleanupGroup';
+    // Picture salvage: a click on the active button switches it off
+    const salvageGroup = document.createElement('div');
+    salvageGroup.className = 'salvageGroup';
 
-    const cleanupLabel = document.createElement('label');
-    cleanupLabel.textContent = 'Picture cleanup';
+    const salvageLabel = document.createElement('label');
+    salvageLabel.textContent = 'Picture salvage';
 
-    const cleanupSelect = document.createElement('select');
-    cleanupSelect.className = 'cleanupSelect';
-    cleanupSelect.setAttribute('aria-label', 'Picture cleanup');
-    CLEANUP_OPTIONS.forEach((opt) => cleanupSelect.add(new Option(opt.label, opt.value)));
-    cleanupSelect.value = UserSettings.getParsed(CLEANUP_STORAGE_KEY)?.[window.tmdbId] || '';
+    const salvageButtons = document.createElement('div');
+    salvageButtons.className = 'segmented';
+    salvageButtons.append(...SALVAGE_LEVELS.map((level) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.value = level;
+      button.textContent = level;
+      return button;
+    }));
 
-    const cleanupNote = document.createElement('small');
-    cleanupNote.className = 'note';
-    cleanupNote.textContent = 'For criminally bad encoded videos: smooths pixel blocks, keeps edges. The video reloads.';
+    const salvageNote = document.createElement('small');
+    salvageNote.className = 'note';
+    salvageNote.textContent = 'For criminally bad encoded videos: smooths pixel blocks, keeps edges. The video reloads.';
 
-    cleanupGroup.append(cleanupLabel, cleanupSelect, cleanupNote);
+    salvageGroup.append(salvageLabel, salvageButtons, salvageNote);
 
-    settingsContainer.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup, cleanupGroup);
+    settingsContainer.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup, salvageGroup);
 
     settingsPanelInner.append(settingsHeader, settingsContainer);
     settingsPanel.appendChild(settingsPanelInner);
@@ -2818,7 +2817,7 @@
       hlsNativeSubtitleUrl: null,
       hlsNativeSubtitleBlobUrl: null,
       hlsQuality: getStoredHlsQuality(),
-      cleanup: cleanupSelect.value,
+      salvage: UserSettings.getParsed(SALVAGE_STORAGE_KEY)?.[window.tmdbId] ?? null,
       qualitySelect,
       note,
       aspectRatioSelect,
@@ -3012,15 +3011,26 @@
       applyAspectRatio(video, next);
     });
 
-    cleanupSelect.addEventListener('change', async () => {
-      state.cleanup = cleanupSelect.value;
+    const markSalvageLevel = () => {
+      [...salvageButtons.children].forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.value === state.salvage));
+      });
+    };
+    markSalvageLevel();
+    salvageButtons.addEventListener('click', async (event) => {
+      const level = event.target.closest('button')?.value;
+      if (!level) {
+        return;
+      }
+      state.salvage = level === state.salvage ? null : level;
+      markSalvageLevel();
       if (window.tmdbId) {
-        UserSettings.setEntry(CLEANUP_STORAGE_KEY, window.tmdbId, state.cleanup || null);
+        UserSettings.setEntry(SALVAGE_STORAGE_KEY, window.tmdbId, state.salvage);
       }
       try {
         await refreshPlaybackState(video, true);
       } catch (error) {
-        console.error('Failed to switch picture cleanup:', error);
+        console.error('Failed to switch picture salvage:', error);
       }
     });
 

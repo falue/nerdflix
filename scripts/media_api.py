@@ -142,9 +142,9 @@ HLS_QUALITY_PRESETS = {
 DEFAULT_HLS_QUALITY = "auto"
 
 
-# Picture cleanup for badly encoded videos (?clean=): deblock, denoise, deband, then
+# Picture salvage for badly encoded videos (?salvage=): deblock, denoise, deband, then
 # scale up, sharpen and add grain. fspp looks better, but is too slow above DVD size.
-CLEANUP_FILTERS = {
+SALVAGE_FILTERS = {
     "low": {
         "fspp": "fspp=quality=4:qp=5",
         "deblock": "deblock=filter=weak:block=8:alpha=0.06:beta=0.04:gamma=0.04:delta=0.04",
@@ -164,13 +164,13 @@ CLEANUP_FILTERS = {
         "finish": "cas=0.4,noise=c0s=6:c0f=t",
     },
 }
-CLEANUP_FSPP_MAX_PIXELS = 720 * 576
-CLEANUP_SIZE = (1920, 1080)  # the cleaned picture is scaled to fit this
-CLEANUP_SCALE = "scale={}:{}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos".format(*CLEANUP_SIZE)
+SALVAGE_FSPP_MAX_PIXELS = 720 * 576
+SALVAGE_SIZE = (1920, 1080)  # the salvaged picture is scaled to fit this
+SALVAGE_SCALE = "scale={}:{}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos".format(*SALVAGE_SIZE)
 
 
-def normalize_cleanup(value: Optional[str]) -> str:
-    return value if value in CLEANUP_FILTERS else ""
+def normalize_salvage(value: Optional[str]) -> str:
+    return value if value in SALVAGE_FILTERS else ""
 
 
 def normalize_hls_quality(value: Optional[str]) -> str:
@@ -524,15 +524,15 @@ def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_s
     return bitrate, maxrate, bufsize
 
 
-def can_copy_video(probe: dict, quality: str, cleanup: str = "") -> bool:
+def can_copy_video(probe: dict, quality: str, salvage: str = "") -> bool:
     """True when HLS can pass the video through untouched: progressive 8-bit
     H.264 with square pixels, a file timeline starting at 0 (keyframe times
     are used as seek targets), and the user picked neither a re-encoding quality nor
-    picture cleanup."""
+    picture salvage."""
     video_stream = get_first_stream(probe, "video") or {}
     start_time = parse_optional_float((probe.get("format") or {}).get("start_time")) or 0.0
     return (
-        not cleanup
+        not salvage
         and normalize_hls_quality(quality) in {"auto", "source"}
         and normalize_codec_name(video_stream.get("codec_name")) == "h264"
         and video_stream.get("pix_fmt") in {"yuv420p", "yuvj420p"}
@@ -542,17 +542,17 @@ def can_copy_video(probe: dict, quality: str, cleanup: str = "") -> bool:
     )
 
 
-def cleaned_video_stream(video_stream: Optional[dict]) -> dict:
-    """The video stream with the size it has after picture cleanup."""
+def salvaged_video_stream(video_stream: Optional[dict]) -> dict:
+    """The video stream with the size it has after picture salvage."""
     width, height = get_video_display_dimensions(video_stream)
     if not width or not height:
         return video_stream or {}
-    factor = min(CLEANUP_SIZE[0] / width, CLEANUP_SIZE[1] / height)
+    factor = min(SALVAGE_SIZE[0] / width, SALVAGE_SIZE[1] / height)
     return {**video_stream, "width": int(width * factor), "height": int(height * factor), "sample_aspect_ratio": "1:1"}
 
 
-def build_video_filter(video_stream: Optional[dict], cleanup: str = "") -> str:
-    """Transcode -vf: deinterlace, tone-map HDR to SDR BT.709, picture cleanup, square pixels."""
+def build_video_filter(video_stream: Optional[dict], salvage: str = "") -> str:
+    """Transcode -vf: deinterlace, tone-map HDR to SDR BT.709, picture salvage, square pixels."""
     filters = [DEINTERLACE_FILTER]
     transfer = (video_stream or {}).get("color_transfer")
     if transfer in HDR_TRANSFERS:
@@ -560,15 +560,15 @@ def build_video_filter(video_stream: Optional[dict], cleanup: str = "") -> str:
             f"zscale=tin={transfer}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,"
             "zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
         )
-    if not cleanup:
+    if not salvage:
         return ",".join([*filters, DESAR_FILTER])
-    chain = CLEANUP_FILTERS[cleanup]
+    chain = SALVAGE_FILTERS[salvage]
     width, height = get_video_dimensions(video_stream)
     pixels = (width or 0) * (height or 0)
-    if pixels > CLEANUP_SIZE[0] * CLEANUP_SIZE[1]:  # too slow at full size
-        filters += [DESAR_FILTER, CLEANUP_SCALE]
-    filters += [chain["fspp" if pixels <= CLEANUP_FSPP_MAX_PIXELS else "deblock"], chain["smooth"]]
-    return ",".join([*filters, DESAR_FILTER, CLEANUP_SCALE, chain["finish"]])
+    if pixels > SALVAGE_SIZE[0] * SALVAGE_SIZE[1]:  # too slow at full size
+        filters += [DESAR_FILTER, SALVAGE_SCALE]
+    filters += [chain["fspp" if pixels <= SALVAGE_FSPP_MAX_PIXELS else "deblock"], chain["smooth"]]
+    return ",".join([*filters, DESAR_FILTER, SALVAGE_SCALE, chain["finish"]])
 
 
 def parse_copy_audio_codecs(value: Optional[str]) -> frozenset:
@@ -598,18 +598,18 @@ def audio_ends_early(filepath: Path, probe: dict, audio_stream: Optional[dict]) 
         stream_end(filepath, probe, audio_stream) < playable_duration(filepath, probe) - TRACK_END_TOLERANCE_SECONDS)
 
 
-def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset, cleanup: str) -> dict:
+def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset, salvage: str) -> dict:
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-    copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY, cleanup)
+    copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY, salvage)
     if mode != "direct" and audio_ends_early(filepath, probe, selected_audio_stream):
         copy_audio_codecs = frozenset()  # padding needs a re-encode
     audio_args = build_audio_args(selected_audio_stream, copy_audio_codecs)
     audio_untouched = mode == "direct" or audio_args[1] == "copy"
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, selected_audio_stream)
     delivered_video_bitrate = None if mode == "direct" or copy_video else estimate_target_video_bitrate(
-        probe, cleaned_video_stream(video_stream) if cleanup else video_stream, selected_audio_stream)
+        probe, salvaged_video_stream(video_stream) if salvage else video_stream, selected_audio_stream)
     compression_ratio = None
     if source_video_bitrate and delivered_video_bitrate:
         compression_ratio = delivered_video_bitrate / source_video_bitrate
@@ -633,9 +633,9 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
     if mode == "direct":
         delivery_label = "Direct play"
         delivery_reason = "Browser can play the original container and codecs without transcoding."
-    elif cleanup:
-        delivery_label = "Full live transcode with picture cleanup"
-        delivery_reason = f"The picture is cleaned up ({cleanup}), so Nerdflix transcodes the video to H.264 for HLS."
+    elif salvage:
+        delivery_label = "Full live transcode with picture salvage"
+        delivery_reason = f"The picture is salvaged ({salvage}), so Nerdflix transcodes the video to H.264 for HLS."
     elif copy_video and audio_untouched:
         delivery_label = "Remuxed to HLS"
         delivery_reason = "Video and audio are passed through untouched; only the container is converted for HLS."
@@ -729,9 +729,9 @@ def decide_playback_mode(filepath: Path, probe: dict) -> str:
     return "transcode_full"
 
 
-def get_effective_playback_mode(filepath: Path, probe: dict, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, cleanup: str = "") -> str:
+def get_effective_playback_mode(filepath: Path, probe: dict, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, salvage: str = "") -> str:
     mode = decide_playback_mode(filepath, probe)
-    if cleanup or subtitle_stream_index is not None or subtitle_file is not None:
+    if salvage or subtitle_stream_index is not None or subtitle_file is not None:
         return "transcode_full"
     if audio_stream_index > 0 and mode == "direct":
         video_stream = get_first_stream(probe, "video")
@@ -1002,7 +1002,7 @@ class HlsRun:
 
 
 class HlsStream:
-    """One rendition (file, audio track, quality, picture cleanup, copyable audio codecs) on a fixed segment grid.
+    """One rendition (file, audio track, quality, picture salvage, copyable audio codecs) on a fixed segment grid.
 
     Every viewer (player instance) has its own ffmpeg run, (re)started at the
     segment it asks for, so viewers at different positions don't restart each
@@ -1011,18 +1011,18 @@ class HlsStream:
     (SIGSTOP) once it is far ahead of the viewers using it.
     """
 
-    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, cleanup: str, copy_audio_codecs: frozenset):
+    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, salvage: str, copy_audio_codecs: frozenset):
         self.id = stream_id
         self.filepath = filepath
         self.probe = probe
         self.audio_index = audio_index
         self.quality = quality
-        self.cleanup = cleanup
+        self.salvage = salvage
         audio_streams = get_audio_streams(probe)
         self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
         self.pad_audio = audio_ends_early(filepath, probe, self.audio_stream)
         self.audio_args = build_audio_args(self.audio_stream, frozenset() if self.pad_audio else copy_audio_codecs)
-        keyframes = load_keyframes(filepath) if can_copy_video(probe, quality, cleanup) else None
+        keyframes = load_keyframes(filepath) if can_copy_video(probe, quality, salvage) else None
         self.bounds = segment_bounds(playable_duration(filepath, probe), keyframes and [pts for pts, _ in keyframes])
         self.keyframe_dts = None if keyframes is None else {pts: dts for pts, dts in keyframes}  # copy mode only
         # Padding outruns the video copy, which would put all silence into the run's first
@@ -1214,9 +1214,9 @@ class HlsStream:
             video_stream = get_first_stream(self.probe, "video")
             video_args = [
                 *build_video_encoder_args(
-                    self.probe, cleaned_video_stream(video_stream) if self.cleanup else video_stream, self.audio_stream, self.quality),
+                    self.probe, salvaged_video_stream(video_stream) if self.salvage else video_stream, self.audio_stream, self.quality),
                 "-force_key_frames", f"expr:gte(t,n_forced*{HLS_SEGMENT_SECONDS})",
-                "-vf", build_video_filter(video_stream, self.cleanup),
+                "-vf", build_video_filter(video_stream, self.salvage),
             ]
 
         if self.pad_audio:
@@ -1245,8 +1245,8 @@ class HlsStream:
         return cmd
 
 
-def get_hls_stream(filepath: Path, audio_index: int, quality: str, cleanup: str, copy_audio_codecs: frozenset) -> HlsStream:
-    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{cleanup}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
+def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str, copy_audio_codecs: frozenset) -> HlsStream:
+    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{salvage}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
     with _HLS_LOCK:
         stream = _HLS_STREAMS.get(stream_id)
         if stream is None:
@@ -1254,7 +1254,7 @@ def get_hls_stream(filepath: Path, audio_index: int, quality: str, cleanup: str,
                 oldest = min(_HLS_STREAMS.values(), key=lambda s: s.last_access)
                 del _HLS_STREAMS[oldest.id]
                 oldest.close()
-            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, cleanup, copy_audio_codecs)
+            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, salvage, copy_audio_codecs)
             _HLS_STREAMS[stream_id] = stream
         stream.last_access = time.time()
         return stream
@@ -1414,10 +1414,10 @@ def probe_endpoint(relative_path: str):
         audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
         subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
         subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
-        cleanup = normalize_cleanup(request.args.get("clean"))
+        salvage = normalize_salvage(request.args.get("salvage"))
         probe = run_ffprobe(filepath)
-        mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file, cleanup)
-        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, parse_copy_audio_codecs(request.args.get("ac")), cleanup)
+        mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file, salvage)
+        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, parse_copy_audio_codecs(request.args.get("ac")), salvage)
     except ValueError:
         abort(400, "Invalid stream selection")
     except Exception as e:
@@ -1559,11 +1559,11 @@ def hls_playlist(relative_path: str):
 
     try:
         stream = get_hls_stream(filepath, audio_stream_index, normalize_hls_quality(request.args.get("q")),
-                                normalize_cleanup(request.args.get("clean")), parse_copy_audio_codecs(request.args.get("ac")))
+                                normalize_salvage(request.args.get("salvage")), parse_copy_audio_codecs(request.args.get("ac")))
     except (RuntimeError, KeyError, ValueError) as exc:  # ffprobe failed or no duration
         abort(415, f"Cannot stream this file: {exc}")
 
-    # Another quality, audio track or cleanup: the run of the previous one would only slow this one down
+    # Another quality, audio track or salvage level: the run of the previous one would only slow this one down
     leave_hls_streams(_viewer_id(), keep=stream)
     resp = _cors_text_response(stream.playlist(_viewer_id()), "application/vnd.apple.mpegurl")
     resp.headers["Cache-Control"] = "no-store"
