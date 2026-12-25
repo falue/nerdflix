@@ -6,7 +6,7 @@
 // - Watchlist management
 
 // Filter selects above the grid, by their name (also the URL parameter)
-const FILTER_NAMES = ['type', 'genre', 'year', 'watched', 'source'];
+const FILTER_NAMES = ['type', 'genre', 'year', 'rating', 'watched', 'source'];
 
 // Search text: lowercase and without accents ("Almodóvar" is found by "almodovar")
 const PLAIN_LETTERS = { ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe' };
@@ -626,7 +626,7 @@ class MediaLibrary {
     }
 
     applySearchAndFilters(filters) {
-        const { q, type, genre, year, watched, source } = filters;
+        const { q, type, genre, year, rating, watched, source } = filters;
         if (q && !this.searchLoaded) {
             this.searchReady.then(() => this.applySearchAndFilters(filters));
             return;
@@ -669,6 +669,7 @@ class MediaLibrary {
                 }
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
+            if (ok && rating && Number(item.dataset.rating) < Number(rating)) ok = false;
             if (ok && source && !item.dataset.source.split(' ').includes(source)) ok = false;
             if (ok && watched === 'unwatched') {
                 if (isWatched) ok = false;
@@ -1045,6 +1046,7 @@ class MediaLibrary {
             }
         }
         if (ok && filters.genre && !itemGenres.includes(filters.genre)) ok = false;
+        if (ok && filters.rating && Number(item.dataset.rating) < Number(filters.rating)) ok = false;
         if (ok && filters.source && !item.dataset.source.split(' ').includes(filters.source)) ok = false;
         if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;

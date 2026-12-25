@@ -10,7 +10,7 @@ Starts a webserver that renders the pages on request - they need the running ser
 
 Subtitle burn-in needs `libass`, which Homebrew's `ffmpeg` does not include, but `ffmpeg-full` does. `./install.sh` installs and links it. On an older install: `brew install ffmpeg-full && brew unlink ffmpeg; brew link --overwrite --force ffmpeg-full`.
 
-To work, Nerdflix needs API keys for TMDB and OpenSubtitles: enter them in the settings page (API keys), or put them in `config.yaml`. A free MDBList key adds the scores of Rotten Tomatoes (critics and audience) and IMDb to the title pages; everything MDBList returns per title (Metacritic, Letterboxd, awards, age ratings, ...) is stored in `cache/mdblist`.
+To work, Nerdflix needs API keys for TMDB and OpenSubtitles: enter them in the settings page (API keys), or put them in `config.yaml`. A free MDBList key adds the scores of Rotten Tomatoes (critics and audience) and IMDb to the title pages; everything MDBList returns per title (Metacritic, Letterboxd, awards, age ratings, ...) is stored in `cache/mdblist`. The average of all its scores (at least three) is the title's rating in percent, for the rating filter.
 
 This is a filmtechnician-first inspired project - meaning director, production designer, cinematographer, sound engineer, etc. take the front seat in the UI. You can search after them etc.
 

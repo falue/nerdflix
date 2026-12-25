@@ -1499,16 +1499,23 @@ class HTMLGenerator:
         self._fetch_scores()
         self._fetch_segments()
 
-    # Shown scores: (MDBList source, name, highest value); all others are only stored
-    SCORES = [('tomatoes', 'Rotten Tomatoes critics', 100), ('popcorn', 'Rotten Tomatoes audience', 100), ('imdb', 'IMDb', 10)]
+    # Highest score of MDBList's sources; 100 for all others
+    SCORE_SCALES = {'imdb': 10, 'metacriticuser': 10, 'letterboxd': 10, 'myanimelist': 10, 'rogerebert': 4}
+    # Shown one by one; the others only count for the rating
+    SHOWN_SCORES = [('tomatoes', 'Rotten Tomatoes critics'), ('popcorn', 'Rotten Tomatoes audience'), ('imdb', 'IMDb')]
+    MIN_SCORES = 3  # for a rating: a single vote on one site says nothing
 
     def _attach_scores(self, items: List[Dict]) -> None:
-        """Scores for the title page, as 'scores': [{name, percent, text}]."""
+        """'rating_percent': average of all stored scores (None with too few), for the filter;
+        'scores' for the title page: [{name, percent, text}], the rating first."""
         for item in items:
             stored = self.metadata_manager.scores(item['tmdb_kind'], item['tmdb_id']) if item.get('tmdb_id') else {}
-            values = [(name, stored.get(source), top) for source, name, top in self.SCORES]
+            percents = [value * 100 / self.SCORE_SCALES.get(source, 100) for source, value in stored.items()]
+            rating = round(sum(percents) / len(percents)) if len(percents) >= self.MIN_SCORES else None
+            item['rating_percent'] = rating
+            values = [(name, stored.get(source), self.SCORE_SCALES.get(source, 100)) for source, name in self.SHOWN_SCORES]
             item['scores'] = [{'name': name, 'percent': value * 100 / top, 'text': f'{value:.0f}%' if top == 100 else f'{value:.1f}/{top}'}
-                              for name, value, top in [*values, ('TMDB', item['rating'], 10)] if value]
+                              for name, value, top in [('Rating', rating, 100), *values, ('TMDB', item['rating'], 10)] if value]
 
     def _fetch_scores(self) -> None:
         """Intake, online part: download missing and outdated scores (needs an MDBList key),
