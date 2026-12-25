@@ -45,6 +45,9 @@
             {% for percent in [90, 80, 70, 60, 50] %}
             <option value="{{percent}}">{{percent}}% and up</option>
             {% endfor %}
+            {% for percent in [60, 50, 40] %}
+            <option value="-{{percent}}">Under {{percent}}%</option>
+            {% endfor %}
         </select>
         {% endif %}
 

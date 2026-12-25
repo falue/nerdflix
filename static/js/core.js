@@ -669,7 +669,7 @@ class MediaLibrary {
                 }
             }
             if (ok && genre && !itemGenres.includes(genre)) ok = false;
-            if (ok && rating && Number(item.dataset.rating) < Number(rating)) ok = false;
+            if (ok && rating && !this.matchesRating(item, Number(rating))) ok = false;
             if (ok && source && !item.dataset.source.split(' ').includes(source)) ok = false;
             if (ok && watched === 'unwatched') {
                 if (isWatched) ok = false;
@@ -1023,6 +1023,12 @@ class MediaLibrary {
         };
     }
     
+    // limit 80: 80% and up, -50: under 50%; titles without a rating never match
+    matchesRating(item, limit) {
+        const rating = Number(item.dataset.rating);
+        return rating > 0 && (limit > 0 ? rating >= limit : rating < -limit);
+    }
+
     itemMatchesFilters(item, filters) {
         const itemType = item.dataset.mediaType || '';
         const itemYear = item.dataset.year || '';
@@ -1046,7 +1052,7 @@ class MediaLibrary {
             }
         }
         if (ok && filters.genre && !itemGenres.includes(filters.genre)) ok = false;
-        if (ok && filters.rating && Number(item.dataset.rating) < Number(filters.rating)) ok = false;
+        if (ok && filters.rating && !this.matchesRating(item, Number(filters.rating))) ok = false;
         if (ok && filters.source && !item.dataset.source.split(' ').includes(filters.source)) ok = false;
         if (ok && filters.watched === 'unwatched' && isWatched) ok = false;
         if (ok && filters.watched === 'watched' && !isWatched) ok = false;
