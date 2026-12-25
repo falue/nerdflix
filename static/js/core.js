@@ -304,7 +304,7 @@ class MediaLibrary {
         document.querySelector('.search-section').classList.toggle('filters-open');
     }
 
-    // ===== Rating filter: the stars and "and up / down" set the field `rating` =====
+    // ===== Rating filter: the menu's stars and up / down set the field `rating` =====
 
     initRating() {
         const slider = document.querySelector('.star-slider');
@@ -324,29 +324,44 @@ class MediaLibrary {
             slider.value = 0;  // the same star again
             apply();
         });
-        document.querySelector('.star-direction').addEventListener('change', apply);
+        const direction = document.querySelector('.star-direction');
+        direction.addEventListener('change', apply);
 
-        // Remote and arrow keys pass over the stars; OK switches to changing them and back
+        // Remote and arrow keys in the menu: left and right change the stars, OK or down goes
+        // on to up / down; moving out of the menu closes it (the focus returns to the button)
+        const button = document.querySelector('.rating-button');
+        const menu = document.getElementById('rating-menu');
+        button.addEventListener('sn:enter-down', (e) => e.stopPropagation());  // the browser's own Enter opens it
         slider.addEventListener('sn:enter-down', (e) => {
-            e.stopPropagation();  // spatial-nav.js would take the focus away
-            slider.classList.toggle('editing');
+            e.stopPropagation();
+            direction.focus();
         });
-        slider.addEventListener('blur', () => slider.classList.remove('editing'));
         slider.addEventListener('sn:willmove', (e) => {
-            const { direction } = e.detail;
-            if (!slider.classList.contains('editing') || !['left', 'right'].includes(direction)) return;
             e.preventDefault();
-            if (direction === 'left') slider.stepDown();
-            else slider.stepUp();
-            apply();
+            if (e.detail.direction === 'down') direction.focus();
+            else if (e.detail.direction === 'up') menu.hidePopover();
+            else {
+                if (e.detail.direction === 'left') slider.stepDown();
+                else slider.stepUp();
+                apply();
+            }
+        });
+        direction.addEventListener('sn:willmove', (e) => {
+            e.preventDefault();
+            if (e.detail.direction === 'left') slider.focus();
+            else if (e.detail.direction !== 'right') menu.hidePopover();
         });
     }
 
     readRating() {
         const slider = document.querySelector('.star-slider');
         const down = document.querySelector('.star-direction').value === 'down';
-        slider.style.setProperty('--stars', slider.value);
-        document.querySelector('.filters [name="rating"]').value = Number(slider.value) * (down ? -1 : 1) || '';
+        const stars = Number(slider.value);
+        const label = document.querySelector('.rating-button .stars');
+        [slider, label].forEach((el) => el.style.setProperty('--stars', stars));
+        label.hidden = !stars;
+        document.querySelector('.rating-text').textContent = stars ? `and ${down ? 'down' : 'up'}` : 'All Ratings';
+        document.querySelector('.filters [name="rating"]').value = stars * (down ? -1 : 1) || '';
     }
 
     showRating() {

@@ -696,25 +696,49 @@ body:has(#watchlist-link.active) .take-along-all {
     color: var(--accent);
 }
 
-/* Rating filter: a slider drawn as five stars. Starts a quarter star further left,
-   so that a click on a star's left half gives half of it, on its right half all of it */
-.star-filter {
+/* Rating filter: looks like the other dropdowns, opens a menu with stars and up / down */
+.rating-button {
     display: flex;
-    height: 40px;
-    padding: 0 16px 0 11px;
+    gap: 6px;
+    appearance: none;
+}
+
+.rating-menu {
+    position-area: bottom span-right;
+    margin: 6px 0 0;
+    padding: 10px 12px;
     border: 1px solid var(--line-2);
-    border-radius: 999px;
+    border-radius: 12px;
+    background-color: var(--surface);
+    color: var(--text);
+    font-size: 14px;
 }
 
-.star-filter:has(:focus) {
-    border-color: var(--accent);
+.rating-menu:popover-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
-/* OK pressed: left and right change the stars */
-.star-filter:has(.editing) {
-    box-shadow: 0 0 0 2px var(--accent);
+@supports (position-area: bottom) {
+    .rating-menu {
+        inset: auto;
+    }
 }
 
+.star-field {
+    height: 40px;
+    padding-right: 5px;
+    border-radius: 6px;
+}
+
+/* The slider's own outline is cut off by its mask */
+.star-field:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+}
+
+/* A slider drawn as five stars. Starts a quarter star further left, so that a click
+   on a star's left half gives half of it, on its right half all of it */
 .star-slider {
     --star: 20px;
     appearance: none;
