@@ -55,6 +55,7 @@ VALID_SETTINGS_KEYS = {
     "capturedStills",
     "aspect_ratio",
     "audio_track",
+    "audio_offset",
     "picture_salvage",
     "audio_language",
     "nerdflix:hls-quality",

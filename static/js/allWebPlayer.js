@@ -78,6 +78,8 @@
 
   // Audio track chosen per media file: {decoded video path: stream index}
   const AUDIO_TRACK_STORAGE_KEY = 'audio_track';
+  // Audio offset per media file: {decoded video path: milliseconds}
+  const AUDIO_OFFSET_STORAGE_KEY = 'audio_offset';
 
   function getAudioTrackEntry(video) {
     return decodeURIComponent(video.dataset.videoPath || getVideoPath(video));
@@ -317,6 +319,9 @@
     }
     if (Number.isInteger(state.selectedAudioStream) && state.selectedAudioStream >= 0) {
       params.set('audio', String(state.selectedAudioStream));
+    }
+    if (state.audioOffset) {
+      params.set('ao', String(state.audioOffset));
     }
     if (state.salvage) {
       params.set('salvage', state.salvage);
@@ -1322,25 +1327,80 @@
     // Whole milliseconds, so that repeated steps do not add up rounding errors
     state.subtitleOffsetSeconds = Math.max(-30, Math.min(30, Math.round(offsetSeconds * 1000) / 1000));
     if (state.subtitleOffsetValue) {
-      state.subtitleOffsetValue.textContent = `${state.subtitleOffsetSeconds > 0 ? '+' : ''}${state.subtitleOffsetSeconds.toFixed(2)}s`;
+      state.subtitleOffsetValue.textContent = formatOffset(state.subtitleOffsetSeconds);
     }
     applySubtitleOffset(video);
   }
 
-  // One step per click; holding the button repeats it
-  function bindSubtitleOffsetStep(video, button, direction) {
-    const STEP_SECONDS = 0.05;
+  // Milliseconds; negative: the sound plays earlier. The server shifts it, so the
+  // stream reloads, once after the last step.
+  function setAudioOffset(video, offsetMs) {
+    const RELOAD_DELAY_MS = 800;
+    const state = playerStates.get(video);
+    state.audioOffset = Math.max(-10000, Math.min(10000, offsetMs));
+    state.audioOffsetValue.textContent = formatOffset(state.audioOffset / 1000);
+    clearTimeout(state.audioOffsetTimer);
+    state.audioOffsetTimer = setTimeout(async () => {
+      UserSettings.setEntry(AUDIO_OFFSET_STORAGE_KEY, getAudioTrackEntry(video), state.audioOffset || null);
+      try {
+        await refreshPlaybackState(video, true);
+      } catch (error) {
+        console.error('Failed to switch audio offset:', error);
+      }
+    }, RELOAD_DELAY_MS);
+  }
+
+  function getStoredAudioOffset(video) {
+    return UserSettings.getParsed(AUDIO_OFFSET_STORAGE_KEY)?.[getAudioTrackEntry(video)] || 0;
+  }
+
+  function formatOffset(seconds) {
+    return `${seconds > 0 ? '+' : ''}${seconds.toFixed(2)}s`;
+  }
+
+  // Settings row "label  − value +  Reset". onStep(-1 | 1) per 50 ms step; holding a button repeats it.
+  function createOffsetGroup(name, onStep, onReset) {
+    const group = document.createElement('div');
+    group.className = 'offsetGroup';
+
+    const label = document.createElement('label');
+    label.textContent = name;
+
+    const [minus, plus] = [['−', -1], ['+', 1]].map(([sign, direction]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'settingsToggle';
+      button.textContent = sign;
+      button.setAttribute('aria-label', `${name} ${sign}50 ms`);
+      bindRepeatingButton(button, () => onStep(direction));
+      return button;
+    });
+
+    const value = document.createElement('span');
+    value.className = 'offsetValue';
+    value.textContent = formatOffset(0);
+
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'settingsToggle';
+    reset.textContent = 'Reset';
+    reset.addEventListener('click', onReset);
+
+    group.append(label, minus, value, plus, reset);
+    return { group, value };
+  }
+
+  function bindRepeatingButton(button, action) {
     const HOLD_DELAY_MS = 400;
     const REPEAT_MS = 50;
     let timer = null;
-    const step = () => setSubtitleOffset(video, (playerStates.get(video).subtitleOffsetSeconds || 0) + direction * STEP_SECONDS);
     const repeat = () => {
-      step();
+      action();
       timer = setTimeout(repeat, REPEAT_MS);
     };
     button.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
-      step();
+      action();
       clearTimeout(timer);
       timer = setTimeout(repeat, HOLD_DELAY_MS);
     });
@@ -1349,7 +1409,7 @@
     });
     // detail 0: a click without a pointer (keyboard)
     button.addEventListener('click', (event) => {
-      if (event.detail === 0) step();
+      if (event.detail === 0) action();
     });
   }
 
@@ -1833,6 +1893,9 @@
     state.currentPlaybackUrl = '';
     state.totalDuration = null;
     state.selectedAudioStream = null;
+    clearTimeout(state.audioOffsetTimer);
+    state.audioOffset = getStoredAudioOffset(video);
+    state.audioOffsetValue.textContent = formatOffset(state.audioOffset / 1000);
     state.selectedSubtitleStream = null;
     state.selectedSubtitleFile = '';
     state.availableAudioStreams = [];
@@ -2515,32 +2578,13 @@
     const settingsContainer = document.createElement('div');
     settingsContainer.className = 'settingsContainer';
 
-    const subtitleOffsetGroup = document.createElement('div');
-    subtitleOffsetGroup.className = 'subtitleOffsetGroup';
-
-    const subtitleOffsetLabel = document.createElement('label');
-    subtitleOffsetLabel.textContent = 'Subtitle offset';
-
-    const [subtitleOffsetMinus, subtitleOffsetPlus] = [['−', -1], ['+', 1]].map(([sign, direction]) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'settingsToggle';
-      button.textContent = sign;
-      button.setAttribute('aria-label', `Subtitle offset ${sign}50 ms`);
-      bindSubtitleOffsetStep(video, button, direction);
-      return button;
-    });
-
-    const subtitleOffsetValue = document.createElement('span');
-    subtitleOffsetValue.className = 'subtitleOffsetValue';
-    subtitleOffsetValue.textContent = '0.00s';
-
-    const subtitleOffsetReset = document.createElement('button');
-    subtitleOffsetReset.type = 'button';
-    subtitleOffsetReset.textContent = 'Reset';
-    subtitleOffsetReset.className = 'settingsToggle';
-
-    subtitleOffsetGroup.append(subtitleOffsetLabel, subtitleOffsetMinus, subtitleOffsetValue, subtitleOffsetPlus, subtitleOffsetReset);
+    const OFFSET_STEP_MS = 50;
+    const { group: subtitleOffsetGroup, value: subtitleOffsetValue } = createOffsetGroup('Subtitle offset',
+      (direction) => setSubtitleOffset(video, (state.subtitleOffsetSeconds || 0) + direction * OFFSET_STEP_MS / 1000),
+      () => setSubtitleOffset(video, 0));
+    const { group: audioOffsetGroup, value: audioOffsetValue } = createOffsetGroup('Audio offset',
+      (direction) => setAudioOffset(video, state.audioOffset + direction * OFFSET_STEP_MS),
+      () => setAudioOffset(video, 0));
 
     const qualityGroup = document.createElement('div');
     qualityGroup.className = 'qualityGroup';
@@ -2608,11 +2652,11 @@
 
     const salvageNote = document.createElement('small');
     salvageNote.className = 'note';
-    salvageNote.textContent = 'For criminally bad encoded videos: smooths pixel blocks, keeps edges. The video reloads.';
+    salvageNote.textContent = 'For criminally bad encoded videos: smooths pixel blocks, keeps edges.';
 
     salvageGroup.append(salvageLabel, salvageButtons, salvageNote);
 
-    settingsContainer.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup, salvageGroup);
+    settingsContainer.append(subtitleOffsetGroup, audioOffsetGroup, qualityGroup, aspectRatioGroup, salvageGroup);
 
     settingsPanelInner.append(settingsHeader, settingsContainer);
     settingsPanel.appendChild(settingsPanelInner);
@@ -2813,6 +2857,8 @@
       lastAttachErrorAt: 0,
       subtitleOffsetGroup,
       subtitleOffsetValue,
+      audioOffsetValue,
+      audioOffset: getStoredAudioOffset(video),
       hlsNativeSubtitleTrack: null,
       hlsNativeSubtitleUrl: null,
       hlsNativeSubtitleBlobUrl: null,
@@ -2824,6 +2870,7 @@
       aspectRatioNote,
     };
     playerStates.set(video, state);
+    audioOffsetValue.textContent = formatOffset(state.audioOffset / 1000);
 
     timeDisplay.current = currentTimeDisplay;
     timeDisplay.total = totalTimeDisplay;
@@ -2974,10 +3021,6 @@
 
     settingsCloseButton.addEventListener('click', () => {
       setSettingsPanelOpen(video, false);
-    });
-
-    subtitleOffsetReset.addEventListener('click', () => {
-      setSubtitleOffset(video, 0);
     });
 
     qualitySelect.addEventListener('change', async () => {

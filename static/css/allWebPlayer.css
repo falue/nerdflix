@@ -651,27 +651,27 @@ video.allWebPlayer {
     color: rgba(255, 255, 255, .7);
 }
 
-.allWebPlayer-container .subtitleOffsetGroup {
+.allWebPlayer-container .offsetGroup {
     grid-template-columns: auto auto auto 1fr !important;
 }
 
-.allWebPlayer-container .subtitleOffsetGroup label {
+.allWebPlayer-container .offsetGroup label {
     grid-column: 1 / -1;
 }
 
-.allWebPlayer-container .subtitleOffsetValue {
+.allWebPlayer-container .offsetValue {
     min-width: 4rem;
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.allWebPlayer-container .subtitleOffsetGroup button {
+.allWebPlayer-container .offsetGroup button {
     min-width: 2.75rem;
     touch-action: manipulation;
     user-select: none;
 }
 
-.allWebPlayer-container .subtitleOffsetGroup button:last-child {
+.allWebPlayer-container .offsetGroup button:last-child {
     justify-self: end;
 }
 

@@ -169,6 +169,14 @@ SALVAGE_SIZE = (1920, 1080)  # the salvaged picture is scaled to fit this
 SALVAGE_SCALE = "scale={}:{}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos".format(*SALVAGE_SIZE)
 
 
+MAX_AUDIO_OFFSET_SECONDS = 10
+
+
+def parse_audio_offset(value: Optional[str]) -> float:
+    """?ao= in milliseconds, as seconds: how much later (negative: earlier) the sound plays."""
+    return max(-MAX_AUDIO_OFFSET_SECONDS, min(MAX_AUDIO_OFFSET_SECONDS, int(value or 0) / 1000))
+
+
 def normalize_salvage(value: Optional[str]) -> str:
     return value if value in SALVAGE_FILTERS else ""
 
@@ -591,20 +599,20 @@ def build_audio_args(audio_stream: Optional[dict], copy_codecs: frozenset) -> li
     return ["-c:a", DEFAULT_AUDIO_CODEC, "-ch_layout", layout, "-b:a", str(count * AAC_BITRATE_PER_CHANNEL)]
 
 
-def audio_ends_early(filepath: Path, probe: dict, audio_stream: Optional[dict]) -> bool:
+def audio_ends_early(filepath: Path, probe: dict, audio_stream: Optional[dict], audio_offset: float) -> bool:
     """True when the track stops before the picture does. HLS then pads it with silence:
     players stall where one of the two runs out."""
     return bool(audio_stream) and (
-        stream_end(filepath, probe, audio_stream) < playable_duration(filepath, probe) - TRACK_END_TOLERANCE_SECONDS)
+        stream_end(filepath, probe, audio_stream) + audio_offset < playable_duration(filepath, probe) - TRACK_END_TOLERANCE_SECONDS)
 
 
-def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset, salvage: str) -> dict:
+def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset, salvage: str, audio_offset: float) -> dict:
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
     copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY, salvage)
-    if mode != "direct" and audio_ends_early(filepath, probe, selected_audio_stream):
-        copy_audio_codecs = frozenset()  # padding needs a re-encode
+    if mode != "direct" and (audio_offset or audio_ends_early(filepath, probe, selected_audio_stream, audio_offset)):
+        copy_audio_codecs = frozenset()  # shifting and padding need a re-encode
     audio_args = build_audio_args(selected_audio_stream, copy_audio_codecs)
     audio_untouched = mode == "direct" or audio_args[1] == "copy"
     source_video_bitrate = estimate_source_video_bitrate(probe, video_stream, selected_audio_stream)
@@ -729,11 +737,11 @@ def decide_playback_mode(filepath: Path, probe: dict) -> str:
     return "transcode_full"
 
 
-def get_effective_playback_mode(filepath: Path, probe: dict, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, salvage: str = "") -> str:
+def get_effective_playback_mode(filepath: Path, probe: dict, audio_stream_index: int = 0, subtitle_stream_index: Optional[int] = None, subtitle_file: Optional[Path] = None, salvage: str = "", audio_offset: float = 0.0) -> str:
     mode = decide_playback_mode(filepath, probe)
     if salvage or subtitle_stream_index is not None or subtitle_file is not None:
         return "transcode_full"
-    if audio_stream_index > 0 and mode == "direct":
+    if (audio_stream_index > 0 or audio_offset) and mode == "direct":
         video_stream = get_first_stream(probe, "video")
         return "transcode_audio" if is_browser_friendly_video(video_stream) else "transcode_full"
     return mode
@@ -1002,7 +1010,7 @@ class HlsRun:
 
 
 class HlsStream:
-    """One rendition (file, audio track, quality, picture salvage, copyable audio codecs) on a fixed segment grid.
+    """One rendition (file, audio track, quality, picture salvage, audio offset, copyable audio codecs) on a fixed segment grid.
 
     Every viewer (player instance) has its own ffmpeg run, (re)started at the
     segment it asks for, so viewers at different positions don't restart each
@@ -1011,17 +1019,18 @@ class HlsStream:
     (SIGSTOP) once it is far ahead of the viewers using it.
     """
 
-    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, salvage: str, copy_audio_codecs: frozenset):
+    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_audio_codecs: frozenset):
         self.id = stream_id
         self.filepath = filepath
         self.probe = probe
         self.audio_index = audio_index
         self.quality = quality
         self.salvage = salvage
+        self.audio_offset = audio_offset
         audio_streams = get_audio_streams(probe)
         self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
-        self.pad_audio = audio_ends_early(filepath, probe, self.audio_stream)
-        self.audio_args = build_audio_args(self.audio_stream, frozenset() if self.pad_audio else copy_audio_codecs)
+        self.pad_audio = audio_ends_early(filepath, probe, self.audio_stream, audio_offset)
+        self.audio_args = build_audio_args(self.audio_stream, frozenset() if self.pad_audio or audio_offset else copy_audio_codecs)
         keyframes = load_keyframes(filepath) if can_copy_video(probe, quality, salvage) else None
         self.bounds = segment_bounds(playable_duration(filepath, probe), keyframes and [pts for pts, _ in keyframes])
         self.keyframe_dts = None if keyframes is None else {pts: dts for pts, dts in keyframes}  # copy mode only
@@ -1029,7 +1038,7 @@ class HlsStream:
         # segments: from this segment on (none has sound left) every segment is its own run
         self.silent_from = self.segment_count
         if self.pad_audio:
-            audio_end = stream_end(filepath, probe, self.audio_stream)
+            audio_end = stream_end(filepath, probe, self.audio_stream) + audio_offset
             self.silent_from = next((n for n, t in enumerate(self.bounds[:-1]) if t >= audio_end), self.segment_count)
         self.out_dir = HLS_CACHE_DIR / stream_id
         self.out_dir.mkdir(parents=True, exist_ok=True)
@@ -1219,11 +1228,32 @@ class HlsStream:
                 "-vf", build_video_filter(video_stream, self.salvage),
             ]
 
+        audio_input = 0
+        audio_filters = []
+        offset = self.audio_offset
+        if offset and "-copyts" in input_args:
+            # One input, read early enough for sound that plays later. A second input would
+            # run far ahead here: with -copyts and output -ss ffmpeg misjudges its position.
+            seek = max(0.0, pre - max(offset, 0.0))
+            input_args[input_args.index("-ss") + 1] = f"{seek:.6f}"
+            # Sound that starts within this run gets silence before it
+            audio_filters.append(f"asetpts=PTS+({offset})/TB" if seek else f"adelay={round(offset * 1000)}:all=1")
+            output_args += ["-max_interleave_delta", str(2 * MAX_AUDIO_OFFSET_SECONDS * 1_000_000)]
+        elif offset:
+            # The file a second time, for the sound: read from `offset` earlier
+            audio_input = 1
+            if pre >= offset:
+                input_args += ["-ss", f"{pre - offset:.6f}"]
+            else:
+                audio_filters.append(f"adelay={round((offset - pre) * 1000)}:all=1")
+            input_args += ["-fflags", "+genpts", "-i", str(self.filepath)]
         if self.pad_audio:
-            output_args += ["-af", "apad"]  # silence until -t
+            audio_filters.append("apad")  # silence until -t
+        if audio_filters:
+            output_args += ["-af", ",".join(audio_filters)]
         cmd = [
             FFMPEG_BIN, "-hide_banner", "-loglevel", "warning", *input_args, *output_args,
-            "-map", "0:v:0", "-map", f"0:a:{self.audio_index}?", "-sn", "-dn",
+            "-map", "0:v:0", "-map", f"{audio_input}:a:{self.audio_index}?", "-sn", "-dn",
             *video_args, *self.audio_args,
         ]
         cmd += ["-t", f"{self._cut(end) - pre:.6f}"]
@@ -1245,8 +1275,8 @@ class HlsStream:
         return cmd
 
 
-def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str, copy_audio_codecs: frozenset) -> HlsStream:
-    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{salvage}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
+def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_audio_codecs: frozenset) -> HlsStream:
+    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{salvage}|{audio_offset}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
     with _HLS_LOCK:
         stream = _HLS_STREAMS.get(stream_id)
         if stream is None:
@@ -1254,7 +1284,7 @@ def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str,
                 oldest = min(_HLS_STREAMS.values(), key=lambda s: s.last_access)
                 del _HLS_STREAMS[oldest.id]
                 oldest.close()
-            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, salvage, copy_audio_codecs)
+            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, salvage, audio_offset, copy_audio_codecs)
             _HLS_STREAMS[stream_id] = stream
         stream.last_access = time.time()
         return stream
@@ -1415,9 +1445,10 @@ def probe_endpoint(relative_path: str):
         subtitle_stream_index = _parse_optional_stream_index(request.args.get("sub"))
         subtitle_file = safe_subtitle_path(request.args.get("subfile")) if request.args.get("subfile") else None
         salvage = normalize_salvage(request.args.get("salvage"))
+        audio_offset = parse_audio_offset(request.args.get("ao"))
         probe = run_ffprobe(filepath)
-        mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file, salvage)
-        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, parse_copy_audio_codecs(request.args.get("ac")), salvage)
+        mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file, salvage, audio_offset)
+        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, parse_copy_audio_codecs(request.args.get("ac")), salvage, audio_offset)
     except ValueError:
         abort(400, "Invalid stream selection")
     except Exception as e:
@@ -1554,16 +1585,17 @@ def hls_playlist(relative_path: str):
 
     try:
         audio_stream_index = _parse_optional_stream_index(request.args.get("audio")) or 0
+        audio_offset = parse_audio_offset(request.args.get("ao"))
     except ValueError:
         abort(400, "Invalid stream selection")
 
     try:
         stream = get_hls_stream(filepath, audio_stream_index, normalize_hls_quality(request.args.get("q")),
-                                normalize_salvage(request.args.get("salvage")), parse_copy_audio_codecs(request.args.get("ac")))
+                                normalize_salvage(request.args.get("salvage")), audio_offset, parse_copy_audio_codecs(request.args.get("ac")))
     except (RuntimeError, KeyError, ValueError) as exc:  # ffprobe failed or no duration
         abort(415, f"Cannot stream this file: {exc}")
 
-    # Another quality, audio track or salvage level: the run of the previous one would only slow this one down
+    # Another quality, audio track, salvage level or audio offset: the run of the previous one would only slow this one down
     leave_hls_streams(_viewer_id(), keep=stream)
     resp = _cors_text_response(stream.playlist(_viewer_id()), "application/vnd.apple.mpegurl")
     resp.headers["Cache-Control"] = "no-store"
