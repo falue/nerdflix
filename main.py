@@ -46,7 +46,7 @@ from flask_socketio import SocketIO, emit
 from scripts.crawler import MediaCrawler
 from scripts.metadata import MetadataManager
 from scripts.generator import HTMLGenerator
-from scripts.subtitles import SubtitleManager, SubtitleError
+from scripts.subtitles import SubtitleManager, SubtitleError, srt_to_vtt
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts.takealong import TakeAlong
@@ -228,6 +228,8 @@ class MediaLibraryApp:
                 except ValueError:
                     abort(404)
                 if path.suffix.lower().lstrip('.') in media_suffixes and path.is_file():
+                    if path.suffix.lower() == '.srt':
+                        return Response(srt_to_vtt(path.read_bytes()), mimetype='text/vtt')
                     return send_file(path, conditional=True)
             abort(404)
 

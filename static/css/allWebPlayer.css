@@ -643,6 +643,10 @@ video.allWebPlayer {
     align-items: center;
 }
 
+.allWebPlayer-container .settingsContainer > div[hidden] {
+    display: none;
+}
+
 .allWebPlayer-container .settingsContainer label {
     color: rgba(255, 255, 255, .7);
 }

@@ -525,18 +525,13 @@
 
     // Fetch the VTT via JS (CORS fetch works) then hand the track a blob: URL
     // to avoid browsers blocking cross-origin <track src> loading.
-    // SRT files are converted to VTT on the fly since browsers only support WebVTT.
     fetch(vttUrl)
       .then((r) => r.ok ? r.text() : Promise.reject(r.status))
       .then((text) => {
         if (state.hlsNativeSubtitleTrack !== trackEl) {
           return;
         }
-        let vttContent = text;
-        if (!text.trimStart().startsWith('WEBVTT')) {
-          vttContent = 'WEBVTT\n\n' + text.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
-        }
-        const blob = new Blob([vttContent], { type: 'text/vtt; charset=utf-8' });
+        const blob = new Blob([text], { type: 'text/vtt; charset=utf-8' });
         if (state.hlsNativeSubtitleBlobUrl) {
           URL.revokeObjectURL(state.hlsNativeSubtitleBlobUrl);
         }
@@ -1198,6 +1193,7 @@
     }
 
     state.subtitleSelect.innerHTML = '';
+    state.subtitleOffsetGroup.hidden = !state.selectedSubtitleFile && !Number.isInteger(state.selectedSubtitleStream);
 
     const offOption = document.createElement('option');
     offOption.value = '';
@@ -2098,7 +2094,7 @@
   }
 
   const TEXT_SUBTITLE_CODECS = new Set(['subrip', 'srt', 'webvtt', 'ass', 'ssa', 'mov_text', 'text']);
-  const CUE_START = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})\s*-->/g;  // VTT and SRT
+  const CUE_START = /(?:(\d+):)?(\d{1,2}):(\d{2})\.(\d{3})\s*-->/g;
 
   function safeDecode(text) {
     try {
@@ -2800,6 +2796,7 @@
       skippedTo: null,
       decodeErrorAt: null,
       lastAttachErrorAt: 0,
+      subtitleOffsetGroup,
       subtitleOffsetValue,
       hlsNativeSubtitleTrack: null,
       hlsNativeSubtitleUrl: null,

@@ -21,6 +21,22 @@ class SubtitleError(Exception):
     """An OpenSubtitles search or download failed; the message says why."""
 
 
+def srt_to_vtt(data: bytes) -> str:
+    """An SRT file as WebVTT, the only subtitle format browsers read"""
+    if data.startswith((b'\xff\xfe', b'\xfe\xff')):
+        text = data.decode('utf-16', 'replace')
+    else:
+        try:
+            text = data.decode('utf-8-sig')
+        except UnicodeDecodeError:
+            text = data.decode(chardet.detect(data)['encoding'] or 'cp1252', 'replace')
+    text = re.sub(r'\{\\[^}]*\}', '', text)  # styling such as {\an8}
+    # 0:01:02,5 --> 00:01:02.500, only in the lines with the times
+    text = re.sub(r'^.*\d\s*-->.*$', lambda line: re.sub(
+        r'(\d+):(\d\d):(\d\d)[,.](\d{1,3})', lambda m: f'{m[1]:0>2}:{m[2]}:{m[3]}.{m[4]:0<3}', line[0]), text, flags=re.MULTILINE)
+    return 'WEBVTT\n\n' + text
+
+
 class SubtitleManager:
     """Manages subtitle files and conversion"""
 
