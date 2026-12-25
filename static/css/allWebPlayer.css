@@ -34,6 +34,19 @@
     object-fit: contain;
 }
 
+/* Aspect ratio chosen in the player settings: stretch the picture to it */
+video.allWebPlayer.has-aspect-ratio {
+    aspect-ratio: var(--aspect-ratio);
+    object-fit: fill;
+}
+
+/* As large as fits the screen */
+.allWebPlayer-container.is-fullscreen video.allWebPlayer.has-aspect-ratio {
+    width: min(100%, 100dvh * var(--aspect-ratio));
+    height: auto;
+    object-fit: fill;
+}
+
 /* Hide cursor when control is hiding */
 .allWebPlayer-container.is-fullscreen:has(.controls:not(.is-visible)) video.allWebPlayer {
     cursor: none;

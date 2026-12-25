@@ -65,30 +65,13 @@
     } catch (_e) {}
   }
 
+  // The sizes are in allWebPlayer.css
   function applyAspectRatio(video, aspectRatio) {
-    if (!video) return;
-    const container = video.closest('.allWebPlayer-container');
-    const isFullscreen = container && container.classList.contains('is-fullscreen');
-    
-    if (aspectRatio && aspectRatio !== 'auto') {
-      if (isFullscreen) {
-        video.style.width = 'auto';
-        video.style.height = 'auto';
-        video.style.aspectRatio = aspectRatio;
-        video.style.objectFit = 'fill';
-      } else {
-        video.style.width = '';
-        video.style.height = '';
-        video.style.aspectRatio = aspectRatio;
-        video.style.objectFit = 'fill';
-      }
-    } else {
-      video.style.width = '';
-      video.style.height = '';
-      video.style.aspectRatio = '';
-      video.style.objectFit = '';
-    }
+    const override = aspectRatio !== 'auto';
+    video.classList.toggle('has-aspect-ratio', override);
+    video.style.setProperty('--aspect-ratio', override ? aspectRatio : '');
   }
+
   // Audio track chosen per media file: {decoded video path: stream index}
   const AUDIO_TRACK_STORAGE_KEY = 'audio_track';
 
@@ -2196,13 +2179,6 @@
     window.AllWebPlayer.fullscreen = fullscreen;
     state.container.classList.toggle('is-fullscreen', fullscreen);
 
-    // Re-apply aspect ratio when fullscreen state changes
-    if (state.aspectRatioSelect) {
-      const tmdbId = window.tmdbId || null;
-      const storedAspectRatio = getStoredAspectRatio(tmdbId);
-      applyAspectRatio(video, storedAspectRatio);
-    }
-
     if (state.hideControlsTimer) {
       clearTimeout(state.hideControlsTimer);
       state.hideControlsTimer = null;
@@ -2353,7 +2329,7 @@
     }
     if (sourceWidth) {
       container.style.width = sourceWidth;
-      video.style.width = '100%';
+      video.style.width = '';
     }
 
     // Disable right click on video element
