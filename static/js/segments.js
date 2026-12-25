@@ -4,20 +4,23 @@ const Segments = {
     SKIP_INTRO_SECONDS: 8, // of playback, then the button fades away
 
     // segments: {intro: [start, end] | null, credits: start | null} in seconds; on episodes
-    // also nextHref (the next episode's page) and firstOfSeason (intro never skipped automatically)
+    // also next (episode: {href, code, skips}) and firstOfSeason (intro never skipped automatically)
     attach(video, segments) {
         if (!segments) return;
-        const { nextHref, firstOfSeason } = segments;
+        const { next: episode, firstOfSeason } = segments;
         const settings = getPlayerSettings();
         const container = AllWebPlayer.getState(video).container;
         const intro = settings.skipIntroButton && segments.intro;
         const autoSkip = intro && settings.autoSkipIntros && !firstOfSeason;
         // Movies (no next episode) show the controls for the episode choices
         const action = !segments.credits || settings.creditsAction === 'none' ? 'none'
-            : nextHref ? settings.creditsAction : 'controls';
+            : !episode ? 'controls'
+            // Over missing episodes only by hand
+            : episode.skips && settings.creditsAction === 'auto' ? 'next' : settings.creditsAction;
 
         const skip = intro && this.button(container, 'Skip intro', () => AllWebPlayer.seek(video, intro[1]));
-        const next = (action === 'next' || action === 'auto') && this.button(container, 'Next episode ▸', () => this.go(nextHref));
+        const next = (action === 'next' || action === 'auto') && this.button(container,
+            episode.skips ? `⚠ Skip to ${episode.code} ▸` : 'Next episode ▸', () => this.go(episode.href));
         if (!skip && !next) return;
         // The buttons sit just above the controls, however tall those are (CSS --controls-top)
         const controls = container.querySelector(':scope > .controls');
@@ -63,7 +66,7 @@ const Segments = {
                 const seconds = settings.creditsCountdown;
                 next.style.setProperty('--countdown', `${seconds}s`);
                 next.classList.add('counting');
-                countdown = setTimeout(() => this.go(nextHref), seconds * 1000);
+                countdown = setTimeout(() => this.go(episode.href), seconds * 1000);
             } else if (!credits) {
                 cancelCountdown();
             }

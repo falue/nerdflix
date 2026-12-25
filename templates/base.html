@@ -46,11 +46,13 @@
                     <li><a href="/index.html?recent=1" id="recent-link" class="focusable">Recent</a></li>
                     <li><a href="/index.html?watched=in_progress" id="progress-link" class="focusable">In progress</a></li>
                     <li><a href="/index.html?watchlist=1" id="watchlist-link" class="focusable">Watchlist</a></li>
+                    {% block nav_search %}
                     <li id="nav-search-container">
                         <form id="search-form" onsubmit="performSearch(event)">
                             <input type="text" id="search-input" placeholder="Search crew, titles…" class="focusable" aria-label="Search" onkeydown="if(event.key === 'Enter') { event.preventDefault(); performSearch(event); }">
                         </form>
                     </li>
+                    {% endblock %}
                 </ul>
                 <select class="mobile-nav" aria-label="Navigate" onchange="window.location.href=this.value">
                     <option value="">Navigate...</option>
@@ -191,14 +193,6 @@
                     if (block) block.style.display = 'none';
                 }
             } catch (e) { /* ignore */ }
-            
-            // Show search container only if not on index page
-            const navSearchContainer = document.getElementById('nav-search-container');
-            if (!(navSearchContainer && !window.location.pathname.includes('/index.html'))) {
-                navSearchContainer.style.opacity = 0;
-                navSearchContainer.style.pointerEvents = 'none';
-                navSearchContainer.classList.remove('focusable')
-            }
 
             // Update user switcher button
             if (typeof updateUserSwitcherButton === 'function') updateUserSwitcherButton();

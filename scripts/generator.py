@@ -1808,19 +1808,21 @@ class HTMLGenerator:
 
     @staticmethod
     def _neighbor_episode(item: Dict, season: int, number: int, step: int) -> Optional[Dict[str, str]]:
-        """Page link of the next (step 1) or previous (-1) episode: {href, code, title}. From the
-        last or first episode of a season on to the season beside it; None if it is not there."""
-        episodes = {ep.get('episode', 1): ep for ep in item['episodes_by_season'][season]}
-        target, code = number + step, 'E{1:02d}'
-        if season and number == (max if step > 0 else min)(episodes):
-            season, code = season + step, 'S{0:02d}E{1:02d}'
-            # Season 0 holds the extras
-            episodes = {ep.get('episode', 1): ep for ep in item['episodes_by_season'].get(season, []) if season}
-            target = (min if step > 0 else max)(episodes, default=None)
-        if target not in episodes:
+        """Page link of the next (step 1) or previous (-1) episode you have, across seasons:
+        {href, code, title, skips: episodes in between are missing}. None if there is none."""
+        # Season 0 holds the extras: on their own, without missing numbers
+        episodes = {(s, ep.get('episode', 1)): ep for s, eps in item['episodes_by_season'].items()
+                    if bool(s) == bool(season) for ep in eps}
+        order = sorted(episodes)
+        index = order.index((season, number)) + step
+        if not 0 <= index < len(order):
             return None
-        return {'href': f's{season:02d}e{target:02d}.html', 'code': code.format(season, target),
-                'title': episodes[target].get('title') or f'Episode {target}'}
+        target_season, target = order[index]
+        (s1, e1), (s2, e2) = sorted([(season, number), order[index]])
+        return {'href': f's{target_season:02d}e{target:02d}.html',
+                'code': f'E{target:02d}' if target_season == season else f'S{target_season:02d}E{target:02d}',
+                'title': episodes[order[index]].get('title') or f'Episode {target}',
+                'skips': season > 0 and (e2 - e1 > 1 if s1 == s2 else s2 - s1 > 1 or e2 > 1)}
 
     def _episode_page_html(self, item: Dict, season: int, episode: Dict, version: str) -> str:
         next_episode = self._neighbor_episode(item, season, episode.get('episode', 1), 1)
@@ -1875,7 +1877,7 @@ class HTMLGenerator:
             next_episode=next_episode,
             # Player: intro/credits times and the next episode
             segments={**episode['segments'],
-                      'nextHref': next_episode and next_episode['href'],
+                      'next': next_episode,
                       'firstOfSeason': episode is item['episodes_by_season'][season][0]} if episode.get('segments') else None,
             video_poster_url=episode.get('thumb_url') or item.get('video_poster_url'),
             is_episode_page=True,

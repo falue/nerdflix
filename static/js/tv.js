@@ -147,7 +147,7 @@ const TvMode = {
 
     // The episode or season a breadcrumb led to, else the play button
     focusTarget() {
-        const target = location.hash && document.getElementById(location.hash.slice(1));
+        const target = document.getElementById(location.hash.slice(1));
         const episode = target?.matches('.episode-link') ? target : target?.querySelector('.episode-link');
         if (episode) SpatialNavigation.focus(episode);
         else this.focusPlayButton();

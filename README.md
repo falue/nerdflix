@@ -121,7 +121,7 @@ media/movies/Movie Name 1 (Year)/
 ```
 
 ## Change the TMDB match
-If TMDB does not find your movie from just the folder name, or picks the wrong one, use "Change TMDB match…" in the menu of its page: it searches TMDB for the folder name (change the text and press Enter to search again; a TMDB id or themoviedb.org link finds that one). Click the right result.
+If TMDB does not find your movie from just the folder name, or picks the wrong one, use "Change TMDB match…" in the menu of its page: it searches TMDB for the folder name (change the text and press Enter to search again; a TMDB id or themoviedb.org link works too). Click the right result.
 
 
 ## Features

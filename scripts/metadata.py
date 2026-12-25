@@ -1170,16 +1170,20 @@ class MetadataManager:
             return None
     
     def match_choices(self, kind: str, query: str) -> List[Dict]:
-        """TMDB titles to choose the match of a movie or series (kind) from: for a TMDB id or
+        """TMDB titles to choose the match of a movie or series (kind) from: for a
         themoviedb.org link that one, else the search results ("Title (Year)": by that year
-        first). A series can also be a movie on TMDB (a collection of short films): series first,
+        first). A number can be a TMDB id or a title ("1917"): the title with that id first. A series can also be a movie on TMDB (a collection of short films): series first,
         then movies. Online; raises requests.RequestException.
         [{kind, id, title, original_title, year, poster}]"""
-        link = re.fullmatch(r'\s*(?:\S*themoviedb\.org/(movie|tv)/)?(\d+)\S*\s*', query)
+        link = re.fullmatch(r'\s*\S*themoviedb\.org/(movie|tv)/(\d+)\S*\s*', query)
+        number = query.strip() if re.fullmatch(r'\s*[0-9]+\s*', query) else None
         choices = []
         for path in ('tv', 'movie') if kind == 'series' else ('movie',):
-            if not link or link[1] in (None, path):
-                choices += self._match_choices(path, query, link and link[2])
+            if link:
+                choices += self._match_choices(path, query, link[2]) if link[1] == path else []
+                continue
+            by_id = self._match_choices(path, query, number) if number else []
+            choices += by_id + [c for c in self._match_choices(path, query) if c not in by_id]
         return choices
 
     def _match_choices(self, path: str, query: str, tmdb_id: Optional[str] = None) -> List[Dict]:

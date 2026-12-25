@@ -725,10 +725,6 @@ body:has(#watchlist-link.active) .take-along-all {
         body:not(.smart-tv) .header-content nav {
             flex: none;
         }
-        /* The other pages' header search */
-        body:not(.smart-tv):has(.search-section) #nav-search-container {
-            display: none;
-        }
         body:not(.smart-tv) .header-tools {
             flex: 1;
             align-self: stretch;
@@ -1835,7 +1831,7 @@ body.smart-tv > main {
 
 .osk-row {
     display: grid;
-    grid-template-columns: repeat(10, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     grid-auto-rows: clamp(44px, 7vh, 84px);
 }
 

@@ -63,7 +63,7 @@
             {% endfor %}
             {% endif %}
         </video>
-        {{ watch_actions(prev_episode and prev_episode.href ~ '#play', next_episode and next_episode.href ~ '#play') }}
+        {{ watch_actions(prev_episode, next_episode) }}
     </div>
 
     <!-- Next/Previous navigation -->
@@ -71,12 +71,12 @@
         {% if prev_episode %}
         <a href="{{prev_episode.href}}" class="ep-nav prev focusable">
             <span class="arrow">←</span>
-            <span><span class="person-role">Previous · {{prev_episode.code}}</span><br>{{prev_episode.title}}</span>
+            <span><span class="person-role">{{ '⚠ Skip back to' if prev_episode.skips else 'Previous ·' }} {{prev_episode.code}}</span><br>{{prev_episode.title}}</span>
         </a>
         {% endif %}
         {% if next_episode %}
         <a href="{{next_episode.href}}" class="ep-nav next focusable">
-            <span><span class="person-role">Next · {{next_episode.code}}</span><br>{{next_episode.title}}</span>
+            <span><span class="person-role">{{ '⚠ Skip to' if next_episode.skips else 'Next ·' }} {{next_episode.code}}</span><br>{{next_episode.title}}</span>
             <span class="arrow">→</span>
         </a>
         {% endif %}

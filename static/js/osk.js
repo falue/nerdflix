@@ -5,7 +5,7 @@
 // highlighted and matching names are offered.
 const Osk = {
     KEY: 'nerdflix:osk',
-    COLS: 10,               // every row is this wide
+    COLS: 12,               // of the grid (core.css)
     LIKELY: 5,              // highlighted next letters
     TITLE_WEIGHT: 20,       // a title counts as much as this many names for them
     TYPES: ['text', 'search', 'password', 'number'],
@@ -59,7 +59,7 @@ const Osk = {
         this.root.addEventListener('click', (e) => this.press(this.keyOf(e.target.closest('button')), false));
         document.body.append(this.root);
         this.render();
-        this.at = { row: 3, col: 4 };  // G
+        this.at = { row: 3, col: 5 };  // G
         this.update();
         document.body.style.setProperty('--osk-h', `${this.root.offsetHeight}px`);
         document.body.classList.add('osk-open');
@@ -87,18 +87,18 @@ const Osk = {
         const letters = this.symbols ? this.SYMBOLS : this.LETTERS[navigator.language.startsWith('de') ? 'qwertz' : 'qwerty'];
         const chars = (row) => [...row].map((char) => ({ char }));
         const enter = this.input.matches('.search-input') ? 'Results' : this.input.form ? 'Search' : 'Done';
+        const gap = { gap: true };  // the letters start below the 1
         const rows = [
-            chars('1234567890'),
-            chars(letters[0]),
-            [...chars(letters[1]), { action: 'back', text: '⌫', label: 'Delete' }],
-            chars(letters[2]),
+            [{ action: 'close', text: 'Esc', label: 'Close keyboard' }, ...chars('1234567890'), { action: 'back', text: '⌫', label: 'Delete' }],
+            [gap, ...chars(letters[0])],
+            [gap, ...chars(letters[1])],
+            [this.isLibrary ? gap : { action: 'shift', text: '⇧', label: 'Capitals' }, ...chars(letters[2])],
             [
-                ...(this.isLibrary ? [] : [{ action: 'shift', text: '⇧', label: 'Capitals' }]),
                 { action: 'symbols', text: this.symbols ? 'abc' : '#+=', label: this.symbols ? 'Letters' : 'Symbols' },
-                { char: ' ', text: 'Space', width: this.isLibrary ? 4 : 3 },
+                { char: ' ', text: 'Space', width: 5 },
                 { action: 'left', text: '◀', label: 'Cursor left' },
                 { action: 'right', text: '▶', label: 'Cursor right' },
-                { action: 'clear', text: 'Clear' },
+                { action: 'clear', text: 'Clear', width: 2 },
                 { action: 'enter', text: enter, width: 2 },
             ],
         ];
@@ -116,14 +116,15 @@ const Osk = {
 
     addKeys(row, keys) {
         let start = 0;
-        return keys.map(({ width = 1, text, label, ...key }) => {
+        return keys.flatMap(({ width = 1, text, label, gap, ...key }) => {
+            start += width;
+            if (gap) return [];
             const el = row.appendChild(document.createElement('button'));
             el.type = 'button';
             el.tabIndex = -1;
             el.textContent = text ?? key.char;
             if (label) el.ariaLabel = label;
-            el.style.gridColumn = `span ${width}`;
-            start += width;
+            el.style.gridColumn = `${start - width + 1} / span ${width}`;
             return { ...key, el, width, start: start - width };
         });
     },
@@ -189,6 +190,8 @@ const Osk = {
             const to = Math.max(0, end + (key.action === 'left' ? -1 : 1));
             if (input.type !== 'number') input.setSelectionRange(to, to);
             this.update();
+        } else if (key.action === 'close') {
+            this.close();
         } else if (key.action === 'enter') {
             this.submit(byDpad);
         } else {
