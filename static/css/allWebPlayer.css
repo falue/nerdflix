@@ -306,6 +306,34 @@ video.allWebPlayer {
     color: white;
 }
 
+/* With a mouse: the page draws the list itself. Otherwise the browser opens a
+   system window over the video. */
+@media (pointer: fine) {
+    .allWebPlayer-container select,
+    .allWebPlayer-container select::picker(select) {
+        appearance: base-select;
+    }
+
+    .allWebPlayer-container select::picker(select) {
+        margin: .25rem 0;
+        padding: .25rem;
+        border: 1px solid rgba(255, 255, 255, .12);
+        border-radius: .6rem;
+        background-color: #222;
+        color: white;
+        font-size: .875rem;
+    }
+
+    .allWebPlayer-container select option {
+        padding: .4rem .6rem;
+        border-radius: .4rem;
+    }
+
+    .allWebPlayer-container select option:is(:hover, :focus-visible) {
+        background-color: #444;
+    }
+}
+
 /* MAIN TIMELINE RANGE BAR */
 .allWebPlayer-container .controls #seekBar {
     flex: 1 1 auto;
@@ -620,7 +648,7 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-container .subtitleOffsetGroup {
-    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    grid-template-columns: auto auto auto 1fr !important;
 }
 
 .allWebPlayer-container .subtitleOffsetGroup label {
@@ -628,17 +656,19 @@ video.allWebPlayer {
 }
 
 .allWebPlayer-container .subtitleOffsetValue {
-    min-width: 3.5rem;
-    text-align: right;
+    min-width: 4rem;
+    text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.allWebPlayer-container .settingsContainer input[type="range"] {
-    accent-color: var(--allWebPlayer-accent, #2196F3);
+.allWebPlayer-container .subtitleOffsetGroup button {
+    min-width: 2.75rem;
+    touch-action: manipulation;
+    user-select: none;
 }
 
-.allWebPlayer-container .subtitleOffsetGroup input[type="range"] {
-    width: 100%;
+.allWebPlayer-container .subtitleOffsetGroup button:last-child {
+    justify-self: end;
 }
 
 .allWebPlayer-container .blurGroup {

@@ -1316,14 +1316,38 @@
       return;
     }
 
-    state.subtitleOffsetSeconds = Math.max(-30, Math.min(30, Number(offsetSeconds) || 0));
-    if (state.subtitleOffsetSlider) {
-      state.subtitleOffsetSlider.value = String(state.subtitleOffsetSeconds);
-    }
+    // Whole milliseconds, so that repeated steps do not add up rounding errors
+    state.subtitleOffsetSeconds = Math.max(-30, Math.min(30, Math.round(offsetSeconds * 1000) / 1000));
     if (state.subtitleOffsetValue) {
-      state.subtitleOffsetValue.textContent = `${state.subtitleOffsetSeconds > 0 ? '+' : ''}${state.subtitleOffsetSeconds.toFixed(1)}s`;
+      state.subtitleOffsetValue.textContent = `${state.subtitleOffsetSeconds > 0 ? '+' : ''}${state.subtitleOffsetSeconds.toFixed(2)}s`;
     }
     applySubtitleOffset(video);
+  }
+
+  // One step per click; holding the button repeats it
+  function bindSubtitleOffsetStep(video, button, direction) {
+    const STEP_SECONDS = 0.05;
+    const HOLD_DELAY_MS = 400;
+    const REPEAT_MS = 50;
+    let timer = null;
+    const step = () => setSubtitleOffset(video, (playerStates.get(video).subtitleOffsetSeconds || 0) + direction * STEP_SECONDS);
+    const repeat = () => {
+      step();
+      timer = setTimeout(repeat, REPEAT_MS);
+    };
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      step();
+      clearTimeout(timer);
+      timer = setTimeout(repeat, HOLD_DELAY_MS);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((evt) => {
+      button.addEventListener(evt, () => clearTimeout(timer));
+    });
+    // detail 0: a click without a pointer (keyboard)
+    button.addEventListener('click', (event) => {
+      if (event.detail === 0) step();
+    });
   }
 
   async function getPlaybackInfo(videoPath, video) {
@@ -2494,23 +2518,26 @@
     const subtitleOffsetLabel = document.createElement('label');
     subtitleOffsetLabel.textContent = 'Subtitle offset';
 
-    const subtitleOffsetSlider = document.createElement('input');
-    subtitleOffsetSlider.type = 'range';
-    subtitleOffsetSlider.min = '-30';
-    subtitleOffsetSlider.max = '30';
-    subtitleOffsetSlider.step = '0.5';
-    subtitleOffsetSlider.value = '0';
+    const [subtitleOffsetMinus, subtitleOffsetPlus] = [['−', -1], ['+', 1]].map(([sign, direction]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'settingsToggle';
+      button.textContent = sign;
+      button.setAttribute('aria-label', `Subtitle offset ${sign}50 ms`);
+      bindSubtitleOffsetStep(video, button, direction);
+      return button;
+    });
 
     const subtitleOffsetValue = document.createElement('span');
     subtitleOffsetValue.className = 'subtitleOffsetValue';
-    subtitleOffsetValue.textContent = '0.0s';
+    subtitleOffsetValue.textContent = '0.00s';
 
     const subtitleOffsetReset = document.createElement('button');
     subtitleOffsetReset.type = 'button';
     subtitleOffsetReset.textContent = 'Reset';
     subtitleOffsetReset.className = 'settingsToggle';
 
-    subtitleOffsetGroup.append(subtitleOffsetLabel, subtitleOffsetSlider, subtitleOffsetValue, subtitleOffsetReset);
+    subtitleOffsetGroup.append(subtitleOffsetLabel, subtitleOffsetMinus, subtitleOffsetValue, subtitleOffsetPlus, subtitleOffsetReset);
 
     const qualityGroup = document.createElement('div');
     qualityGroup.className = 'qualityGroup';
@@ -2773,7 +2800,6 @@
       skippedTo: null,
       decodeErrorAt: null,
       lastAttachErrorAt: 0,
-      subtitleOffsetSlider,
       subtitleOffsetValue,
       hlsNativeSubtitleTrack: null,
       hlsNativeSubtitleUrl: null,
@@ -2936,10 +2962,6 @@
 
     settingsCloseButton.addEventListener('click', () => {
       setSettingsPanelOpen(video, false);
-    });
-
-    subtitleOffsetSlider.addEventListener('input', () => {
-      setSubtitleOffset(video, subtitleOffsetSlider.value);
     });
 
     subtitleOffsetReset.addEventListener('click', () => {

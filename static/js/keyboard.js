@@ -85,7 +85,8 @@ function createKeyString(key, modifiers) {
 
 function isTypingContext(element) {
     const tagName = element.tagName.toLowerCase();
-    return tagName === 'input' || tagName === 'textarea' || tagName === 'select' || 
+    return tagName === 'input' || tagName === 'textarea' || tagName === 'select' ||
+           tagName === 'option' ||  // focused while a dropdown drawn by the page is open
            element.contentEditable === 'true' || element.isContentEditable;
 }
 
