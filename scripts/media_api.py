@@ -196,7 +196,7 @@ def build_cors_headers() -> dict[str, str]:
     return {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Headers": "Range, Content-Type",
-        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS, POST, PUT, DELETE",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS, POST, PUT, PATCH, DELETE",
     }
 
 
@@ -1692,11 +1692,24 @@ def put_setting(username: str, key: str):
     return jsonify({"ok": True})
 
 
+@app.route("/user/<username>/settings/<key>", methods=["PATCH"])
+def patch_setting(username: str, key: str):
+    """Save some entries of a settings map ({entry: value}), keeping the others. Null deletes one."""
+    entries = request.get_json(force=True)
+    if not isinstance(entries, dict):
+        abort(400)
+    try:
+        user.write_setting_entries(username, key, entries)
+    except user.UserError as exc:
+        _abort_on_user_error(exc)
+    return jsonify({"ok": True})
+
+
 @app.route("/user/<username>/settings/<key>/<path:entry>", methods=["PUT"])
 def put_setting_entry(username: str, key: str, entry: str):
     """Save one entry of a settings map (e.g. one title's progress). Null deletes it."""
     try:
-        user.write_setting_entry(username, key, entry, request.get_json(force=True, silent=True))
+        user.write_setting_entries(username, key, {entry: request.get_json(force=True, silent=True)})
     except user.UserError as exc:
         _abort_on_user_error(exc)
     return jsonify({"ok": True})

@@ -25,6 +25,7 @@ class MediaLibrary {
         this.lastWinner = null;         // card the dice picked last
         this.cardInfo = new Map();      // card element -> { title, alt, search } (foldText)
         this.orderDirty = false;        // cards are not in their original order
+        this.viewSearch = '';           // URL parameters of the view shown
         this.searchDebounce = null;     // timer: filters once typing pauses
         this.searchLoaded = false;      // search-index.json applied to cardInfo
         this.searchReady = Promise.resolve();
@@ -138,47 +139,21 @@ class MediaLibrary {
     }
     
     handleNavigationClick(href) {
-        // Parse URL parameters
-        const url = new URL(href, window.location.origin);
-        const params = new URLSearchParams(url.search);
-        
-        // Update URL without reload
-        window.history.pushState({}, '', href);
-        
-        // Clear all active states
-        document.querySelectorAll('nav a').forEach(link => link.classList.remove('active'));
-        
-        // Extract filter parameters
-        const type = params.get('type') || '';
-        const recent = params.get('recent') === '1';
-        const watchlist = params.get('watchlist') === '1';
-        const watched = params.get('watched') || '';
-        
-        // Clear all filters first
-        this.clearFilters();
-        
-        // Apply the appropriate filter
-        if (watchlist) {
-            document.getElementById('watchlist-link').classList.add('active');
-            this.applyWatchlistFilter();
-        } else if (recent) {
-            document.getElementById('recent-link').classList.add('active');
-            this.applyRecentSorting();
-        } else if (type || watched) {
-            this.markFilterLink({ type, watched });
-            document.querySelector('select[name="type"]').value = type;
-            document.querySelector('select[name="watched"]').value = watched;
-            this.handleSearch();
-        } else {
-            document.getElementById('library-link').classList.add('active');
-            this.handleSearch(); // Show everything
-        }
+        const url = new URL(href, location.origin);
+        const q = (document.querySelector('.search-input')?.value || '').trim();
+        // A typed search stays; the watchlist and recent views are not searched
+        if (q && !url.searchParams.has('watchlist') && !url.searchParams.has('recent')) url.searchParams.set('q', q);
+        if (url.search !== location.search) history.pushState({}, '', url);
+        this.applyUrlView();
     }
-    
-    // The nav link a filter stands for: Movies, Series or In progress
-    markFilterLink({ type, watched }) {
-        const id = type ? `${type}-link` : watched === 'in_progress' ? 'progress-link' : null;
-        if (id) document.getElementById(id).classList.add('active');
+
+    // Highlights the nav link of the view in the URL
+    markNavLink() {
+        const params = new URLSearchParams(location.search);
+        const id = params.has('watchlist') ? 'watchlist-link' : params.has('recent') ? 'recent-link'
+            : params.has('type') ? `${params.get('type')}-link` : params.get('watched') === 'in_progress' ? 'progress-link'
+            : params.toString() ? '' : 'library-link';
+        document.querySelectorAll('nav a').forEach((link) => link.classList.toggle('active', link.id === id));
     }
 
     setCurrentMediaFromPage() {
@@ -340,17 +315,6 @@ class MediaLibrary {
         const searchInput = document.querySelector('.search-input');
         const selects = FILTER_NAMES.map((name) => document.querySelector(`select[name="${name}"]`)).filter(Boolean);
 
-        const params = new URLSearchParams(window.location.search);
-        const q = (params.get('q') || '').trim();
-        const recent = params.get('recent') === '1';
-        const watchlist = params.get('watchlist') === '1';
-
-        if (searchInput) searchInput.value = q;
-        selects.forEach((select) => { select.value = (params.get(select.name) || '').trim(); });
-
-        this.updateClearSearchVisibility(q);
-        this.updateFilterCount();
-
         if (searchInput) {
             searchInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
@@ -373,8 +337,10 @@ class MediaLibrary {
         });
         // A remote's Back sent as Escape must not also go back a page
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.leaveDice()) e.preventDefault(); });
-        window.addEventListener('popstate', () => this.leaveDice());
-        this.applyInitialView({ q, ...this.selectedFilters(), recent, watchlist });
+        window.addEventListener('popstate', () => {
+            if (!this.leaveDice() && location.search !== this.viewSearch) this.applyUrlView();
+        });
+        this.applyUrlView();
     }
 
     onSearchInput(val) {
@@ -388,22 +354,30 @@ class MediaLibrary {
         window.scrollTo(0, 0);  // new results from the top
     }
 
-    // Apply filters based on URL parameters
-    applyInitialView({ q, recent, watchlist, ...filters }) {
-        if (watchlist) {
-            document.getElementById('watchlist-link').classList.add('active');
+    // Shows the view in the URL: at page load, after a nav link and on Back
+    applyUrlView() {
+        const params = new URLSearchParams(location.search);
+        const q = (params.get('q') || '').trim();
+        this.viewSearch = location.search;
+        this.markNavLink();
+        const searchInput = document.querySelector('.search-input');
+        if (!searchInput) return;  // a page without the grid
+        clearTimeout(this.searchDebounce);
+        searchInput.value = q;
+        FILTER_NAMES.forEach((name) => {
+            const select = document.querySelector(`select[name="${name}"]`);
+            if (select) select.value = (params.get(name) || '').trim();
+        });
+        this.updateClearSearchVisibility(q);
+        this.updateFilterCount();
+        if (params.has('watchlist')) {
             this.applyWatchlistFilter();
-        } else if (recent) {
-            document.getElementById('recent-link').classList.add('active');
-            this.applyRecentSorting();
-        } else if (q || Object.values(filters).some(Boolean)) {
-            this.markFilterLink(filters);
-            this.applySearchAndFilters({ q, ...filters });
         } else {
-            document.getElementById('library-link').classList.add('active');
+            this.applySearchAndFilters({ q, ...this.selectedFilters() });
+            if (params.has('recent')) this.applyRecentSorting();
         }
     }
-    
+
     applyWatchlistFilter() {
         const mediaGrid = document.querySelector('.media-grid');
         if (!mediaGrid) return;
@@ -641,9 +615,14 @@ class MediaLibrary {
             if (filters[name]) params.set(name, filters[name]);
             else params.delete(name);
         });
+        // Filters replace these views
+        params.delete('watchlist');
+        params.delete('recent');
 
         const newUrl = `${window.location.pathname}?${params.toString()}`;
         window.history.replaceState(history.state, '', newUrl);  // keeps a dice winner's entry
+        this.viewSearch = location.search;
+        this.markNavLink();
     }
 
     applySearchAndFilters(filters) {
@@ -989,16 +968,15 @@ class MediaLibrary {
     // unwatched again. One save for all of them.
     toggleSeriesWatched(seriesId, episodes) {
         const watched = !this.isSeriesWatched(seriesId, episodes);
-        const progress = this.getProgressData();
+        const entries = {};
         const lastUpdated = new Date().toISOString();
         episodes.forEach((code) => {
             const id = `${seriesId}-${code}`;
-            if (watched) progress[id] = { percentage: 100, timeWatched: 0, watched: true, lastUpdated };
-            else delete progress[id];
+            entries[id] = watched ? { percentage: 100, timeWatched: 0, watched: true, lastUpdated } : null;
             this.updateProgressIndicator(id, watched ? 100 : 0);
             this.updateWatchedStatus(id, watched);
         });
-        UserSettings.setItem('media_progress', progress);
+        UserSettings.setEntries('media_progress', entries);
         this.updateProgressIndicator(seriesId, watched ? 100 : 0);
         this.updateWatchedStatus(seriesId, watched);
         if (seriesId === window.currentMediaId && typeof updateWatchButton === 'function') updateWatchButton(watched);

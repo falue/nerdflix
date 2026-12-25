@@ -113,7 +113,6 @@
   }
   const HLS_JS_URL = '/static/vendor/hls.js/hls.min.js';
   let hlsLibraryPromise = null;
-  let serverReachableCache = null;
   const DEFAULT_CONTROLS_LAYOUT = [
     'play',
     'seekBack30',
@@ -1447,16 +1446,9 @@
   }
 
   async function checkServerReachable() {
-    if (serverReachableCache !== null) {
-      return serverReachableCache;
-    }
-
     try {
-      const response = await fetch(`${TRANSCODE_BASE}/health`);
-      serverReachableCache = response.ok;
-      return serverReachableCache;
+      return (await fetch(`${TRANSCODE_BASE}/health`)).ok;
     } catch (error) {
-      serverReachableCache = false;
       return false;
     }
   }
@@ -1573,12 +1565,18 @@
     }
 
     clearError(video);
-    const targetTime = getDisplayCurrentTime(video);
+    const play = !video.paused;
+    // Nothing played yet (server was down at page load): the resume point
+    const targetTime = getDisplayCurrentTime(video) || (state.initialStartApplied ? 0 : state.options.startTime);
     try {
-      await refreshPlaybackState(video, false);
+      await refreshPlaybackState(video, false, targetTime);
       const nextUrl = shouldUseSegmentedPlayback(video) ? buildHlsPlaybackUrl(video) : buildPlaybackUrl(video);
       state.currentPlaybackUrl = '';  // force a fresh attach
-      await attachPlaybackSource(video, nextUrl, !video.paused, targetTime);
+      if (!state.hlsInstance) {
+        video.load();  // the element does not load the same URL again by itself
+      }
+      await attachPlaybackSource(video, nextUrl, play, targetTime);
+      state.initialStartApplied = true;
     } catch (error) {
       await showServerOrMediaError(video, 'Failed to recover playback', error);
     }

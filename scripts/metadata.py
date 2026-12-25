@@ -177,7 +177,7 @@ class MetadataManager:
             credits = tv.credits(tmdb_id)
         except Exception as e:
             print(f"TMDB series details fetch failed for {tmdb_id}: {e}")
-            return None
+            return self.load_from_cache('tmdb', cache_key)  # offline: also outdated ones
 
         # Aggregate credits (cached) for episode-level directors/DOP/PD
         aggregate_crew: List[Dict] = []

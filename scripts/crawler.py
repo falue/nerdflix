@@ -143,9 +143,9 @@ class MediaCrawler:
         # Normalize common separators early to improve parsing
         name = name.replace('.', ' ').replace('_', ' ')
         
-        # Check for series pattern: S01E01, S01 E01 (one separator), S01EP01, 1x01, etc.
+        # Check for series pattern: S01E01 (also first in the name), S01 E01 (one separator), S01EP01, 1x01, etc.
         series_patterns = [
-            r'(.*?)[\s._-]+S(\d{1,2})[\s._-]?EP?(\d{1,2})[\s._-]*',
+            r'(?:(.*?)[\s._-]+)??S(\d{1,2})[\s._-]?EP?(\d{3}(?!\d)|\d{1,2})[\s._-]*',
             r'(.*?)[\s._-]+(\d{1,2})x(\d{1,2})[\s._-]*',
             r'(.*?)[\s._-]+Season\s*(\d{1,2})[\s._-]+Episode\s*(\d{1,2})[\s._-]*',
         ]
@@ -153,7 +153,7 @@ class MediaCrawler:
         for pattern in series_patterns:
             match = re.match(pattern, name, re.IGNORECASE)
             if match:
-                title = match.group(1).strip(' ._-')
+                title = (match.group(1) or '').strip(' ._-')
                 season = int(match.group(2))
                 episode = int(match.group(3))
                 return title, None, True, season, episode

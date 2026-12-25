@@ -87,14 +87,20 @@
         }
     }
 
-    // Set one entry of a map key (null deletes it). Only that entry is sent, so
+    // Set entries of a map key ({entry: value}, null deletes one). Only those are sent, so
     // entries other tabs or devices saved meanwhile are kept.
-    function setEntry(key, entry, value) {
+    function setEntries(key, entries) {
         if (!MANAGED_KEYS.has(key)) return;
         const map = _cache[key] && typeof _cache[key] === 'object' ? _cache[key] : (_cache[key] = {});
-        if (value === null) delete map[entry];
-        else map[entry] = value;
-        _doSave(`${encodeURIComponent(key)}/${encodeURIComponent(entry)}`, value);
+        Object.entries(entries).forEach(([entry, value]) => {
+            if (value === null) delete map[entry];
+            else map[entry] = value;
+        });
+        _doSave(encodeURIComponent(key), entries, 'PATCH');
+    }
+
+    function setEntry(key, entry, value) {
+        setEntries(key, { [entry]: value });
     }
 
     // Remove a settings key
@@ -210,12 +216,12 @@
 
     // --- Save to server ---
 
-    // `path`: the key, or "key/entry", URL-encoded
-    function _doSave(path, value) {
+    // `path`: the key, URL-encoded
+    function _doSave(path, value, method = 'PUT') {
         const username = getUsername();
         if (!username) return;
         fetch(`${TRANSCODE_BASE}/user/${encodeURIComponent(username)}/settings/${path}`, {
-            method: 'PUT',
+            method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(value),
         }).catch(e => {
@@ -255,6 +261,7 @@
         setItem,
         setItemImmediate: setItem,
         setEntry,
+        setEntries,
         removeItem,
         isManagedKey,
         isReady,

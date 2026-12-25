@@ -243,17 +243,14 @@ def write_setting(username: str, key: str, data: Any) -> None:
     tmp.replace(path)
 
 
-def write_setting_entry(username: str, key: str, entry: str, value: Any) -> None:
-    """Set one entry of a dict settings key, keeping the others. `None` deletes it."""
+def write_setting_entries(username: str, key: str, entries: Dict[str, Any]) -> None:
+    """Set `entries` of a dict settings key, keeping the others. `None` deletes one."""
     with _settings_lock:
         data = read_setting(username, key)
         if not isinstance(data, dict):
             data = {}
-        if value is None:
-            data.pop(entry, None)
-        else:
-            data[entry] = value
-        write_setting(username, key, data)
+        data.update(entries)
+        write_setting(username, key, {entry: value for entry, value in data.items() if value is not None})
 
 
 def import_settings(username: str, data: Dict[str, Any]) -> int:
