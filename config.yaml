@@ -13,6 +13,10 @@ tmdb:
   language: "en"
   include_adult: false
 
+# Scores of Rotten Tomatoes, IMDb and others
+mdblist:
+  api_key: ""
+
 opensubtitles:
   api_key: ""  # key, username, password: set in the settings page (API keys); values here are only the fallback
   user_agent: "nerdflix v1.0"

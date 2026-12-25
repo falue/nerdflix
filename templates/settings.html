@@ -304,6 +304,17 @@
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
+                        <label for="mdblist_api_key">MDBList API key</label>
+                        <small class="setting-help">Scores of Rotten Tomatoes and IMDb on the title pages. Free at mdblist.com (preferences). They are downloaded with the next "Update library".</small>
+                    </div>
+                    <div class="setting-control key-control">
+                        <input type="text" id="mdblist_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+                        <a href="https://mdblist.com/preferences/" target="_blank" rel="noopener" class="btn focusable get-key">Get one</a>
+                        <button type="button" onclick="checkApiKey('mdblist', this)" class="btn focusable">Check</button>
+                    </div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
                         <label for="opensubtitles_api_key">OpenSubtitles API key</label>
                         <small class="setting-help">For "Get new subtitles…" in the player. Free at opensubtitles.com (API consumers).</small>
                     </div>

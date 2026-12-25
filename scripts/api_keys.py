@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-TMDB and OpenSubtitles credentials: entered in the settings page (user/api_keys.json),
+TMDB, MDBList and OpenSubtitles credentials: entered in the settings page (user/api_keys.json),
 else taken from config.yaml. Read on every use, so a change applies without a restart.
 """
 
@@ -14,6 +14,7 @@ KEYS_FILE = BASE_DIR / 'user' / 'api_keys.json'
 # name -> (config.yaml section, key)
 FIELDS = {
     'tmdb_api_key': ('tmdb', 'api_key'),
+    'mdblist_api_key': ('mdblist', 'api_key'),
     'opensubtitles_api_key': ('opensubtitles', 'api_key'),
     'opensubtitles_username': ('opensubtitles', 'username'),
     'opensubtitles_password': ('opensubtitles', 'password'),

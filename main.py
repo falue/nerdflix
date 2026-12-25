@@ -271,7 +271,8 @@ class MediaLibraryApp:
         @self.app.route('/api/keys/check/<service>', methods=['POST'])
         def check_api_key(service):
             """Tries the service with the current credentials: {ok, message}."""
-            checks = {'tmdb': self.metadata_manager.check_key, 'opensubtitles': self.subtitle_manager.check_account}
+            checks = {'tmdb': self.metadata_manager.check_key, 'mdblist': self.metadata_manager.check_mdblist_key,
+                       'opensubtitles': self.subtitle_manager.check_account}
             if service not in checks:
                 abort(404)
             ok, message = checks[service]()

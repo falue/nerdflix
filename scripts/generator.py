@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 from scripts.crawler import MediaCrawler, MediaItem, VideoFile
 from scripts.metadata import MetadataManager
 from scripts.subtitles import SubtitleManager
+from scripts import api_keys
 from scripts import sources
 from scripts.store import get_store
 from scripts import user
@@ -97,7 +98,7 @@ class HTMLGenerator:
         # Serializes library builds (watcher, websocket commands)
         self._lock = threading.Lock()
         self.library = None  # set by build_library()
-        self._segments_thread = None  # TheIntroDB download after a build
+        self._extras_thread = None  # MDBList and TheIntroDB downloads after a build
         self._online_thread = None  # online part of the build (_update_online)
         self._online_pending = False
         self.status_callback = None  # (status, details) for build progress, set by main.py
@@ -551,6 +552,7 @@ class HTMLGenerator:
             else:
                 card = copies.movie_card(item['copies'], {copy_key})
                 card.update({key: item[key] for key in ('progress_id', 'edition') if key in item})
+            self._attach_scores([card])
             self._attach_segments([card])
             library = self.library
             for key, value in list(library['items'].items()):
@@ -1447,7 +1449,7 @@ class HTMLGenerator:
                 except _Superseded:
                     continue
                 if self.metadata_manager.downloads > downloads and self.status_callback:
-                    self.status_callback('idling', {'message': 'Library updated with new info from TMDB',
+                    self.status_callback('idling', {'message': 'Library updated with new info',
                                                     'libraryUpdated': True})
 
     @staticmethod
@@ -1483,14 +1485,48 @@ class HTMLGenerator:
             'version': str(int(time.time())),  # cache-busting for static assets
             'pages': {},                        # rendered HTML per path
         }
+        self._attach_scores(media_data['media_items'])
         self._attach_segments(media_data['media_items'])
         self.store.tidy({self.store.dir(copy['dir']).relative_to(self.store.root).as_posix(): copy['source']
                          for item in media_data['media_items'] for copy in item['copies']})
         print(f"Library ready: {len(media_data['media_items'])} items{' (local)' if offline.active() else ''}")
-        if not (self._segments_thread and self._segments_thread.is_alive()):
-            self._segments_thread = threading.Thread(target=self._fetch_segments, daemon=True)
-            self._segments_thread.start()
+        if not (self._extras_thread and self._extras_thread.is_alive()):
+            self._extras_thread = threading.Thread(target=self._fetch_extras, daemon=True)
+            self._extras_thread.start()
         return media_data
+
+    def _fetch_extras(self) -> None:
+        self._fetch_scores()
+        self._fetch_segments()
+
+    # Shown scores: (MDBList source, name, highest value); all others are only stored
+    SCORES = [('tomatoes', 'Rotten Tomatoes critics', 100), ('popcorn', 'Rotten Tomatoes audience', 100), ('imdb', 'IMDb', 10)]
+
+    def _attach_scores(self, items: List[Dict]) -> None:
+        """Scores for the title page, as 'scores': [{name, percent, text}]."""
+        for item in items:
+            stored = self.metadata_manager.scores(item['tmdb_kind'], item['tmdb_id']) if item.get('tmdb_id') else {}
+            values = [(name, stored.get(source), top) for source, name, top in self.SCORES]
+            item['scores'] = [{'name': name, 'percent': value * 100 / top, 'text': f'{value:.0f}%' if top == 100 else f'{value:.1f}/{top}'}
+                              for name, value, top in [*values, ('TMDB', item['rating'], 10)] if value]
+
+    def _fetch_scores(self) -> None:
+        """Intake, online part: download missing and outdated scores (needs an MDBList key),
+        then show them on the pages."""
+        manager = self.metadata_manager
+        if not api_keys.get('mdblist_api_key'):
+            return
+        stale = {'movie': set(), 'series': set()}
+        for item in self.library['data']['media_items']:
+            if item.get('tmdb_id') and manager.scores_stale(item['tmdb_kind'], item['tmdb_id']):
+                stale[item['tmdb_kind']].add(item['tmdb_id'])
+        if not any(stale.values()):
+            return
+        if not all([manager.fetch_scores(kind, list(ids)) for kind, ids in stale.items()]):
+            print("MDBList not reachable, key wrong or limit reached; the rest follows with the next update")
+        library = self.library  # may be a newer build by now
+        self._attach_scores(library['data']['media_items'])
+        library['pages'].clear()
 
     @staticmethod
     def _segment_targets(items: List[Dict]):
@@ -1719,7 +1755,7 @@ class HTMLGenerator:
             is_series=item.get('is_series', False),
             poster_url=item['poster_url'],
             video_poster_url=item.get('video_poster_url'),
-            rating=item['rating'],
+            scores=item['scores'],
             genres=item['genres'],
             description=item['description'],
             director=item['director'],
@@ -1772,7 +1808,7 @@ class HTMLGenerator:
             type=item['type'],
             poster_url=item['poster_url'],
             video_poster_url=item.get('video_poster_url'),
-            rating=item['rating'],
+            scores=item['scores'],
             genres=item['genres'],
             description=item['description'],
             director=item['director'],
@@ -1854,7 +1890,7 @@ class HTMLGenerator:
             type=item['type'],
             is_series=item.get('is_series', False),
             poster_url=item['poster_url'],
-            rating=item['rating'],
+            scores=item['scores'],
             genres=item['genres'],
             description=item['description'],
             director=item['director'],

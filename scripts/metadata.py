@@ -868,6 +868,46 @@ class MetadataManager:
         
         return None
     
+    # ===== MDBList: scores of Rotten Tomatoes, IMDb and others, by TMDB id =====
+    MDBLIST_URL = 'https://api.mdblist.com'
+    MDBLIST_MAX_AGE = 14 * 86400  # s; stored answers (also "unknown title") are asked again after this
+    MDBLIST_BATCH = 100           # titles per request; a free key has 1000 requests a day
+
+    def check_mdblist_key(self) -> tuple[bool, str]:
+        """(works, message) for the settings page's check button."""
+        key = api_keys.get('mdblist_api_key')
+        if not key:
+            return False, 'No MDBList API key set'
+        try:
+            resp = requests.get(f'{self.MDBLIST_URL}/user', params={'apikey': key}, timeout=15)
+        except requests.RequestException:
+            return False, 'MDBList not reachable'
+        return (True, 'MDBList API key works') if resp.ok else (False, f'MDBList: HTTP {resp.status_code}')
+
+    def scores(self, kind: str, tmdb_id: int) -> Dict[str, float]:
+        """Stored scores of a movie or series: {source: value on the source's own scale}."""
+        data = self.load_from_cache('mdblist', f'{kind}_{tmdb_id}') or {}
+        return {r['source']: r['value'] for r in data.get('ratings') or [] if r.get('value')}
+
+    def scores_stale(self, kind: str, tmdb_id: int) -> bool:
+        return self.load_from_cache('mdblist', f'{kind}_{tmdb_id}', max_age=self.MDBLIST_MAX_AGE) is None
+
+    def fetch_scores(self, kind: str, tmdb_ids: List[int]) -> bool:
+        """Store everything MDBList has on these movies or series. False when it can't be
+        asked now (offline, wrong key, limit reached); stored older answers stay."""
+        for i in range(0, len(tmdb_ids), self.MDBLIST_BATCH):
+            batch = tmdb_ids[i:i + self.MDBLIST_BATCH]
+            try:
+                resp = requests.post(f"{self.MDBLIST_URL}/tmdb/{'show' if kind == 'series' else 'movie'}",
+                                     params={'apikey': api_keys.get('mdblist_api_key')}, json={'ids': batch}, timeout=60)
+                resp.raise_for_status()
+                found = {title['ids']['tmdb']: title for title in resp.json()}
+            except requests.RequestException:
+                return False
+            for tmdb_id in batch:
+                self.save_to_cache('mdblist', f'{kind}_{tmdb_id}', found.get(tmdb_id, {'miss': True}))
+        return True
+
     # ===== TheIntroDB: intro and credits times, by TMDB id =====
     INTRODB_URL = 'https://api.theintrodb.org/v4/media'
     INTRODB_MAX_AGE = 14 * 86400  # s; stored answers (also "nothing known") are asked again after this
