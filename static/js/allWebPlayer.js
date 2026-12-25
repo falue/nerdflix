@@ -72,6 +72,15 @@
     video.style.setProperty('--aspect-ratio', override ? aspectRatio : '');
   }
 
+  // Picture cleanup by the media server, per movie or series: {tmdbId: value}
+  const CLEANUP_STORAGE_KEY = 'picture_cleanup';
+  const CLEANUP_OPTIONS = [
+    { value: '', label: 'Off' },
+    { value: 'low', label: 'Low' },
+    { value: 'mid', label: 'Mid' },
+    { value: 'high', label: 'High' },
+  ];
+
   // Audio track chosen per media file: {decoded video path: stream index}
   const AUDIO_TRACK_STORAGE_KEY = 'audio_track';
 
@@ -313,6 +322,9 @@
     }
     if (Number.isInteger(state.selectedAudioStream) && state.selectedAudioStream >= 0) {
       params.set('audio', String(state.selectedAudioStream));
+    }
+    if (state.cleanup) {
+      params.set('clean', state.cleanup);
     }
     if (!excludeSubtitles) {
       if (Number.isInteger(state.selectedSubtitleStream) && state.selectedSubtitleStream >= 0) {
@@ -2582,22 +2594,26 @@
 
     aspectRatioGroup.append(aspectRatioLabel, aspectRatioSelect, aspectRatioNote);
 
-    // Blur filter group
-    const blurGroup = document.createElement('div');
-    blurGroup.className = 'blurGroup';
+    // Picture cleanup group
+    const cleanupGroup = document.createElement('div');
+    cleanupGroup.className = 'cleanupGroup';
 
-    const blurCheckbox = document.createElement('input');
-    blurCheckbox.type = 'checkbox';
-    blurCheckbox.id = 'blurCheckbox';
-    blurCheckbox.className = 'blurCheckbox switch';
+    const cleanupLabel = document.createElement('label');
+    cleanupLabel.textContent = 'Picture cleanup';
 
-    const blurLabel = document.createElement('label');
-    blurLabel.htmlFor = 'blurCheckbox';
-    blurLabel.textContent = 'Blur picture for criminally bad encoded videos';
+    const cleanupSelect = document.createElement('select');
+    cleanupSelect.className = 'cleanupSelect';
+    cleanupSelect.setAttribute('aria-label', 'Picture cleanup');
+    CLEANUP_OPTIONS.forEach((opt) => cleanupSelect.add(new Option(opt.label, opt.value)));
+    cleanupSelect.value = UserSettings.getParsed(CLEANUP_STORAGE_KEY)?.[window.tmdbId] || '';
 
-    blurGroup.append(blurLabel, blurCheckbox);
+    const cleanupNote = document.createElement('small');
+    cleanupNote.className = 'note';
+    cleanupNote.textContent = 'For criminally bad encoded videos: smooths pixel blocks, keeps edges. The video reloads.';
 
-    settingsContainer.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup, blurGroup);
+    cleanupGroup.append(cleanupLabel, cleanupSelect, cleanupNote);
+
+    settingsContainer.append(subtitleOffsetGroup, qualityGroup, aspectRatioGroup, cleanupGroup);
 
     settingsPanelInner.append(settingsHeader, settingsContainer);
     settingsPanel.appendChild(settingsPanelInner);
@@ -2802,11 +2818,11 @@
       hlsNativeSubtitleUrl: null,
       hlsNativeSubtitleBlobUrl: null,
       hlsQuality: getStoredHlsQuality(),
+      cleanup: cleanupSelect.value,
       qualitySelect,
       note,
       aspectRatioSelect,
       aspectRatioNote,
-      blurCheckbox,
     };
     playerStates.set(video, state);
 
@@ -2996,11 +3012,15 @@
       applyAspectRatio(video, next);
     });
 
-    blurCheckbox.addEventListener('change', () => {
-      if (blurCheckbox.checked) {
-        video.style.filter = 'blur(4px)';
-      } else {
-        video.style.filter = '';
+    cleanupSelect.addEventListener('change', async () => {
+      state.cleanup = cleanupSelect.value;
+      if (window.tmdbId) {
+        UserSettings.setEntry(CLEANUP_STORAGE_KEY, window.tmdbId, state.cleanup || null);
+      }
+      try {
+        await refreshPlaybackState(video, true);
+      } catch (error) {
+        console.error('Failed to switch picture cleanup:', error);
       }
     });
 

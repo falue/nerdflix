@@ -18,6 +18,7 @@
         'capturedStills',
         'aspect_ratio',
         'audio_track',
+        'picture_cleanup',
         'audio_language',
         'nerdflix:hls-quality',
     ]);

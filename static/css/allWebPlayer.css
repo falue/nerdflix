@@ -675,10 +675,6 @@ video.allWebPlayer {
     justify-self: end;
 }
 
-.allWebPlayer-container .blurGroup {
-    grid-template-columns: minmax(0, 1fr) auto !important;
-}
-
 .allWebPlayer-container .settingsContainer select {
     width: 100%;
     padding: .5rem .75rem;
