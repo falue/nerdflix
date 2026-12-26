@@ -155,3 +155,6 @@ Included in the `start.command` script:
 
 ## Credits
 Fireplace (`static/video/`): ["Cozy Fireplace 4K No Loop. Realtime Burning Fireplace Sounds. Relaxing Fireplace with Burning Logs"](https://www.youtube.com/watch?v=ES7WS08e3_M) by Warm Guy - Realtime Fireplace 4K, licensed under [CC BY](https://creativecommons.org/licenses/by/3.0/). Changes: cut to half an hour, crossfaded into a loop, split into four parts and re-encoded.
+
+## License
+[MIT](LICENSE). Third-party files keep their own licenses: the fireplace video (see Credits), the fonts, and the scripts that name one at the top.

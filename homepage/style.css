@@ -42,7 +42,9 @@ h3 { font-size: 1.125rem; font-weight: 650; line-height: 1.35; }
 .crew { padding-top: var(--gap); }
 fieldset { border: 0; padding: 0; margin-top: 2rem; display: flex; flex-wrap: wrap; gap: .6rem; }
 legend { position: absolute; clip-path: inset(50%); }
-fieldset label { cursor: pointer; padding: .55rem 1.1rem; border: 1px solid var(--line); border-radius: 99px; }
+fieldset label, fieldset button { padding: .55rem 1.1rem; border: 1px solid var(--line); border-radius: 99px; }
+fieldset label { cursor: pointer; }
+fieldset button { background: none; color: var(--muted); font: inherit; opacity: .6; }
 fieldset label:hover { border-color: var(--muted); }
 fieldset label:has(:checked) { background: var(--text); border-color: var(--text); color: var(--bg); }
 fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -55,7 +57,8 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .crew:has([value=camera]:checked) .camera,
 .crew:has([value=design]:checked) .design,
 .crew:has([value=costume]:checked) .costume,
-.crew:has([value=music]:checked) .music { display: block; }
+.crew:has([value=music]:checked) .music,
+.crew:has([value=sfx]:checked) .sfx { display: block; }
 
 .offline { margin-top: calc(var(--gap) * .7); background: #0f130f url(images/nosferatu.webp) right center / cover no-repeat; }
 .offline .wrap { padding-block: clamp(5rem, 11vw, 9rem); }
@@ -77,6 +80,13 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .wheel img { width: min(100%, 110rem); margin-inline: auto; }
 .wheel .wrap { text-align: center; margin-top: clamp(-13rem, -13vw, -2rem); position: relative; }
 .wheel .lead { margin-inline: auto; max-width: 30em; }
+
+.spoilers { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem clamp(2rem, 6vw, 5rem); }
+.spoilers h2 span { display: block; }
+.spoilers .lead { margin-top: .4rem; }
+blockquote { margin-top: 1.5rem; font-size: 1.375rem; line-height: 1.5; cursor: pointer; filter: blur(8px); transition: filter .2s; }
+blockquote:hover, blockquote:focus { filter: none; }
+.source { margin-top: 1rem; color: var(--muted); }
 
 .devices { padding-top: var(--gap); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
 .switch { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
@@ -106,7 +116,7 @@ footer p { max-width: 52em; }
   .posters { grid-template-columns: 1fr 1fr; }
   .offline { background: #0f130f url(images/nosferatu.webp) right top / max(100%, 40rem) auto no-repeat; }
   .offline .wrap { padding-block: max(24rem, 58vw) 4rem; }
-  .files, .tools, .devices, .switch, .install .wrap { grid-template-columns: 1fr; }
+  .files, .tools, .spoilers, .devices, .switch, .install .wrap { grid-template-columns: 1fr; }
   .formats { grid-column: 1; }
   .player { width: 100vw; max-width: none; margin-inline: calc(50% - 50vw); }
   .tools figcaption { min-height: 0; }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nerdflix: your films, filed under the people who made them</title>
-<meta name="description" content="A film library for your own files. It runs on your Mac, plays on your TV, computer and phone, and works without internet.">
+<title>Nerdflix: your own movie files, served as if by a streaming monopoly</title>
+<meta name="description" content="Your own movie files with posters, search and resume, on the TV, computer and phone. Runs on your Mac and plays without internet.">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="images/icon.png">
 <link rel="stylesheet" href="style.css">
@@ -27,9 +27,9 @@
 
 <section class="hero">
   <div class="wrap">
-    <h1>Your films, filed under the people who made them</h1>
+    <h1>Your own movie files, served as if by a streaming monopoly</h1>
     <div class="intro">
-      <p>Nerdflix turns the film folders on your drives into a library for the TV, the computer and the phone. It runs on your own Mac and doesn’t need the internet to play.</p>
+      <p>Nerdflix gives the films on your drives posters, a search and a play button that remembers where you stopped, on the TV, the computer and the phone. It runs on your Mac, without a subscription, and no film leaves the catalogue unless you delete it.</p>
       <a class="button" href="#install">Install Nerdflix</a>
     </div>
   </div>
@@ -46,6 +46,8 @@
     <label><input type="radio" name="dept" value="design">Production design</label>
     <label><input type="radio" name="dept" value="costume">Costumes</label>
     <label><input type="radio" name="dept" value="music">Music</label>
+    <label><input type="radio" name="dept" value="sfx">SFX</label>
+    <button type="button" disabled title="More departments in Nerdflix" aria-label="More departments in Nerdflix">...</button>
   </fieldset>
   <ul class="posters">
     <li>
@@ -56,24 +58,27 @@
       <p class="design">Otto Hunte, Erich Kettelhut, Karl Vollbrecht</p>
       <p class="costume">Aenne Willkomm</p>
       <p class="music">Gottfried Huppertz</p>
+      <p class="sfx">Ernst Kunstmann, Konstantin Irmen-Tschet</p>
     </li>
     <li>
       <img src="images/poster-2.webp" width="500" height="750" alt="" loading="lazy">
-      <h3>Nosferatu</h3>
-      <p class="director">F. W. Murnau</p>
-      <p class="camera">Fritz Arno Wagner, Günther Krampf</p>
-      <p class="design">Albin Grau</p>
-      <p class="costume">Albin Grau</p>
-      <p class="music">Hans Erdmann</p>
+      <h3>The Stranger</h3>
+      <p class="director">Orson Welles</p>
+      <p class="camera">Russell Metty</p>
+      <p class="design">Albert S. D’Agostino</p>
+      <p class="costume">Michael Woulfe</p>
+      <p class="music">Bronislau Kaper</p>
+      <p class="sfx">Harry Redmond Jr.</p>
     </li>
     <li>
       <img src="images/poster-3.webp" width="500" height="750" alt="" loading="lazy">
-      <h3>His Girl Friday</h3>
-      <p class="director">Howard Hawks</p>
-      <p class="camera">Joseph Walker</p>
-      <p class="design">Lionel Banks</p>
-      <p class="costume">Robert Kalloch</p>
-      <p class="music">Sidney Cutner, Felix Mills</p>
+      <h3>Santa Claus Conquers the Martians</h3>
+      <p class="director">Nicholas Webster</p>
+      <p class="camera">David L. Quaid</p>
+      <p class="design">Maurice Gordon</p>
+      <p class="costume">Ramsey Mostoller</p>
+      <p class="music">Milton Delugg</p>
+      <p class="sfx">Duke Brady</p>
     </li>
     <li>
       <img src="images/poster-4.webp" width="500" height="750" alt="" loading="lazy">
@@ -83,21 +88,26 @@
       <p class="design">Jean d’Eaubonne</p>
       <p class="costume">Hubert de Givenchy</p>
       <p class="music">Henry Mancini</p>
+      <p class="sfx">Garth Inns</p>
     </li>
   </ul>
 </section>
 
 <section class="offline" id="offline">
   <div class="wrap">
-    <h2>Works without internet</h2>
+    <h2>Plays without internet</h2>
     <dl>
       <div>
-        <dt>When you add a film</dt>
-        <dd>Nerdflix downloads the poster, plot, crew and subtitles and keeps them on your disk.</dd>
+        <dt>When online</dt>
+        <dd>Downloads posters, plots, crew and subtitles for new films and keeps them on your disk.</dd>
       </div>
       <div>
-        <dt>From then on</dt>
-        <dd>Browsing, searching and playing work offline. Your films and what you watch stay at home.</dd>
+        <dt>When offline</dt>
+        <dd>Browsing, searching and playing go on as usual. Your films and what you watch stay at home.</dd>
+      </div>
+      <div>
+        <dt>When travelling</dt>
+        <dd>“Take along” copies films, or the next five episodes, from the big drive to your laptop. The drive stays at home.</dd>
       </div>
     </dl>
   </div>
@@ -109,7 +119,7 @@
     <p class="lead">H.265, an old AVI, an MKV with surround sound: what the browser can’t play is converted while you watch. The file itself stays as it is.</p>
     <p class="formats">MKV, AVI, MP4, MOV, WMV, FLV, WebM, MPG, VOB, M2TS and more</p>
   </div>
-  <img class="player" src="images/player.webp" width="1600" height="875" alt="Sintel playing in Nerdflix, with the player controls below" loading="lazy">
+  <img class="player" src="images/player.webp" width="1600" height="945" alt="The city of Metropolis in the player, with the controls below" loading="lazy">
 
   <div class="tools">
     <figure>
@@ -131,11 +141,20 @@
   </div>
 </section>
 
+<section class="wrap spoilers" id="spoilers">
+  <h2><span>No spoilers</span> <span>no spoilers</span> <span>no spoilers</span></h2>
+  <div>
+    <p class="lead">Taglines, plots and episode descriptions stay blurred until you point at them. Try it:</p>
+    <blockquote tabindex="0">A city of towers lives off the workers below it. The son of its master falls for Maria, who preaches peace down there, and an inventor gives his machine her face to start a revolt.</blockquote>
+    <p class="source">Metropolis, 1927</p>
+  </div>
+</section>
+
 <section class="wrap devices" id="devices">
   <div>
     <h2>On the sofa, at the desk, in bed</h2>
     <p class="lead">Nerdflix opens in the browser of any device at home. The TV mode works with the arrow keys of a remote.</p>
-    <p class="lead">Start a film on the TV and carry on with your phone from the same spot.</p>
+    <p class="lead">Moving rooms? Press “Continue on another device”, scan the code with your phone, and the film carries on from the same second.</p>
   </div>
   <img src="images/phone.webp" width="780" height="1433" alt="The library on a phone" loading="lazy">
 </section>
@@ -168,7 +187,7 @@ cd nerdflix
 </main>
 
 <footer class="wrap">
-  <p><a href="https://github.com/falue/nerdflix">Nerdflix on GitHub</a></p>
+  <p><a href="https://github.com/falue/nerdflix">Nerdflix on GitHub</a>, free under the <a href="https://github.com/falue/nerdflix/blob/main/LICENSE">MIT License</a></p>
   <p>The pictures show a demo library of old public-domain films and the open films of the <a href="https://studio.blender.org/films/">Blender Studio</a>. Sintel, Agent 327 and the other Blender films: © Blender Foundation, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
   <p>This product uses the TMDB API but is not endorsed or certified by <a href="https://www.themoviedb.org/">TMDB</a>.</p>
 </footer>
