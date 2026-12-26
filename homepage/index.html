@@ -182,38 +182,49 @@
   <div class="wrap">
     <div>
       <h2>Install it on Mac, Windows or Linux</h2>
-      <p class="lead">Download one file, open it and start Nerdflix. Everything it needs is inside. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
-      <ul class="downloads">
-        <li><a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg">Mac</a> Apple chip (M1 or newer), macOS 13 or newer</li>
-        <li><a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-Setup.exe">Windows</a> 64 bit, Windows 10 or newer</li>
-        <li><a class="button" href="#linux">Linux</a> 64 bit Intel, AMD or ARM, also a server without a screen</li>
-      </ul>
-      <details id="linux" open>
-        <summary>Linux: paste this into a terminal</summary>
-        <pre><code>curl -L https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-$(uname -m).tar.gz | tar xz
-Nerdflix/nerdflix</code></pre>
-        <p>It adds Nerdflix to your applications and the command <code>nerdflix</code>. On a server without a screen, open port 8080 of that computer in a browser.</p>
-      </details>
-      <details>
-        <summary>Windows protected your PC</summary>
-        <p>Windows says this because Nerdflix is not registered with Microsoft. Click “More info”, then “Run anyway”. When the firewall asks, allow access, or your TV and phone can’t reach Nerdflix.</p>
-      </details>
-      <details>
-        <summary>macOS says it can’t check Nerdflix</summary>
-        <p>That happens once, because Nerdflix is not registered with Apple. Close the message, open System Settings, choose Privacy &amp; Security, scroll down and click “Open Anyway” next to Nerdflix.</p>
-      </details>
-      <details>
-        <summary>Macs with an Intel chip</summary>
-        <p>Open the Terminal and paste this. It installs everything Nerdflix needs and makes the app in the same folder.</p>
-        <pre><code>git clone https://github.com/falue/nerdflix.git
-cd nerdflix
-./install.sh</code></pre>
-      </details>
+      <p class="lead">Everything Nerdflix needs is in one download. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
     </div>
     <figure>
       <img src="images/menu.webp" width="378" height="373" alt="Menu: Open Nerdflix, Update Library, Stop, Start at Login, Quit" loading="lazy">
-      <figcaption>Nerdflix sits in the menu bar. On Windows it sits next to the clock. Quit it and the server is off.</figcaption>
+      <figcaption>The menu of Nerdflix on the Mac. Quit it and the server is off.</figcaption>
     </figure>
+    <div class="systems">
+      <div>
+        <h3>Mac</h3>
+        <p class="needs">macOS 13 or newer, Apple chip (M1 or newer)</p>
+        <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg">Download for Mac</a>
+        <ol>
+          <li>Open the file, drag Nerdflix into Applications and start it.</li>
+          <li>macOS says once that it can’t check Nerdflix, because it is not registered with Apple. Close the message.</li>
+          <li>In System Settings, under Privacy &amp; Security, click “Open Anyway”.</li>
+        </ol>
+        <p>Nerdflix then sits in the menu bar.</p>
+        <p>Intel chip? <a href="https://github.com/falue/nerdflix/blob/main/INSTALL.md#mac-with-the-terminal-also-intel">Install it with the Terminal</a>.</p>
+      </div>
+      <div>
+        <h3>Windows</h3>
+        <p class="needs">Windows 10 or newer, 64 bit</p>
+        <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-Setup.exe">Download for Windows</a>
+        <ol>
+          <li>Open the file.</li>
+          <li>Windows says that it protected your PC, because Nerdflix is not registered with Microsoft. Click “More info”, then “Run anyway”.</li>
+          <li>When the firewall asks, allow access, or your TV and phone can’t reach Nerdflix.</li>
+        </ol>
+        <p>Nerdflix then sits next to the clock, with the same menu as on the Mac.</p>
+      </div>
+      <div>
+        <h3>Linux</h3>
+        <p class="needs">64 bit Intel or AMD, or <a href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-aarch64.tar.gz">download for ARM</a></p>
+        <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-x86_64.tar.gz">Download for Linux</a>
+        <ol>
+          <li>Open a terminal in the download folder and paste this:
+            <pre><code>tar xzf Nerdflix-linux-*.tar.gz
+Nerdflix/nerdflix</code></pre></li>
+          <li>On a server without a screen, open port 8080 of that computer in a browser.</li>
+        </ol>
+        <p>Nerdflix is then in your applications and a command, <code>nerdflix</code>.</p>
+      </div>
+    </div>
   </div>
 </section>
 
