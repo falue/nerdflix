@@ -1504,14 +1504,18 @@ class HTMLGenerator:
     # Shown one by one; the others only count for the rating
     SHOWN_SCORES = [('tomatoes', 'Rotten Tomatoes critics'), ('popcorn', 'Rotten Tomatoes audience'), ('imdb', 'IMDb')]
     MIN_SCORES = 3  # for a rating: a single vote on one site says nothing
+    FIVE_STARS = 90  # percent; rounding alone would ask for 95, which hardly any title reaches
 
     def _attach_scores(self, items: List[Dict]) -> None:
-        """'stars': average of all stored scores in half stars up to 5 (None with too few);
+        """'stars': average of all stored scores in half stars, 5 from FIVE_STARS on (None with too few);
         'scores', one by one for the title page: [{name, percent, text}]."""
         for item in items:
             stored = self.metadata_manager.scores(item['tmdb_kind'], item['tmdb_id']) if item.get('tmdb_id') else {}
             percents = [value * 100 / self.SCORE_SCALES.get(source, 100) for source, value in stored.items()]
-            item['stars'] = int(sum(percents) / len(percents) / 10 + .5) / 2 if len(percents) >= self.MIN_SCORES else None
+            item['stars'] = None
+            if len(percents) >= self.MIN_SCORES:
+                percent = sum(percents) / len(percents)
+                item['stars'] = 5 if percent >= self.FIVE_STARS else int(percent / 10 + .5) / 2
             values = [(name, stored.get(source), self.SCORE_SCALES.get(source, 100)) for source, name in self.SHOWN_SCORES]
             item['scores'] = [{'name': name, 'percent': value * 100 / top, 'text': f'{value:.0f}%' if top == 100 else f'{value:.1f}/{top}'}
                               for name, value, top in [*values, ('TMDB', item['rating'], 10)] if value]
