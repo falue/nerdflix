@@ -72,7 +72,7 @@
         </select>
         {% endif %}
 
-        <button class="btn focusable" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">
+        <button class="btn focusable" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters(); this.closest('dialog').close()">
             Clear Filters
         </button>
         <button class="btn btn-primary focusable" type="button" id="filters-done-btn" onclick="this.closest('dialog').close()">Done</button>
