@@ -33,7 +33,7 @@ jobs:
       - name: What went wrong  # also readable without an account
         if: failure()
         run: |
-          MESSAGE="$( tail -c 6000 output.log )"; MESSAGE="${MESSAGE//'%'/%25}"
+          MESSAGE="$( tail -c 6000 output.log | tr -d '\r' )"; MESSAGE="${MESSAGE//'%'/%25}"
           echo "::error::${MESSAGE//$'\n'/%0A}"
       - uses: actions/upload-artifact@v4
         with:

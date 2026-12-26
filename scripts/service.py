@@ -45,13 +45,18 @@ def _run_detached(command: list, log=subprocess.DEVNULL) -> subprocess.Popen:
 
 
 def _processes(tray=False) -> list:
-    """The running processes of this folder's Nerdflix; other copies are left alone."""
+    """The running processes of this folder's Nerdflix, also a start that is not done yet;
+    other copies are left alone."""
     files = {'main.py', 'media_api.py', 'Caddyfile', *(['tray.py'] if tray else [])}
     found = []
     for process in psutil.process_iter():
         try:
-            if (process.pid != os.getpid() and process.name().lower().startswith(('python', 'caddy', 'ffmpeg'))
-                    and any(Path(arg).name in files or 'transcode_hls' in arg for arg in process.cmdline())
+            if process.pid == os.getpid() or not process.name().lower().startswith(('python', 'caddy', 'ffmpeg')):
+                continue
+            arguments = process.cmdline()
+            names = {Path(arg).name for arg in arguments}
+            if ((names & files or any('transcode_hls' in arg for arg in arguments)
+                    or 'service.py' in names and process.pid != os.getppid())  # python.exe of a venv is our own parent
                     and os.path.samefile(process.cwd(), ROOT)):
                 found.append(process)
         except (psutil.Error, OSError):  # just ended, or another user's
@@ -61,14 +66,14 @@ def _processes(tray=False) -> list:
 
 def stop(keep: int = 0, tray=False):
     """keep: a process id to spare (main.py stopping the others)"""
-    processes = [p for p in _processes(tray) if p.pid != keep]
-    for end in (psutil.Process.terminate, psutil.Process.kill):  # kill: also a paused FFmpeg
+    for end in (psutil.Process.terminate, psutil.Process.kill):  # kill: a paused FFmpeg, or started meanwhile
+        processes = [p for p in _processes(tray) if p.pid != keep]
         for process in processes:
             try:
                 end(process)
             except psutil.NoSuchProcess:
                 pass
-        processes = psutil.wait_procs(processes, timeout=2)[1]
+        psutil.wait_procs(processes, timeout=2)
 
 
 def answers(port: int) -> bool:
