@@ -17,7 +17,7 @@ This is a filmtechnician-first inspired project - meaning director, production d
 Also also the summaries are blurred on first sight as to not spoil the movie/series for you.
 
 ## Install
-Fresh macOS, no CLI tools required:
+Download [Nerdflix.dmg](https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg) (Apple chip, macOS 13 or newer) and drag Nerdflix into Applications. Or from this repository, on any Mac, no CLI tools required:
 ```bash
 ./install.sh
 ```
@@ -149,6 +149,9 @@ Included in the `start.command` script:
 - **Pages:** Rendered from `templates/` on request - edit the templates, then "Update library" or restart
 - **On-screen keyboard:** Switched on per device, in TV mode or not (settings page, General). Click a text field or press OK on it; works with a mouse and with the arrow keys of a remote. QWERTZ if the browser's language is German, else QWERTY. In the library search it dims letters that lead to nothing (they still work), highlights likely next ones and offers matching cast and crew names. Search ignores accents ("almodovar" finds Almodóvar).
 - **Screensaver:** A half-hour fireplace that loops forever, your captured stills or the artwork of your titles (settings page, Screensaver)
+
+## Making Nerdflix.dmg
+`app/dmg.sh` packs the last commit into `dist/Nerdflix.dmg`. To publish it, make a new release on GitHub and attach the file under exactly that name: the homepage and `INSTALL.md` link to the newest release. The app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`).
 
 ## Homepage
 `homepage/` is the public website: plain HTML and CSS without a build step. Upload the folder to any web server. Its pictures show a demo library of public-domain and Blender films.

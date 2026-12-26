@@ -104,7 +104,12 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .install .wrap > * { min-width: 0; }
 pre { background: var(--bg); border-radius: 10px; padding: 1.25rem 1.4rem; margin-block: 1.25rem; overflow-x: auto; font: 1rem/1.7 ui-monospace, Menlo, Consolas, monospace; }
 code { font: inherit; }
-.install p + p { margin-top: 1rem; }
+.install .button { display: inline-block; margin-top: 1.75rem; }
+.needs { margin-top: 1rem; color: var(--muted); }
+details { margin-top: 1.25rem; }
+summary { cursor: pointer; font-weight: 600; }
+summary:hover { color: var(--accent); }
+details p { margin-top: .5rem; max-width: 38em; }
 .install figure { justify-self: center; max-width: 18rem; }
 .install figure img { width: 100%; border-radius: 14px; }
 figcaption { color: var(--muted); }

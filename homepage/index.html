@@ -167,11 +167,20 @@
   <div class="wrap">
     <div>
       <h2>Install it on your Mac</h2>
-      <p class="lead">Open the Terminal and paste this:</p>
-      <pre><code>git clone https://github.com/falue/nerdflix.git
+      <p class="lead">Download one file, open it, drag Nerdflix into Applications and start it. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
+      <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg">Download Nerdflix.dmg</a>
+      <p class="needs">For Macs with an Apple chip (M1 or newer) and macOS 13 or newer, about 300 MB.</p>
+      <details>
+        <summary>macOS says it can’t check Nerdflix</summary>
+        <p>That happens once, because Nerdflix is not registered with Apple. Close the message, open System Settings, choose Privacy &amp; Security, scroll down and click “Open Anyway” next to Nerdflix.</p>
+      </details>
+      <details>
+        <summary>Macs with an Intel chip</summary>
+        <p>Open the Terminal and paste this. It installs everything Nerdflix needs and makes the app in the same folder.</p>
+        <pre><code>git clone https://github.com/falue/nerdflix.git
 cd nerdflix
 ./install.sh</code></pre>
-      <p>Then open Nerdflix.app. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
+      </details>
     </div>
     <figure>
       <img src="images/menu.webp" width="378" height="373" alt="Menu: Open Nerdflix, Update Library, Stop, Start at Login, Quit" loading="lazy">

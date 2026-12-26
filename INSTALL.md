@@ -1,4 +1,15 @@
-# Install (fresh macOS)
+# Install
+
+## Download (Apple chip, macOS 13 or newer)
+
+1. Download [Nerdflix.dmg](https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg), open it and drag Nerdflix into Applications.
+2. Start Nerdflix. macOS says once that it cannot check the app, as it is not registered with Apple: close the message and click **Open Anyway** in System Settings → Privacy & Security.
+
+Python, FFmpeg and Caddy are in the app; nothing else is installed. Settings, watch progress and the cache are in `~/Library/Application Support/Nerdflix`, the Nerdflix folder for films is `~/Movies/Nerdflix`. To remove everything, delete the app and these folders.
+
+**Update** in the settings page gets a newer Nerdflix. The menu bar app, Python, FFmpeg and Caddy only change with a newer Nerdflix.dmg: drag it over the old one, your data stays. Updates replace `config.yaml`.
+
+## With the terminal (also Intel)
 
 ```bash
 git clone https://github.com/falue/nerdflix.git
