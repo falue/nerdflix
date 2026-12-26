@@ -1203,7 +1203,8 @@ class MediaLibrary {
             const j = Math.floor(Math.random() * (i + 1));
             [picks[i], picks[j]] = [picks[j], picks[i]];
         }
-        if (picks[0] === this.lastWinner) picks.push(picks.shift());  // not twice in a row
+        // Not twice in a row, but two titles would only take turns
+        if (picks.length > 2 && picks[0] === this.lastWinner) picks.push(picks.shift());
         picks.splice(SLOTS);
         if (picks.length < SLOTS && picks.length % 2 === 0) picks.pop();  // as many left as right of the winner
         const [winner] = picks;
