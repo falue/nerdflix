@@ -47,17 +47,21 @@ def _run_detached(command: list, log=subprocess.DEVNULL) -> subprocess.Popen:
 def _processes(tray=False) -> list:
     """The running processes of this folder's Nerdflix, also a start that is not done yet;
     other copies are left alone."""
-    files = {'main.py', 'media_api.py', 'Caddyfile', *(['tray.py'] if tray else [])}
+    services = {ROOT / 'main.py', ROOT / 'scripts/media_api.py', ROOT / 'Caddyfile', *([ROOT / 'scripts/tray.py'] if tray else [])}
+    launcher = ROOT / 'scripts/service.py'
+    names = {file.name for file in services | {launcher}}
     found = []
     for process in psutil.process_iter():
         try:
             if process.pid == os.getpid() or not process.name().lower().startswith(('python', 'caddy', 'ffmpeg')):
                 continue
+            if not os.path.samefile(process.cwd(), ROOT):
+                continue
             arguments = process.cmdline()
-            names = {Path(arg).name for arg in arguments}
-            if ((names & files or any('transcode_hls' in arg for arg in arguments)
-                    or 'service.py' in names and process.pid != os.getppid())  # python.exe of a venv is our own parent
-                    and os.path.samefile(process.cwd(), ROOT)):
+            # The exact files: a main.py of another project may run from this folder too
+            files = {(ROOT / arg).resolve() for arg in arguments if Path(arg).name in names}
+            if (files & services or any('transcode_hls' in arg for arg in arguments)
+                    or launcher in files and process.pid != os.getppid()):  # python.exe of a venv is our own parent
                 found.append(process)
         except (psutil.Error, OSError):  # just ended, or another user's
             pass
