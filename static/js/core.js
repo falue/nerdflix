@@ -1205,6 +1205,7 @@ class MediaLibrary {
         }
         if (picks[0] === this.lastWinner) picks.push(picks.shift());  // not twice in a row
         picks.splice(SLOTS);
+        if (picks.length < SLOTS && picks.length % 2 === 0) picks.pop();  // as many left as right of the winner
         const [winner] = picks;
         this.lastWinner = winner;
 
@@ -1215,19 +1216,16 @@ class MediaLibrary {
         window.scrollTo(0, 0);
         grid.classList.remove('dice-confetti');
         grid.classList.add('wheel-of-the-worst');
-        // Fewer cards than fit side by side on the screen spread out; an even number of them
-        // is centered as a whole, which puts the winner a bit left of the top
+        // Fewer cards than fit side by side on the screen spread out
         const fit = window.innerWidth / (winner.offsetWidth * 1.2);
         const step = 360 / SLOTS * Math.max(1, fit / picks.length);
-        const tilt = picks.length < fit && picks.length % 2 === 0 ? -step / 2 : 0;
         // The winner on top of the wheel, the others alternately to its right and left
         picks.forEach((card, i) => {
-            card.style.setProperty('--angle', `${Math.ceil(i / 2) * (i % 2 ? 1 : -1) * step + tilt}deg`);
+            card.style.setProperty('--angle', `${Math.ceil(i / 2) * (i % 2 ? 1 : -1) * step}deg`);
             card.querySelector('.media-poster').loading = 'eager';
         });
         // Far enough for every card of a small selection to come by
         grid.style.setProperty('--spin', `${picks.length / 2 * step + 70}deg`);
-        grid.style.setProperty('--tilt', `${tilt}deg`);
         await Promise.allSettled(grid.getAnimations().map((animation) => animation.finished));
         if (!grid.classList.contains('wheel-of-the-worst')) return;  // left by a search or filter
         grid.classList.replace('wheel-of-the-worst', 'dice-confetti');
