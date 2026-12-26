@@ -32,7 +32,6 @@ else
     echo "ℹ️  Skipping Flask main.py process (API-initiated shutdown)"
 fi
 pkill -f "python.*scripts/media_api.py" 2>/dev/null && echo "✅ Media API server stopped" || echo "ℹ️  Media API server not running"
-pkill -f "python.*http.server" 2>/dev/null && echo "✅ HTTP server stopped" || echo "ℹ️  HTTP server not running"
 lsof -ti:5001 | xargs kill -9 2>/dev/null && echo "✅ Port 5001 killed" || echo "ℹ️  Port 5001 not in use"
 
 # Stop lingering ffmpeg workers started by the transcode server
@@ -63,12 +62,12 @@ find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null && echo "✅ Py
 sleep 2
 
 # Check if any processes are still running
-REMAINING=$(pgrep -f "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_stills/" | wc -l)
+REMAINING=$(pgrep -f "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*crawler.py\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_stills/" | wc -l)
 if [ "$REMAINING" -eq 0 ]; then
     echo "✅ All processes stopped successfully"
 else
     echo "⚠️  Some processes may still be running:"
-    pgrep -fal "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*http.server\|python.*crawler.py\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_stills/" | head -5
+    pgrep -fal "python.*main.py\|python.*scripts/media_api.py\|caddy\|python.*crawler.py\|ffmpeg.*/tmp/transcode_hls/\|ffmpeg.*/tmp/transcode_stills/" | head -5
 fi
 
 echo ""

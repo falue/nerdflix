@@ -8,7 +8,7 @@ cd nerdflix
 
 Installs Homebrew (which pulls in Xcode Command Line Tools), `python@3.13`, `ffmpeg-full`, `caddy`, and the Python requirements.
 
-After it finishes, run `./start.command` and enter your TMDB / OpenSubtitles API keys in the settings page (API keys). Media folders other than `./media/movies` and `./media/series` are added in the settings page (Media Sources).
+After it finishes, run `./start.command`. The first start opens a setup in the browser: your name, the folders with your films and series, and the API keys. Everything in it can be changed later in the settings page, which also has **Run setup again**.
 
 To get a newer version later, press **Update** in the settings page (it shows the installed version); it restarts Nerdflix when there was something new. A copy downloaded as ZIP works too and becomes a git checkout on its first update.
 

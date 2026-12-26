@@ -38,6 +38,7 @@ from scripts import user
 from scripts import updater
 from scripts import offline
 from scripts import copies
+from scripts import takealong
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
     """Return display dimensions, factoring in the sample aspect ratio.
@@ -1045,7 +1046,13 @@ class HTMLGenerator:
             items.append(self.process_media_item(item, metadata, progress_data, tmdb_to_local))
 
         # One card per film or series, whatever folders and sources its copies are in
-        preferred = {self.store.state(item['dir']).get('copy') for item in items} - {None}
+        self._homes = takealong.homes(self.store.settings)
+        preferred = set()
+        for item in items:
+            state = self.store.state(item['dir'])
+            takealong.mark(item, self._homes['series' if item['type'] == 'series' else 'movies'], state)
+            if state.get('copy'):
+                preferred.add(state['copy'])
         items = copies.merge(items, preferred)
         # By sort title; accents next to their letter ("Á bout" with the A's), case ignored
         items.sort(key=lambda x: (unicodedata.normalize('NFD', x['sort_title']).casefold(), x['release_date'] or ''))
@@ -1730,6 +1737,7 @@ class HTMLGenerator:
             }
         return self.jinja_env.get_template('index.html').render(
             media_items=items,
+            no_tmdb_key=not api_keys.get('tmdb_api_key'),
             genres=media_data['genres'],
             years=media_data['years'],
             filters={'type': page_type, 'genre': '', 'year': ''},
@@ -1942,11 +1950,10 @@ class HTMLGenerator:
             version=version,
         )
 
-    @staticmethod
-    def _take_along(item: Dict) -> Dict:
-        """Take along on a title page (scripts/takealong.py): {drive: of the internal folder,
-        away: movie not on it (bool) or its series episodes not on it ["S01E02"], seasons:
-        those by season, size: GB to copy, removable: its internal copy can go, another one stays}"""
+    def _take_along(self, item: Dict) -> Dict:
+        """Take along on a title page (scripts/takealong.py): {drive: it copies to,
+        away: movie not on that drive (bool) or its series episodes not on it ["S01E02"], seasons:
+        those by season, size: GB to copy, removable: drive of its copy that can go (another one stays) or ''}"""
         series = item['type'] == 'series'
         away = item['away_episodes'] if series else not item['taken_along']
         files = item['video_files'] if away is True else []
@@ -1956,9 +1963,10 @@ class HTMLGenerator:
             if code in away:
                 files.append(vf)
                 seasons.setdefault(vf['season'], []).append(code)
-        return {'drive': sources.place(sources.internal('series' if series else 'movies').path).split('/')[0],
+        removable = next((c['place'].split('/')[0] for c in item['copies'] if c['removable_copy']), '') if item['removable'] else ''
+        return {'drive': self._homes['series' if series else 'movies']['drive'],
                 'away': away, 'seasons': seasons, 'size': round(sum(vf['size'] or 0 for vf in files) / 1e9, 1),
-                'removable': item['removable']}
+                'removable': removable}
 
     def _preferred_subtitle_languages(self) -> List[str]:
         return self.config.get('metadata', {}).get('preferred_subtitle_languages') or ['de']

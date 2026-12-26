@@ -18,6 +18,14 @@
         </nav>
 
         <div class="settings-main">
+            {# ?setup: the rows marked data-setup, step by step (setup.js) #}
+            <script>if (new URLSearchParams(location.search).has('setup')) document.body.classList.add('setup');</script>
+            <div class="setup-head">
+                <div class="logo_img"></div>
+                <div class="setup-steps"></div>
+                <h1></h1>
+                <p></p>
+            </div>
             <div class="settings-title">
                 <h1>Settings</h1>
                 <p>Changes save as you make them.</p>
@@ -26,7 +34,7 @@
 
             <section class="settings-section" id="general">
                 <h2>General</h2>
-                <div class="setting-row">
+                <div data-setup="1" class="setting-row">
                     <div class="setting-text">
                         <label for="libraryName">Library name</label>
                         <small class="setting-help">Shown next to the logo.</small>
@@ -64,7 +72,7 @@
                     </div>
                     <input type="checkbox" id="displaySimilar" class="switch focusable" onchange="onDisplaySimilarChange()">
                 </div>
-                <div class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="blurSpoilers">Blur spoilers</label>
                         <small class="setting-help">Taglines, synopses and episode plots stay blurred <span class="spoiler" title="like this">like this</span> until hovered or focused.</small>
@@ -103,7 +111,7 @@
                     </div>
                     <div class="setting-control"><input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
                 </div>
-                <div class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="preferOriginalLanguage">Prefer original spoken language</label>
                         <small class="setting-help">Plays the audio track in the title's original language, if there is one. A track picked in the player wins: per file, and per series by its language.</small>
@@ -236,12 +244,15 @@
 
             <section class="settings-section" id="users">
                 <h2>Users &amp; data</h2>
-                <div class="setting-row">
+                <div data-setup="1" class="setting-row">
                     <div class="setting-text">
-                        <span class="setting-label">Add user</span>
+                        <label for="newUser">Add user</label>
                         <small class="setting-help">Each user has their own watch progress, watchlist and preferences.</small>
                     </div>
-                    <button onclick="addUser()" class="btn focusable">Add user</button>
+                    <div class="setting-control key-control">
+                        <input type="text" id="newUser" maxlength="64" class="setting-input text-input focusable" autocomplete="off" spellcheck="false" placeholder="Name">
+                        <button onclick="addUser()" class="btn focusable" id="addUserBtn">Add</button>
+                    </div>
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
@@ -283,7 +294,7 @@
             <section class="settings-section" id="network">
                 <h2>Other devices</h2>
                 <p>Open an address on any device in your local network, or scan its code. Connected by cable and Wi-Fi at once, both work.</p>
-                <div class="storage-info" id="networkInfo">
+                <div data-setup="6" class="storage-info" id="networkInfo">
                     <p class="muted">Loading network information...</p>
                 </div>
             </section>
@@ -291,10 +302,10 @@
             <section class="settings-section" id="api-keys">
                 <h2>API keys</h2>
                 <p class="setting-help">Saved as you leave a field. An empty field uses the value from config.yaml.</p>
-                <div class="setting-row">
+                <div data-setup="3" class="setting-row">
                     <div class="setting-text">
                         <label for="tmdb_api_key">TMDB API key</label>
-                        <small class="setting-help">Posters, plots, cast and similar titles. Free at themoviedb.org (account settings, API). Titles found without a key get their info on the next "Update library".</small>
+                        <small class="setting-help">Posters, plots, cast and similar titles. Free at themoviedb.org (account settings, API). Titles found without a key get their info as soon as it works.</small>
                     </div>
                     <div class="setting-control key-control">
                         <input type="text" id="tmdb_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false" placeholder="Paste your key">
@@ -302,10 +313,10 @@
                         <button type="button" onclick="checkApiKey('tmdb', this)" class="btn focusable">Check</button>
                     </div>
                 </div>
-                <div class="setting-row">
+                <div data-setup="4" class="setting-row">
                     <div class="setting-text">
                         <label for="mdblist_api_key">MDBList API key</label>
-                        <small class="setting-help">Scores of Rotten Tomatoes and IMDb on the title pages. Free at mdblist.com (preferences). They are downloaded with the next "Update library".</small>
+                        <small class="setting-help">Scores of Rotten Tomatoes and IMDb on the title pages. Free at mdblist.com (preferences). They are downloaded as soon as the key works.</small>
                     </div>
                     <div class="setting-control key-control">
                         <input type="text" id="mdblist_api_key" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false" placeholder="Paste your key">
@@ -313,7 +324,7 @@
                         <button type="button" onclick="checkApiKey('mdblist', this)" class="btn focusable">Check</button>
                     </div>
                 </div>
-                <div class="setting-row">
+                <div data-setup="4" class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_api_key">OpenSubtitles API key</label>
                         <small class="setting-help">For "Get new subtitles…" in the player. Free at opensubtitles.com (API consumers).</small>
@@ -324,14 +335,14 @@
                         <button type="button" onclick="checkApiKey('opensubtitles', this)" class="btn focusable" title="Logs in with the key, username and password below">Check</button>
                     </div>
                 </div>
-                <div class="setting-row">
+                <div data-setup="4" class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_username">OpenSubtitles username</label>
                         <small class="setting-help">Downloading subtitles needs your opensubtitles.com account.</small>
                     </div>
                     <input type="text" id="opensubtitles_username" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
                 </div>
-                <div class="setting-row">
+                <div data-setup="4" class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_password">OpenSubtitles password</label>
                     </div>
@@ -341,7 +352,7 @@
 
             <section class="settings-section" id="kodi">
                 <h2>Kodi &amp; Jellyfin</h2>
-                <div class="setting-row">
+                <div data-setup="2" class="setting-row">
                     <div class="setting-text">
                         <label for="kodiCompatible">Write Kodi / Jellyfin files</label>
                         <small class="setting-help">Also puts movie.nfo / tvshow.nfo, poster.jpg, fanart.jpg, episode thumbnails and downloaded subtitles into the media folders, so Kodi or Jellyfin show the same information. Switching it on updates the library right away; switching it off keeps the files already written.</small>
@@ -352,21 +363,21 @@
 
             <section class="settings-section" id="library">
                 <h2>Library &amp; system</h2>
-                <div class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="originalTitles">Original titles</label>
                         <small class="setting-help">Show and sort titles in their original language, else in English. Search finds both.</small>
                     </div>
                     <input type="checkbox" id="originalTitles" class="switch focusable" onchange="saveLibrarySetting(this, 'original_titles')">
                 </div>
-                <div class="setting-row" data-requires="originalTitles">
+                <div data-setup="5" class="setting-row" data-requires="originalTitles">
                     <div class="setting-text">
                         <label for="showTranslations">Translated titles in second line</label>
                         <small class="setting-help">The English title below titles in another language.</small>
                     </div>
                     <input type="checkbox" id="showTranslations" class="switch focusable" onchange="saveLibrarySetting(this, 'show_translations')">
                 </div>
-                <div class="setting-row setting-row-stack">
+                <div data-setup="2" class="setting-row setting-row-stack">
                     <div class="setting-text">
                         <span class="setting-label">Media sources</span>
                         <small class="setting-help">Folders with one subfolder per movie or series. Unreachable ones (unplugged drive, offline NAS) are hidden until they are back.</small>
@@ -381,23 +392,41 @@
                             <option value="series">Series</option>
                         </select>
                         <button type="button" id="addSourceBtn" class="btn btn-primary focusable" disabled>Check &amp; add</button>
+                        <button type="button" id="internalSourcesBtn" class="btn focusable" onclick="useInternalSources()" title="Creates media/movies and media/series in the folder of Nerdflix" hidden>Use the Nerdflix folder</button>
                     </div>
                     <div id="folderBrowserList" class="folder-browser-list" hidden></div>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
+                        <label for="takeAlongMovies">Take along copies to</label>
+                        <small class="setting-help">Movies and series, for watching without your other drives. Auto: your folder on the drive of Nerdflix; with several it asks once.</small>
+                    </div>
+                    <div class="setting-control take-along-control">
+                        <select id="takeAlongMovies" class="setting-input focusable" aria-label="Movies" onchange="saveTakeAlong(this, 'movies')"></select>
+                        <select id="takeAlongSeries" class="setting-input focusable" aria-label="Series" onchange="saveTakeAlong(this, 'series')"></select>
+                    </div>
                 </div>
                 <div class="btn-group">
                     <button onclick="sendWebSocketCommand('regenerate')" class="btn btn-primary focusable">Update library</button>
                     <button onclick="clearCache()" class="btn focusable" title="Delete all downloaded and computed data">Clear cache</button>
                     <span class="btn-group-spacer"></span>
                     <button onclick="updateApp(this)" class="btn focusable" title="Get the newest version from GitHub">Update ({% if app_version %}v{{ app_version.number }}, {{ app_version.date }}{% else %}version unknown{% endif %})</button>
+                    <a href="/settings.html?setup" class="btn focusable">Run setup again</a>
                     <button onclick="rebootSystem()" class="btn focusable">Reboot</button>
                     <button onclick="shutdownSystem()" class="btn focusable">Shut down</button>
                 </div>
             </section>
+
+            <div class="setup-buttons">
+                <button type="button" class="btn focusable" id="setupBack" onclick="Setup.back()">Back</button>
+                <button type="button" class="btn btn-primary focusable" id="setupNext" onclick="Setup.next()">Next</button>
+            </div>
         </div>
     </div>
 {% endblock %}
 
 {% block extra_js %}
+    <script src="/static/js/setup.js?v={{version}}"></script>
     <script>
         // Hides sections without the query; inside them, rows, shortcuts and roles without it (unless the heading or intro matches)
         function filterSettings(query) {
@@ -598,11 +627,14 @@
         
         // Add new user
         async function addUser() {
-            const username = prompt('Enter a username for the new user:');
-            if (!username || !username.trim()) return;
+            const input = document.getElementById('newUser');
+            const username = input.value.trim();
+            if (!username) return input.focus();
             try {
-                await UserSettings.createUser(username.trim());
-                showNotification(`User "${username.trim()}" created!`, 'success');
+                await UserSettings.createUser(username);
+                input.value = '';
+                showNotification(`User "${username}" created!`, 'success');
+                return username;
             } catch (e) {
                 showNotification(e.message || 'Failed to create user', 'error');
             }
@@ -1025,6 +1057,10 @@
             loadLibrarySettings();
             loadRoleSettings();
             generateKeyboardFields();
+            document.getElementById('newUser').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !document.body.classList.contains('setup')) addUser();
+            });
+            if (document.body.classList.contains('setup')) Setup.start();
         });
         
         // ===== WEBSOCKET COMMAND FUNCTIONS =====
@@ -1227,6 +1263,7 @@
                 const res = await fetch(`/api/keys/check/${service}`, { method: 'POST' });
                 const { ok, message } = await res.json();
                 showNotification(message, ok ? 'success' : 'error');
+                return ok;
             } catch (e) {
                 showNotification('Check failed', 'error');
             } finally {
@@ -1292,9 +1329,34 @@
             });
         }
 
+        // "Take along copies to": automatic or one of the sources, for movies and for series
+        async function loadTakeAlong() {
+            const choices = await (await fetch('/api/take-along', { cache: 'no-store' })).json();
+            [['movies', 'takeAlongMovies'], ['series', 'takeAlongSeries']].forEach(([kind, id]) => {
+                const { chosen, auto, folders } = choices[kind];
+                const select = document.getElementById(id);
+                select.replaceChildren(
+                    new Option(`Auto (${auto.length === 1 ? auto[0].name : 'asks once'})`, ''),
+                    ...folders.map((folder) => new Option(folder.name, folder.id)));
+                select.value = chosen;
+                if (select.selectedIndex < 0) select.value = '';  // its source was removed
+            });
+        }
+
+        async function saveTakeAlong(select, kind) {
+            const res = await fetch('/api/library-settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ [`take_along_${kind}`]: select.value }),
+            });
+            showNotification(res.ok ? 'Take along folder saved' : 'Saving failed', res.ok ? 'success' : 'error');
+        }
+
         function renderSources() {
+            loadTakeAlong();
             const list = document.getElementById('sources-list');
             list.innerHTML = '';
+            document.getElementById('internalSourcesBtn').hidden = mediaSources.some((src) => src.internal);
             mediaSources.forEach((src, i) => {
                 const row = document.createElement('div');
                 row.className = 'media-path-item';
@@ -1350,6 +1412,15 @@
             return true;
         }
 
+        // Creates the folders next to Nerdflix, for titles put there by hand
+        async function useInternalSources() {
+            const res = await fetch('/api/sources/internal', { method: 'POST' });
+            if (!res.ok) return showNotification('Could not create the folders', 'error');
+            mediaSources = await res.json();
+            renderSources();
+            showNotification('Put your titles into media/movies and media/series in the Nerdflix folder, each in a folder of its own', 'success');
+        }
+
         // Adding a source: folder → type → check & add
         let newSourcePath = '';
         let preflightRun = null;  // AbortController of the running check (one at a time)
@@ -1364,6 +1435,7 @@
             kind.value = '';
             kind.disabled = !path;
             document.getElementById('addSourceBtn').disabled = true;
+            Setup.showNext();
         }
 
         // Runs the check (preflight.js) with its progress on `button`; a second click cancels.

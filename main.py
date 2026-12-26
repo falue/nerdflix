@@ -49,7 +49,7 @@ from scripts.generator import HTMLGenerator
 from scripts.subtitles import SubtitleManager, SubtitleError, srt_to_vtt
 from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
-from scripts.takealong import TakeAlong
+from scripts.takealong import TakeAlong, candidates, destination
 from scripts import user
 from scripts import sources
 from scripts import preflight
@@ -103,7 +103,7 @@ class MediaLibraryApp:
         # Without the watcher (disabled in config.yaml) the library is updated here
         self.take_along = TakeAlong(lambda: (self.generator.library or {'items': {}})['items'], self.emit_status,
                                     lambda folder: self.watcher.running or self.media_manager.update_folders([folder]),
-                                    self.config['video_formats'])
+                                    self.config['video_formats'], self.generator.store.settings)
         
         # Setup signal handlers
         signal.signal(signal.SIGINT, self.signal_handler)
@@ -235,11 +235,18 @@ class MediaLibraryApp:
 
         @self.app.route('/api/sources', methods=['GET'])
         def get_sources():
+            """The internal folders only once they exist."""
             return jsonify([
                 {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind,
                  'available': sources.is_available(src), 'internal': sources.is_internal(src.id)}
-                for src in sources.all_sources()
+                for src in sources.all_sources() if not sources.is_internal(src.id) or os.path.lexists(src.path)
             ])
+
+        @self.app.route('/api/sources/internal', methods=['POST'])
+        def create_internal_sources():
+            sources.create_internal()
+            self.watcher.refresh_sources()
+            return get_sources()
 
         @self.app.route('/api/library-settings', methods=['GET'])
         def get_library_settings():
@@ -247,12 +254,12 @@ class MediaLibraryApp:
 
         @self.app.route('/api/library-settings', methods=['PUT'])
         def put_library_settings():
-            """Change {kodi_compatible?, original_titles?, show_translations?}. A library update follows
-            when Kodi files are switched on (writes them now) or a title setting changes."""
+            """Change {kodi_compatible?, original_titles?, show_translations?, take_along_movies?,
+            take_along_series?}. A library update follows, except when Kodi files are switched off."""
             changes = request.get_json(force=True)
             store = self.generator.store  # the builds' instance; get_store() reads the file
             store.save_settings(**changes)
-            if store.kodi and changes.get('kodi_compatible') or changes.keys() & {'original_titles', 'show_translations'}:
+            if changes.get('kodi_compatible') or changes.keys() - {'kodi_compatible'}:
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
             return get_library_settings()
 
@@ -265,7 +272,16 @@ class MediaLibraryApp:
 
         @self.app.route('/api/keys', methods=['PUT'])
         def put_api_keys():
+            checks = {'tmdb_api_key': self.metadata_manager.check_key, 'mdblist_api_key': self.metadata_manager.check_mdblist_key}
+            before = {name: api_keys.get(name) for name in checks}
             api_keys.save(request.get_json(force=True))
+            changed = [check for name, check in checks.items() if api_keys.get(name) != before[name]]
+
+            def update_library():
+                if any(check()[0] for check in changed):
+                    self.regenerate_all()
+            if changed:
+                threading.Thread(target=update_library, daemon=True).start()
             return get_api_keys()
 
         @self.app.route('/api/keys/check/<service>', methods=['POST'])
@@ -501,19 +517,36 @@ class MediaLibraryApp:
             card = self.generator.choose_copy(item, data['copy'])
             return jsonify({'url': f"/media/{'series' if card['type'] == 'series' else 'movies'}/{quote(card['id'])}/index.html"})
 
+        def take_along_folders(found):
+            return [{'id': s.id, 'name': f'{s.name} — {sources.place(s.path)}'} for s in found]
+
+        @self.app.route('/api/take-along', methods=['GET'])
+        def take_along_choices():
+            """For the settings: per kind {chosen: source id or '', auto: the candidates, folders: all}."""
+            existing = [s for s in sources.all_sources() if not sources.is_internal(s.id) or os.path.lexists(s.path)]
+            return jsonify({kind: {'chosen': self.generator.store.settings[f'take_along_{kind}'],
+                                   'auto': take_along_folders(candidates(kind)),
+                                   'folders': take_along_folders(s for s in existing if s.kind == kind)}
+                            for kind in sources.KINDS})
+
         @self.app.route('/api/take-along', methods=['POST'])
         def take_along():
-            """Copy titles onto the internal drive, queued (scripts/takealong.py):
-            {items: [{type, id, episodes?: ["S01E02"]}]}"""
+            """Copy titles onto Nerdflix's own drive, queued (scripts/takealong.py):
+            {items: [{type, id, episodes?: ["S01E02"]}]}. 409 {kind, folders} when several folders
+            are possible: the page asks and stores the answer as setting take_along_<kind>."""
             items = request.get_json(force=True).get('items') or []
             for entry in items:
-                self._library_item(entry)
+                card = self._library_item(entry)
+                kind = 'series' if card['type'] == 'series' else 'movies'
+                away = card['away_episodes'] if kind == 'series' else not card['taken_along']
+                if away and destination(kind, self.generator.store.settings) is None:
+                    return jsonify({'kind': kind, 'folders': take_along_folders(candidates(kind))}), 409
             self.take_along.add(items)
             return jsonify({'queued': len(items)})
 
         @self.app.route('/api/take-along/remove', methods=['POST'])
         def remove_taken_along():
-            """The internal copy of {type, id} to the Bin, if another copy stays."""
+            """The copy of {type, id} made by Take along to the Bin, if another copy stays."""
             item = self._library_item(request.get_json(force=True))
             if not item['removable']:
                 abort(409)

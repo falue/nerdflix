@@ -171,35 +171,28 @@
             history.replaceState(history.state, '', url);
         }
         let username = getUsername();
-
-        if (!username) {
-            // Check if any users exist
-            const users = await listUsers();
-            if (users.length > 0) {
-                username = users[0];
-                setUsername(username);
-            } else {
-                // Prompt for new username
-                username = await _promptNewUser();
-                if (!username) {
-                    // User cancelled - use a default
-                    username = 'default';
-                }
-                await createUser(username).catch(() => {});
-                setUsername(username);
-            }
-        }
-
-        // Load all settings from server
+        const load = () => fetch(`${TRANSCODE_BASE}/user/${encodeURIComponent(username)}/settings`);
         try {
-            const resp = await fetch(`${TRANSCODE_BASE}/user/${encodeURIComponent(username)}/settings`);
-            if (resp.ok) {
-                _cache = await resp.json();
-            } else if (resp.status === 404) {
-                // User dir doesn't exist yet - create it
-                await createUser(username).catch(() => {});
-                _cache = {};
+            let resp = username && await load();
+            if (!username || resp.status === 404) {
+                const users = await listUsers();
+                if (!users.length) {
+                    // First start: the setup creates the user (also for a browser that knew an older install)
+                    if (!url.searchParams.has('setup')) {
+                        location.replace('/settings.html?setup');
+                        return new Promise(() => {});  // nothing more on this page
+                    }
+                    username = _username = null;
+                    localStorage.removeItem(USER_KEY);
+                } else if (!username) {
+                    username = users[0];
+                    setUsername(username);
+                    resp = await load();
+                } else {
+                    await createUser(username).catch(() => {});
+                }
             }
+            _cache = username && resp.ok ? await resp.json() : {};
         } catch (e) {
             console.warn('[userSettings] Failed to load from server:', e);
             _cache = {};
@@ -207,13 +200,6 @@
 
         _ready = true;
         if (_readyResolve) _readyResolve();
-    }
-
-    function _promptNewUser() {
-        return new Promise(resolve => {
-            const name = prompt('Welcome! Please enter a username for your profile:');
-            resolve(name ? name.trim() : null);
-        });
     }
 
     // --- Save to server ---

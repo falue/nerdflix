@@ -6,5 +6,6 @@ echo "🎬 Starting generating everything..."
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 cd "$SCRIPT_DIR"
 
-python3 main.py generate
+export PATH="$PATH:/opt/homebrew/bin"
+python3.13 main.py generate
     

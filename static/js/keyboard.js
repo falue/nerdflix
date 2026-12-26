@@ -612,13 +612,13 @@ function saveStillFromPlayer() {
 // ===== SCREENSAVER AUTO-ACTIVATION =====
 // After `screensaverDelay` seconds of no user interaction (and no video
 // playing), lay the screensaver over the page. Disabled while it is
-// already open, while a video is actively playing, or when
+// already open, in the first setup, while a video is actively playing, or when
 // `enableScreensaver` is false in settings.
 function setupScreensaverIdleTrigger() {
     let idleTimer = null;
 
     function shouldArm() {
-        if (window.Screensaver.isOpen()) return false;
+        if (window.Screensaver.isOpen() || document.body.classList.contains('setup')) return false;
         const settings = getPlayerSettings();
         if (!settings || settings.enableScreensaver === false) return false;
         const delay = Number(settings.screensaverDelay);

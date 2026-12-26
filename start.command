@@ -10,6 +10,15 @@ echo "🎬 Starting Media Library..."
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 cd "$SCRIPT_DIR"
 
+# Homebrew's folder: the terminal that ran install.sh does not know it yet
+export PATH="$PATH:/opt/homebrew/bin"
+for PROGRAM in caddy ffmpeg python3.13; do
+    if ! command -v $PROGRAM &> /dev/null; then
+        echo "❌ $PROGRAM is not installed. Run ./install.sh first."
+        exit 1
+    fi
+done
+
 # Guard against a runaway TMDB cache (kept across restarts for offline use)
 CACHE_DIR="cache"
 CACHE_MAX_BYTES=$((3 * 1024 * 1024 * 1024))  # 3 GB
@@ -30,53 +39,28 @@ echo "🛑 Stopping any existing processes..."
 pkill -f "python.*main.py" 2>/dev/null || true
 pkill -f "python.*scripts/media_api.py" 2>/dev/null || true
 pkill -f "caddy" 2>/dev/null || true
-pkill -f "python.*http.server" 2>/dev/null || true
 sleep 2
 
 # Start with Caddy for proper video streaming
 echo "🚀 Starting Caddy server for html serving..."
 
-# Check if Caddy is available
-if command -v caddy &> /dev/null; then
-    # Start Caddy in background
-    caddy run --config Caddyfile &
-    CADDY_PID=$!
-    
-    # Wait a moment for Caddy to start
-    sleep 3
-    
-    # Test if Caddy is responding
-    if curl -s "http://localhost:8080" > /dev/null; then
-        echo "✅ Caddy server started (PID: $CADDY_PID)"
-        echo "✅ Server is running at: http://localhost:8080"
-        SERVER_PID=$CADDY_PID
-    else
-        echo "❌ Caddy failed to start"
-        exit 1
-    fi
+# Start Caddy in background
+caddy run --config Caddyfile &
+CADDY_PID=$!
+
+# Wait a moment for Caddy to start
+sleep 3
+
+# Test if Caddy is responding
+if curl -s "http://localhost:8080" > /dev/null; then
+    echo "✅ Caddy server started (PID: $CADDY_PID)"
 else
-    echo "⚠️  Caddy not found, falling back to Python HTTP server"
-    echo "⚠️  Note: MKV files and video seeking may not work properly"
-    
-    # Start simple HTTP server as fallback
-    python3 -m http.server 8080 > /dev/null 2>&1 &
-    SERVER_PID=$!
-    
-    # Wait a moment for server to start
-    sleep 3
-    
-    # Test if server is responding
-    if curl -s "http://localhost:8080" > /dev/null; then
-        echo "✅ HTTP server started (PID: $SERVER_PID)"
-        echo "✅ Server is running at: http://localhost:8080"
-    else
-        echo "❌ Failed to start server!"
-        exit 1
-    fi
+    echo "❌ Caddy failed to start"
+    exit 1
 fi
 
-# Use the homebrew python3 that has Flask installed
-PYTHON3=$(which python3.13 2>/dev/null || which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3)
+# Homebrew's python, which has the packages of install.sh
+PYTHON3=python3.13
 
 # Address of the interface with the default route (what the settings page shows)
 IP=$(ipconfig getifaddr "$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')" 2>/dev/null)

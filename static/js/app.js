@@ -456,13 +456,32 @@ async function chooseCopy(choice) {
 
 // ===== TAKE ALONG =====
 
-// Copy titles onto the internal drive ([{type, id, episodes?}]); progress shows in the status pill
+// Copy titles onto Nerdflix's own drive ([{type, id, episodes?}]); progress shows in the status pill
 async function takeAlong(...items) {
     const res = await fetch('/api/take-along', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+    if (res.status === 409) return askTakeAlongFolder(await res.json(), items);
     showNotification(res.ok ? 'Taking along… see the status at the top' : 'Taking along failed', res.ok ? 'info' : 'error');
 }
 
-// Series page: the next unwatched episodes that are not on the internal drive yet
+// Several folders are possible: the answer is kept as the setting "Take along copies to"
+function askTakeAlongFolder({ kind, folders }, items) {
+    const modal = openModal(`Take ${kind} along to`, '<div class="take-along-folders"></div><p class="muted">Kept for next time; change it in the settings.</p>');
+    modal.querySelector('.take-along-folders').append(...folders.map(({ id, name }) => {
+        const button = document.createElement('button');
+        button.className = 'btn focusable';
+        button.textContent = name;
+        button.onclick = async () => {
+            closeModal();
+            await fetch('/api/library-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [`take_along_${kind}`]: id }) });
+            takeAlong(...items);
+        };
+        return button;
+    }));
+    SpatialNavigation.makeFocusable();
+    modal.querySelector('button').focus();
+}
+
+// Series page: the next unwatched episodes that are not on Nerdflix's drive yet
 function takeAlongNext(button, title) {
     const episodes = button.dataset.away.split(' ')
         .filter((code) => !window.mediaLibrary.isWatched(`${window.currentMediaId}-${code}`))
@@ -472,7 +491,7 @@ function takeAlongNext(button, title) {
 }
 
 async function removeTakenAlong(title, drive) {
-    if (!confirm(`Move the copy on ${drive} to the Bin? The one on the other drive stays.`)) return;
+    if (!confirm(`Move the copy on ${drive} to the Bin? Another copy stays.`)) return;
     const res = await fetch('/api/take-along/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(title) });
     showNotification(res.ok ? 'Moved to the Bin, the library updates' : 'Removing failed', res.ok ? 'info' : 'error');
 }

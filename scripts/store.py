@@ -47,6 +47,9 @@ class TitleStore:
         self.settings.setdefault('kodi_compatible', bool((config.get('metadata') or {}).get('kodi_compatible', True)))
         self.settings.setdefault('original_titles', True)  # titles in their original language, else in tmdb.language
         self.settings.setdefault('show_translations', True)  # the translated title below an original one
+        # Source ids Take along copies to; '': automatic (takealong.destination)
+        self.settings.setdefault('take_along_movies', '')
+        self.settings.setdefault('take_along_series', '')
 
     @property
     def kodi(self) -> bool:
@@ -61,8 +64,8 @@ class TitleStore:
         return self.settings['show_translations']
 
     def save_settings(self, **changes):
-        """Settings page switches (keys of self.settings); apply from the next write or build on."""
-        self.settings.update({k: bool(v) for k, v in changes.items() if k in self.settings})
+        """Settings page values (keys of self.settings); apply from the next write or build on."""
+        self.settings.update({k: type(self.settings[k])(v) for k, v in changes.items() if k in self.settings})
         SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
         SETTINGS_FILE.write_text(json.dumps(self.settings), encoding='utf-8')
 

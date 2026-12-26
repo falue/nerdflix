@@ -40,4 +40,4 @@ chmod +x start.command stop.command generate.sh 2>/dev/null || true
 
 echo ""
 echo "✅ Install complete."
-echo "   Run ./start.command, then enter your TMDB / OpenSubtitles API keys and add media folders in the settings page."
+echo "   Run ./start.command: it opens the setup in your browser (your films, API keys)."

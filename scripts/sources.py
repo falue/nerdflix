@@ -78,6 +78,12 @@ def internal(kind: str) -> Source:
     return next(s for s in all_sources() if s.id == kind)
 
 
+def create_internal() -> None:
+    """The internal folders, for people who keep their titles in Nerdflix's own folder."""
+    for entry in DEFAULT_SOURCES:
+        (BASE_DIR / entry['path']).mkdir(parents=True, exist_ok=True)
+
+
 def is_internal(source_id: str) -> bool:
     return source_id in KINDS  # the default ids belong to the default folders (save)
 
@@ -189,7 +195,7 @@ def place(path: str) -> str:
     """A folder for people, by its drive: "FatBastard/…/Series", "Macintosh HD/…/series"."""
     folder = Path(os.path.realpath(path))
     mount = folder
-    while not os.path.ismount(mount):
+    while not os.path.ismount(mount) and mount.parent != Path('/Volumes'):  # there: also an unplugged drive
         mount = mount.parent
     # The startup drive: its name from /Volumes (macOS), else this computer's
     drive = mount.name or next((v.name for v in Path('/Volumes').glob('*') if os.path.realpath(v) == '/'),

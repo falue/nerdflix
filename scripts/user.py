@@ -45,7 +45,7 @@ USER_ROOT.mkdir(parents=True, exist_ok=True)
 # user CRUD routes allowed spaces but not dots, while the stills routes
 # allowed dots but not spaces — so a user named "John Doe" could not save a
 # still. Dots are additionally guarded against traversal below.
-USERNAME_RE = re.compile(r"^[A-Za-z0-9 _.-]{1,64}$")
+USERNAME_RE = re.compile(r"^[\w .-]{1,64}$")  # \w: letters of any language
 
 VALID_SETTINGS_KEYS = {
     "media_progress",

@@ -506,6 +506,10 @@ body:has(.allWebPlayer-container:not(.loading):focus-within)::before {
     color: #fff;
 }
 
+.btn[hidden] {
+    display: none;
+}
+
 .btn-primary {
     border-color: var(--accent);
     background: var(--accent);
@@ -622,6 +626,24 @@ body:has(#watchlist-link.active) .take-along-all {
     flex: none;
     font-size: 13px;
     color: var(--muted);
+}
+
+/* Links to the setup while there are no titles or no TMDB key */
+.empty-library {
+    display: grid;
+    justify-items: center;
+    gap: 20px;
+    padding: 8rem 0;
+    text-align: center;
+}
+
+.no-key {
+    padding-top: 16px;
+    font-size: 14px;
+}
+
+.no-key a {
+    color: var(--accent);
 }
 
 .nothingFound {
@@ -2657,6 +2679,13 @@ input[type="checkbox"].switch:focus-visible {
 
 .nf-modal-list li.is-active::after {
     content: ' ✓';
+}
+
+/* Where Take along copies to (askTakeAlongFolder in app.js) */
+.take-along-folders {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 16px;
 }
 
 /* Subtitle search (openSubtitleSearch in app.js), also for the TMDB match (chooseTmdbMatch) */

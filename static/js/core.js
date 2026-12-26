@@ -493,7 +493,7 @@ class MediaLibrary {
         }
     }
 
-    // Watchlist view: every listed title onto the internal drive; of a series with only
+    // Watchlist view: every listed title onto Nerdflix's drive; of a series with only
     // episodes listed, those episodes
     takeAlongWatchlist() {
         const titles = {};
