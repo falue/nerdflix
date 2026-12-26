@@ -1127,7 +1127,7 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
     content: '';
     position: absolute;
     top: 0%;
-    left: 50%;
+    left: calc(50% + sin(var(--tilt)) * var(--radius));  /* behind the winner */
     width: 666px;
     height: 666px;
     background: radial-gradient(circle, rgba(242,181,68,0.6) 0%, transparent 70%);
@@ -1174,8 +1174,8 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
     background: var(--bg);
     box-shadow: 0 0 0 9px var(--bg);  /* covers its neighbors up to the outline */
     z-index: 1;
-    transform: scale(1.1);
-    transform-origin: center calc(var(--w) * .75);
+    /* Its place on the wheel, scaled around the poster's center */
+    transform: rotate(var(--angle)) translateY(calc(var(--radius) * -1)) scale(1.1) translateY(var(--radius));
 }
 
 /* showWorstLogo in core.js */
@@ -1199,6 +1199,7 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
     width: min(40vw, 700px);
     max-height: 32vh;
     object-fit: contain;
+    translate: 0 -25%;
 }
 
 @keyframes worstLogo {

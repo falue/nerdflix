@@ -1209,20 +1209,25 @@ class MediaLibrary {
         this.lastWinner = winner;
 
         document.querySelectorAll('.media-item').forEach((card) => {
-            card.style.display = 'none';
+            card.style.display = picks.includes(card) ? '' : 'none';
             card.classList.toggle('dice-winner', card === winner);
         });
-        // The winner on top of the wheel, the others alternately to its right and left
-        picks.forEach((card, i) => {
-            card.style.display = '';
-            card.style.setProperty('--angle', `${Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 360 / SLOTS}deg`);
-            card.querySelector('.media-poster').loading = 'eager';
-        });
-        // Far enough for every card of a small selection to come by
-        grid.style.setProperty('--spin', `${picks.length / 2 * 360 / SLOTS + 70}deg`);
         window.scrollTo(0, 0);
         grid.classList.remove('dice-confetti');
         grid.classList.add('wheel-of-the-worst');
+        // Fewer cards than fit side by side on the screen spread out; an even number of them
+        // is centered as a whole, which puts the winner a bit left of the top
+        const fit = window.innerWidth / (winner.offsetWidth * 1.2);
+        const step = 360 / SLOTS * Math.max(1, fit / picks.length);
+        const tilt = picks.length < fit && picks.length % 2 === 0 ? -step / 2 : 0;
+        // The winner on top of the wheel, the others alternately to its right and left
+        picks.forEach((card, i) => {
+            card.style.setProperty('--angle', `${Math.ceil(i / 2) * (i % 2 ? 1 : -1) * step + tilt}deg`);
+            card.querySelector('.media-poster').loading = 'eager';
+        });
+        // Far enough for every card of a small selection to come by
+        grid.style.setProperty('--spin', `${picks.length / 2 * step + 70}deg`);
+        grid.style.setProperty('--tilt', `${tilt}deg`);
         await Promise.allSettled(grid.getAnimations().map((animation) => animation.finished));
         if (!grid.classList.contains('wheel-of-the-worst')) return;  // left by a search or filter
         grid.classList.replace('wheel-of-the-worst', 'dice-confetti');
