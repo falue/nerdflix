@@ -1176,7 +1176,7 @@ class MediaLibrary {
         return true;
     }
 
-    // Rolling among the titles with one star and down: the logo over the turning wheel,
+    // Rolling among the titles with two stars and down: the logo over the turning wheel,
     // its name while the image file is missing (it is not ours, so not in the repository)
     showWorstLogo() {
         document.querySelector('.worst-logo')?.remove();
@@ -1193,7 +1193,7 @@ class MediaLibrary {
         const grid = document.querySelector('.media-grid');
         if (grid?.classList.contains('wheel-of-the-worst')) return;  // still spinning
         const rating = Number(this.selectedFilters().rating);
-        if (rating < 0 && rating >= -1) this.showWorstLogo();
+        if (rating < 0 && rating >= -2) this.showWorstLogo();
         const picks = this.diceCandidates();
         if (!picks.length) {
             this.showNotification('No unwatched movies found in current view');
