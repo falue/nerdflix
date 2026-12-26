@@ -10,7 +10,7 @@ Starts a webserver that renders the pages on request - they need the running ser
 
 Subtitle burn-in needs `libass`, which Homebrew's `ffmpeg` does not include, but `ffmpeg-full` does. `./install.sh` installs and links it. On an older install: `brew install ffmpeg-full && brew unlink ffmpeg; brew link --overwrite --force ffmpeg-full`.
 
-On the first start a short setup asks for your name, the folders with your films and series, and the API keys; **Run setup again** in the settings page (Library & System) repeats it. Posters and plots need a free TMDB key, downloading subtitles a free OpenSubtitles account. Both can be added later in the settings page (API keys). A free MDBList key adds the scores of Rotten Tomatoes (critics and audience) and IMDb to the title pages; everything MDBList returns per title (Metacritic, Letterboxd, awards, age ratings, ...) is stored in `cache/mdblist`. The average of all its scores (at least three) is the title's rating, in half stars up to five (five from 90%), for the rating filter.
+On the first start a short setup asks for your name, the folders with your films and series, the API keys, and imports from Kodi or Jellyfin; **Run setup again** in the settings page (Library & System) repeats it. Posters and plots need a free TMDB key, downloading subtitles a free OpenSubtitles account. Both can be added later in the settings page (API keys). A free MDBList key adds the scores of Rotten Tomatoes (critics and audience) and IMDb to the title pages; everything MDBList returns per title (Metacritic, Letterboxd, awards, age ratings, ...) is stored in `cache/mdblist`. The average of all its scores (at least three) is the title's rating, in half stars up to five (five from 90%), for the rating filter.
 
 This is a filmtechnician-first inspired project - meaning director, production designer, cinematographer, sound engineer, etc. take the front seat in the UI. You can search after them etc.
 
@@ -113,17 +113,18 @@ cache/library/movies/Movie Name 1 (Year)/
 Files already in a media folder (your own poster, Kodi files, subtitles) are used first, see [Coming from Kodi or Jellyfin](#coming-from-kodi-or-jellyfin). The data is kept by type and title folder, not by source: a moved, renamed or re-added source finds its data again. Data of titles that are in no source any more (removed source, deleted title) is deleted after 30 days; titles of an unplugged drive are kept. Settings → Library & system → **Clear cache** deletes the whole cache folder (with a warning: chosen posters, TMDB id fixes, "Recent" dates and downloaded subtitles go too).
 
 ### Coming from Kodi or Jellyfin
-Add the same folders. Nerdflix reads what is saved in them:
-- **Pictures:** `poster`, `folder`, `cover`, `movie`, `show` (poster) and `fanart`, `backdrop`, `background` as `.jpg`, `.png` or `.webp`, also as `<video>-poster.jpg`, and `<video>-thumb.jpg` for episodes. They are never replaced; after choosing another TMDB match, TMDB's pictures are shown instead.
-- **Match:** `tvshow.nfo`, `<video>.nfo` or `movie.nfo`, by TMDB, IMDb or TheTVDB id. Plots, cast etc. then come from TMDB.
-- **Watch progress:** watched titles and resume positions in the NFO files go to the first user, also when the files change later. The newer state wins. Nerdflix does not write its own progress into them.
+Add the same folders, then import once, in the setup or under Settings → Kodi & Jellyfin: watched titles, resume positions, matches and posters. The progress goes to the current user; what is newer in Nerdflix stays.
+- **Kodi:** from its video database, found by itself on the same computer. Else choose the file: the `MyVideos….db` with the highest number in Kodi's `userdata/Database`. Kodi does not have to run.
+- **Jellyfin:** from the running server, with its address and your name and password there (not stored).
 
-What Kodi and Jellyfin only keep in their database has to be saved into the folders first:
-- **Kodi:** export the video library to separate files, with images.
-- **Jellyfin:** for each library, turn on the NFO saver and saving artwork into the media folders. For watch progress, choose the user under Dashboard → Libraries → NFO settings, "Save user watch data to NFO files for" (one user only; it may only write what is watched from then on).
+Titles are recognised by folder and file name, else by TMDB id or title and year. Nothing is changed in Kodi or Jellyfin.
+
+Files in the media folders are read as well:
+- **Pictures:** `poster`, `folder`, `cover`, `movie`, `show` (poster) and `fanart`, `backdrop`, `background` as `.jpg`, `.png` or `.webp`, also as `<video>-poster.jpg`, and `<video>-thumb.jpg` for episodes.
+- **NFO files:** `tvshow.nfo`, `<video>.nfo` or `movie.nfo` give the match, by TMDB, IMDb or TheTVDB id (plots, cast etc. then come from TMDB), and watched titles and resume positions for the first user.
 
 ### Files for Kodi and Jellyfin
-With `metadata.kodi_compatible: true` (default) Nerdflix also writes the Kodi/Jellyfin files into the media folders, never replacing files that are already there:
+With **Write Kodi / Jellyfin files** on (Settings → Kodi & Jellyfin; default: `metadata.kodi_compatible` in `config.yaml`) Nerdflix puts its files into the media folders where they are missing. What you change in Nerdflix (match, poster, the first user's watch progress) also replaces what is in the files of Kodi or Jellyfin; replaced NFOs and pictures of theirs go to the Bin. When they change such a file later, Nerdflix takes that over: the newest wins. Only "unwatched" is not taken over from them.
 ```
 media/movies/Movie Name 1 (Year)/
 ├── video or whatever name.mp4

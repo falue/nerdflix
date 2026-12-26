@@ -10,21 +10,24 @@ Keyed by kind and title folder, not by source: a title keeps its data when its
 source is moved, renamed or removed and added again. Data of titles no source
 has any more is deleted after KEEP_DAYS (seen.json: last build that had them).
 
-Files are looked up in the media folder first (the user's own or Kodi's files
-win), then here. Nerdflix always writes here; with Kodi compatibility on (the
-settings page, else `metadata.kodi_compatible` in config.yaml) it also writes
-the Kodi/Jellyfin files into the media folder.
+Files are looked up in the media folder first (the user's own or Kodi's files), then
+here. Nerdflix always writes here; with Kodi compatibility on (the settings page, else
+`metadata.kodi_compatible` in config.yaml) also into the media folder: what is missing
+there, and what the user changes in Nerdflix. The newest change wins, whoever made it.
 """
 
+import filecmp
 import functools
 import json
 import os
 import shutil
+import threading
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 import yaml
+from send2trash import send2trash
 
 from scripts import sources
 
@@ -37,9 +40,19 @@ LEGACY_STATE_FILES = {'.tmdbId': 'tmdb_id', '.added_at': 'added_at', '.fallback'
 # A title's pictures: the names Kodi, Jellyfin and others give them, without extension
 PICTURES = {'poster.jpg': ('poster', 'folder', 'cover', 'movie', 'show'), 'fanart.jpg': ('fanart', 'backdrop', 'background')}
 PICTURE_FORMATS = {'.jpg', '.jpeg', '.png', '.webp'}
+CUSTOM_POSTER = 'poster-custom.jpg'  # chosen in the poster picker
+
+
+def discard(path: Path):
+    """A file of the user or another program that is about to be replaced: to the Bin, where there is one."""
+    try:
+        send2trash(path)
+    except OSError:  # network drives have none
+        pass
 
 
 class TitleStore:
+    _state_lock = threading.Lock()
     KEEP_DAYS = 30  # data of titles that are in no source any more
 
     def __init__(self, config: dict):
@@ -125,17 +138,18 @@ class TitleStore:
 
     def update_state(self, media_dir, **changes):
         """Set state keys; a value of None removes the key."""
-        state = self.state(media_dir)
-        for key, value in changes.items():
-            if value is None:
-                state.pop(key, None)
-            else:
-                state[key] = value
-        path = self.dir(media_dir) / 'state.json'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f'.{os.getpid()}.tmp')
-        tmp.write_text(json.dumps(state, indent=1), encoding='utf-8')
-        tmp.replace(path)
+        with self._state_lock:
+            state = self.state(media_dir)
+            for key, value in changes.items():
+                if value is None:
+                    state.pop(key, None)
+                else:
+                    state[key] = value
+            path = self.dir(media_dir) / 'state.json'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f'.{os.getpid()}.tmp')
+            tmp.write_text(json.dumps(state, indent=1), encoding='utf-8')
+            tmp.replace(path)
 
     def migrate_legacy(self, media_dir):
         """Move old .tmdbId / .added_at / .fallback dotfiles into state.json."""
@@ -165,27 +179,51 @@ class TitleStore:
         return None
 
     @staticmethod
-    def own_picture(media_dir, name: str) -> Optional[Path]:
-        """The media folder's 'poster.jpg' or 'fanart.jpg', also under the other names of
-        PICTURES; "<video>-poster.jpg" comes first, as in Kodi."""
+    def own_pictures(media_dir, name: str) -> List[Path]:
+        """The media folder's files for 'poster.jpg' or 'fanart.jpg', under all names of
+        PICTURES, the one to show first: "<video>-poster.jpg", as in Kodi."""
         try:
             files = sorted((p for p in Path(media_dir).iterdir() if not p.name.startswith('.')), reverse=True)
         except OSError:
-            return None
+            return []
         pictures = {p.stem.lower(): p for p in files if p.suffix.lower() in PICTURE_FORMATS}
         videos = sorted({p.stem.lower() for p in files if p.suffix.lower() not in PICTURE_FORMATS})
         names = PICTURES[name]
-        return next((pictures[stem] for stem in (*(f'{video}-{n}' for video in videos for n in names), *names)
-                     if stem in pictures), None)
+        return [pictures[stem] for stem in (*(f'{video}-{n}' for video in videos for n in names), *names) if stem in pictures]
 
     def picture(self, media_dir, name: str) -> Optional[Path]:
-        """The poster ('poster.jpg') or fanart ('fanart.jpg') to show: the media folder's, else
-        the store's; the other way round with the state key 'tmdb_pictures' (another TMDB
-        match was chosen, and the media folder's picture isn't Nerdflix's to replace)."""
-        own, stored = self.own_picture(media_dir, name), self.dir(media_dir) / name
-        if own and not (self.state(media_dir).get('tmdb_pictures') and stored.exists()):
+        """The poster ('poster.jpg') or fanart ('fanart.jpg') to show. The newer one of the
+        media folder's and the one chosen in the poster picker; else the media folder's, unless
+        it is older than another TMDB match chosen here (state key 'tmdb_pictures': when)."""
+        own = next(iter(self.own_pictures(media_dir, name)), None)
+        stored, custom = self.dir(media_dir) / name, self.dir(media_dir) / CUSTOM_POSTER
+        changed = own.stat().st_mtime if own else 0
+        if name == 'poster.jpg' and custom.exists() and custom.stat().st_mtime >= changed:
+            return custom
+        if own and not (stored.exists() and changed < self.state(media_dir).get('tmdb_pictures', 0)):
             return own
         return stored if stored.exists() else None
+
+    def is_ours(self, media_dir, name: str, picture: Path) -> bool:
+        """Did Nerdflix put this picture into the media folder?"""
+        return any(p.exists() and filecmp.cmp(picture, p, shallow=False)
+                   for p in (self.dir(media_dir) / name, self.dir(media_dir) / CUSTOM_POSTER))
+
+    def write_picture(self, media_dir, name: str, image: bytes, everyones: bool = True):
+        """Put `image` into the media folder, in place of the pictures there under any name
+        (only Nerdflix's own ones without `everyones`). Those of others go to the Bin."""
+        there = self.own_pictures(media_dir, name)
+        targets = [p for p in there if everyones or self.is_ours(media_dir, name, p)]
+        try:
+            for picture in targets:
+                if not self.is_ours(media_dir, name, picture):
+                    discard(picture)
+                elif picture.suffix != '.jpg':
+                    picture.unlink()
+            for target in {p.with_suffix('.jpg') for p in targets} or (() if there else (Path(media_dir) / name,)):
+                target.write_bytes(image)
+        except OSError as e:  # read-only share etc.
+            print(f"Could not write {name} into {media_dir}: {e}")
 
     def path(self, media_dir, name: str) -> Path:
         """Where Nerdflix writes `name` (in the store)."""
@@ -193,12 +231,10 @@ class TitleStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
-    def publish(self, media_dir, name: str, replace: bool = False):
-        """Copy a stored file into the media folder: with kodi_compatible when it
-        is missing there; with `replace` over an existing (outdated) copy, which
-        would otherwise shadow the new one."""
+    def publish(self, media_dir, name: str):
+        """Copy a stored file into the media folder when it is missing there (kodi_compatible)."""
         source, target = self.dir(media_dir) / name, Path(media_dir) / name
-        if source.exists() and (replace if target.exists() else self.kodi):
+        if self.kodi and source.exists() and not target.exists():
             try:
                 shutil.copy2(source, target)
             except OSError as e:  # read-only share etc.

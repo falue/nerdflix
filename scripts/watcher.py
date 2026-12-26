@@ -17,6 +17,7 @@ from datetime import datetime
 
 from scripts import preflight, sources
 from scripts.crawler import copy_in_progress
+from scripts.store import PICTURE_FORMATS
 
 
 class MediaFileHandler(FileSystemEventHandler):
@@ -54,6 +55,7 @@ class MediaWatcher:
         self.stable_delay = stable_delay
         # Seconds between checks whether each source is reachable (drives, NAS)
         self.availability_interval = availability_interval
+        self.progress_interval = 10  # seconds between looks for new watch progress
         self.available = {}   # source id -> reachable at the last check
 
         self.video_formats = set(self.config['video_formats'])
@@ -68,7 +70,8 @@ class MediaWatcher:
 
         self.cond = threading.Condition()
         self.timers = {}      # folder -> pending debounce Timer
-        self.progress_timer = None  # the same for watch progress in NFO files
+        self.check_folders = set()  # with a changed NFO or picture, for _check_files
+        self.check_timer = None
         self.queue = {}       # folders ready to process (dict as ordered set)
         self.signatures = {}  # folder -> video signature at last processing
 
@@ -86,6 +89,7 @@ class MediaWatcher:
         threading.Thread(target=self._worker, daemon=True).start()
         threading.Thread(target=self._scan_loop, daemon=True).start()
         threading.Thread(target=self._availability_loop, daemon=True).start()
+        threading.Thread(target=self._progress_loop, daemon=True).start()
         print(f"Started media watcher (safety scan every {self.scan_interval}s)")
 
     def refresh_sources(self, available: Optional[dict] = None):
@@ -157,8 +161,8 @@ class MediaWatcher:
         if folder is None:
             return
         name = os.path.basename(path)
-        if not is_directory and name.lower().endswith('.nfo'):
-            self._schedule_progress()
+        if not is_directory and Path(name).suffix.lower() in {'.nfo', *PICTURE_FORMATS} and not name.startswith('.'):
+            self._schedule_check(folder)
             return
         if not is_directory and Path(path) != folder:
             if name.startswith('.') or Path(name).suffix.lower().lstrip('.') not in self.watched_formats:
@@ -176,14 +180,35 @@ class MediaWatcher:
             self.timers[folder] = timer
             timer.start()
 
-    def _schedule_progress(self):
-        """Kodi or Jellyfin may have noted something as watched: read the changed NFO files."""
+    def _schedule_check(self, folder: Optional[Path] = None):
+        """An NFO or picture changed, by Nerdflix or another program: have a look once it is quiet."""
         with self.cond:
-            if self.progress_timer:
-                self.progress_timer.cancel()
-            self.progress_timer = threading.Timer(self.debounce_delay, self.media_manager.take_over_progress)
-            self.progress_timer.daemon = True
-            self.progress_timer.start()
+            if folder:
+                self.check_folders.add(folder)
+            if self.check_timer:
+                self.check_timer.cancel()
+            self.check_timer = threading.Timer(self.debounce_delay, self._check_files)
+            self.check_timer.daemon = True
+            self.check_timer.start()
+
+    def _check_files(self):
+        if self.media_manager.generator.updating:  # it writes such files itself
+            self._schedule_check()
+            return
+        with self.cond:
+            folders, self.check_folders = self.check_folders, set()
+        try:
+            self.media_manager.files_changed(folders)
+        except Exception as e:
+            print(f"Error checking {folders}: {e}")
+
+    def _progress_loop(self):
+        while self.running:
+            time.sleep(self.progress_interval)
+            try:
+                self.media_manager.generator.write_progress()
+            except Exception as e:
+                print(f"Writing watch progress into NFO files failed: {e}")
 
     def _enqueue(self, folder: Path):
         with self.cond:
@@ -300,7 +325,11 @@ class MediaManager:
             print(f"Error updating library after source change: {e}")
             self._status('error', f'Error updating library: {e}')
 
-    def take_over_progress(self):
+    def files_changed(self, folders):
+        """NFOs or pictures in these title folders changed."""
+        if self.generator.changed_outside(folders):
+            self.update_folders(folders)
+            return
         if self.generator.take_over_progress() and self.status_callback:
             self.status_callback('idling', {'message': 'Watch progress updated from Kodi/Jellyfin', 'libraryUpdated': True})
 

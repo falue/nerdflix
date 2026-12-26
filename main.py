@@ -17,6 +17,7 @@ import re
 import json
 import logging
 import sys
+import tempfile
 import argparse
 import ipaddress
 import signal
@@ -55,7 +56,8 @@ from scripts import sources
 from scripts import preflight
 from scripts import api_keys
 from scripts import updater
-from scripts.store import get_store
+from scripts import importer
+from scripts.store import CUSTOM_POSTER, get_store
 
 # Page URLs; everything else under /media/ is a file in a media source
 PAGE_PATH = re.compile(r'(index|movies|series|settings)\.html|media/(movies|series)/[^/]+/(index\.html|s\d+e\d+\.html|x\d+\.html)?')
@@ -313,6 +315,34 @@ class MediaLibraryApp:
             return jsonify({'path': path, 'parent': parent, 'folders': folders,
                             'native_picker': self._browser_on_this_mac()})
 
+        @self.app.route('/api/import')
+        def import_sources():
+            """What there is to import from on this computer: {kodi: found, jellyfin: address or null}"""
+            return jsonify({'kodi': importer.kodi_database() is not None, 'jellyfin': importer.jellyfin_here()})
+
+        @self.app.route('/api/import/<source>', methods=['POST'])
+        def import_from(source):
+            """One-time import for the user {username} from Kodi (its database as form field `file`, else the
+            one on this computer) or Jellyfin ({address, name, password}); returns importer.take()'s numbers."""
+            data = request.form
+            if data.get('username') not in user.list_users():
+                return jsonify({'error': 'No such user'}), 400
+            try:
+                if source == 'jellyfin':
+                    records = importer.read_jellyfin(data.get('address', ''), data.get('name', ''), data.get('password', ''))
+                elif 'file' in request.files:
+                    with tempfile.TemporaryDirectory() as folder:
+                        database = Path(folder) / 'kodi.db'
+                        request.files['file'].save(database)
+                        records = importer.read_kodi(database)
+                elif database := importer.kodi_database():
+                    records = importer.read_kodi(database)
+                else:
+                    return jsonify({'error': 'No Kodi found on this computer'}), 400
+                return jsonify(importer.take(records, self.generator, data['username'], self.emit_status))
+            except importer.ImportFailed as e:
+                return jsonify({'error': str(e)}), 400
+
         @self.app.route('/api/preflight')
         def preflight_folder():
             """What the library scan will make of a folder (scripts/preflight.py), as JSON lines:
@@ -563,7 +593,7 @@ class MediaLibraryApp:
             """TMDB posters of ?type=&id= (title folder) for the poster picker:
             {choices: [file path], custom: a chosen poster is in use}"""
             item = self._library_item(request.args)
-            custom = (get_store().dir(item['dir']) / self.generator.CUSTOM_POSTER).exists()
+            custom = (get_store().dir(item['dir']) / CUSTOM_POSTER).exists()
             if not item.get('tmdb_id') or not self.metadata_manager.tmdb:
                 return jsonify({'choices': [], 'custom': custom})
             try:
@@ -855,12 +885,11 @@ class MediaLibraryApp:
     def set_tmdb_id(self, item, tmdb_id: int, tmdb_kind: str):
         """Use a user-chosen TMDB movie or series (tmdb_kind) for a title (library item), refresh its images and rebuild"""
         media_dir = Path(item['dir'])
-        get_store().update_state(media_dir, tmdb_id=tmdb_id, tmdb_kind=tmdb_kind, fallback=None)
-        # Another title: its own poster again
-        (get_store().dir(media_dir) / self.generator.CUSTOM_POSTER).unlink(missing_ok=True)
+        get_store().update_state(media_dir, tmdb_id=tmdb_id, tmdb_kind=tmdb_kind, fallback=None, new_episode_nfos=True,
+                                 nfo_tmdb_id=self.metadata_manager.nfo_tmdb_id(media_dir) or 0)
         metadata = self.metadata_manager.load_metadata(str(media_dir))
         if metadata:
-            self.metadata_manager.save_metadata(metadata, str(media_dir), replace_images=True)
+            self.metadata_manager.save_metadata(metadata, str(media_dir), rematched=True, chosen=True)
         self.regenerate_all()
     
     def signal_handler(self, signum, frame):

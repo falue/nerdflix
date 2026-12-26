@@ -33,7 +33,7 @@ from scripts.metadata import MetadataManager
 from scripts.subtitles import SubtitleManager
 from scripts import api_keys
 from scripts import sources
-from scripts.store import get_store
+from scripts.store import CUSTOM_POSTER, get_store
 from scripts import user
 from scripts import updater
 from scripts import offline
@@ -507,23 +507,27 @@ class HTMLGenerator:
                     return item, vf
         return None, None
 
-    CUSTOM_POSTER = 'poster-custom.jpg'  # chosen in the poster picker (store only)
-
-    def _poster_file(self, media_dir) -> Optional[Path]:
-        custom = self.store.dir(media_dir) / self.CUSTOM_POSTER
-        return custom if custom.exists() else self.store.picture(media_dir, 'poster.jpg')
-
     def set_poster(self, item: Dict, image: Optional[bytes]) -> str:
-        """Use `image` as the title's poster (all its copies), or the automatic one again
-        (None); returns its URL."""
-        for copy in item['copies']:
-            path = self.store.path(copy['dir'], self.CUSTOM_POSTER)
+        """Use `image` as the title's poster (all its copies), or the automatic one again (None);
+        returns its URL. With Kodi files on it also replaces the media folder's."""
+        folders = [copy['dir'] for copy in item['copies']]
+        for folder in folders:
+            stored = self.store.path(folder, 'poster.jpg')
+            there = self.store.own_pictures(folder, 'poster.jpg')
+            if self.store.kodi:
+                theirs = there[0].read_bytes() if there and not self.store.is_ours(folder, 'poster.jpg', there[0]) else None
+                if image or (not theirs and stored.exists()):
+                    self.store.write_picture(folder, 'poster.jpg', image or stored.read_bytes())
+                if theirs:
+                    stored.write_bytes(theirs)  # for "the automatic one again"
+        for folder in folders:
+            path = self.store.path(folder, CUSTOM_POSTER)
             if image is None:
                 path.unlink(missing_ok=True)
             else:
                 path.write_bytes(image)
         for entry in (item, *item['copies']):  # choose_copy builds the card from the copies
-            poster = self._poster_file(entry['dir'])
+            poster = self.store.picture(entry['dir'], 'poster.jpg')
             old, entry['poster_url'] = entry['poster_url'], self._image_url(poster) if poster else '/static/images/no_poster.jpg'
             if entry.get('video_poster_url') == old:  # no fanart: the player shows the poster
                 entry['video_poster_url'] = entry['poster_url']
@@ -985,15 +989,18 @@ class HTMLGenerator:
                 # Another TMDB match than at the last build (better search): its images replace the old ones
                 tmdb_id = getattr(metadata, 'tmdb_id', None)
                 rematched = bool(tmdb_id) and state.get('match') not in (None, tmdb_id)
-                if rematched:
-                    (self.store.dir(media_dir) / self.CUSTOM_POSTER).unlink(missing_ok=True)
                 # Missing images, only those TMDB has (else every build asks again)
                 missing = any(getattr(metadata, f'{image}_url', None) and not self.store.picture(media_dir, f'{image}.jpg')
                               for image in ('poster', 'fanart'))
                 if rematched or missing:
                     print(f"Downloading images for {item.title}...")
-                    self.metadata_manager.save_metadata(metadata, item.path, replace_images=rematched)
-                if tmdb_id and state.get('match') != tmdb_id:
+                    saved = self.metadata_manager.save_metadata(metadata, item.path, rematched=rematched)
+                    rematched = rematched and not saved  # tried again in the next build
+                if self.store.kodi:  # switched on later
+                    for name in ('poster.jpg', 'fanart.jpg'):
+                        if not self.store.own_pictures(media_dir, name) and (picture := self.store.picture(media_dir, name)):
+                            self.store.write_picture(media_dir, name, picture.read_bytes())
+                if tmdb_id and state.get('match') != tmdb_id and not rematched:
                     self.store.update_state(media_dir, match=tmdb_id)
 
             # Copy embedded text subtitles to .vtt only for directly playable files:
@@ -1113,7 +1120,7 @@ class HTMLGenerator:
         resume_position = progress.get('position', 0)
         
         # Poster: the one chosen in the poster picker, the media folder's (user/Kodi), the store's
-        poster = self._poster_file(item.path)
+        poster = self.store.picture(item.path, 'poster.jpg')
         fanart = self.store.picture(item.path, 'fanart.jpg')
         if poster:
             poster_url = self._image_url(poster)
@@ -1495,6 +1502,7 @@ class HTMLGenerator:
         }
         self._attach_scores(media_data['media_items'])
         self._attach_segments(media_data['media_items'])
+        nfo_progress.rename(media_data['media_items'])
         self.take_over_progress()
         self.store.tidy({self.store.dir(copy['dir']).relative_to(self.store.root).as_posix(): copy['source']
                          for item in media_data['media_items'] for copy in item['copies']})
@@ -1504,11 +1512,33 @@ class HTMLGenerator:
             self._extras_thread.start()
         return media_data
 
+    @property
+    def updating(self) -> bool:
+        return self.library is None or self._lock.locked() or self._online_thread is not None
+
     def take_over_progress(self) -> int:
         """Watched titles and resume positions from Kodi's and Jellyfin's NFO files."""
         if not self.library:
             return 0
-        return nfo_progress.take_over(self.library['data']['media_items'], self.metadata_manager.title_nfo)
+        return nfo_progress.take_over(self.library['data']['media_items'], self.metadata_manager.title_nfos)
+
+    def write_progress(self) -> None:
+        """The first user's watch progress into the NFO files (Kodi files on)."""
+        if self.library and self.store.kodi:
+            nfo_progress.write_back(self.library['data']['media_items'], self.metadata_manager.title_nfos, self.library['version'])
+
+    def changed_outside(self, folders) -> bool:
+        """Did a picture or the match of one of these title folders change since the library was built?"""
+        folders = {str(folder) for folder in folders}
+        for item in self.library['data']['media_items']:
+            for copy in item['copies']:
+                if copy['dir'] not in folders:
+                    continue
+                poster, fanart = (self.store.picture(copy['dir'], name) for name in ('poster.jpg', 'fanart.jpg'))
+                if (poster and self._image_url(poster) != copy['poster_url'] or fanart and self._image_url(fanart) != copy['fanart_url']
+                        or self.metadata_manager.newer_nfo_id(copy['dir'], copy['tmdb_id'])):
+                    return True
+        return False
 
     def _fetch_extras(self) -> None:
         self._fetch_scores()
@@ -1618,6 +1648,10 @@ class HTMLGenerator:
             if not item.get('year') and (series_metadata.premiered or '')[:4].isdigit():
                 item['year'] = int(series_metadata.premiered[:4])
 
+        # Another TMDB match was chosen: also into the episode NFOs of other programs
+        chosen = self.store.kodi and self.store.state(item['dir']).get('new_episode_nfos', False)
+        if chosen and not offline.active():
+            self.store.update_state(item['dir'], new_episode_nfos=None)
         for season, episodes in episodes_by_season.items():
             for episode in episodes:
                 if season == 0:
@@ -1629,7 +1663,7 @@ class HTMLGenerator:
                         meta = self.metadata_manager._parse_tmdb_episode(episode_data)
                         if self.store.kodi:
                             nfo = Path(episode['file_path']).with_suffix('.nfo')
-                            self.metadata_manager.write_nfo(nfo, self.metadata_manager.generate_episode_nfo(meta))
+                            self.metadata_manager.write_nfo(nfo, self.metadata_manager.generate_episode_nfo(meta), everyones=chosen)
                         episode.update({
                             'title': meta.title,
                             'plot': meta.plot,

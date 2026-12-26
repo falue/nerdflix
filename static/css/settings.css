@@ -141,6 +141,26 @@
     flex: none;
     white-space: nowrap;
 }
+.import-control {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.import-control:has(.setting-input) {
+    flex: 1 1 100%;
+}
+
+.import-control .setting-input {
+    flex: 1 1 140px;
+    min-width: 0;
+    max-width: none;
+}
+
+.import-control #jellyfinAddress {
+    flex-basis: 100%;
+}
+
 .key-control:has(.api-key:not(:placeholder-shown)) .get-key {
     display: none;
 }
@@ -307,6 +327,11 @@ input[type="number"].setting-input {
 
 @keyframes library-status-spin {
     to { transform: rotate(360deg); }
+}
+
+/* A result instead of work in progress */
+.library-status.done::before {
+    display: none;
 }
 
 .library-status[hidden] {

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-import filecmp
 import os
 import json
 import time
@@ -12,8 +11,8 @@ import re
 import requests
 from tmdbv3api import TMDb, Movie, TV
 
-from scripts import api_keys, sources
-from scripts.store import get_store
+from scripts import api_keys, offline, sources
+from scripts.store import CUSTOM_POSTER, discard, get_store
 
 
 @dataclass
@@ -103,8 +102,15 @@ class SeriesMetadata:
     number_of_seasons: Optional[int] = None
 
 
-# Marks NFO files Nerdflix wrote (it never overwrites other tools' NFOs)
+# Marks NFO files Nerdflix wrote
 NFO_MARKER = 'Written by Nerdflix'
+# Elements of an NFO with the watch progress (scripts/nfo_progress.py)
+PROGRESS_TAGS = ('watched', 'playcount', 'lastplayed', 'resume')
+
+
+def is_our_nfo(text: str) -> bool:
+    """Nerdflix's old NFOs start with a bare `<?xml version="1.0" ?>` (other tools declare an encoding)."""
+    return NFO_MARKER in text or text.startswith('<?xml version="1.0" ?>')
 
 
 def read_nfo(path) -> Optional[ET.Element]:
@@ -278,6 +284,12 @@ class MetadataManager:
         # A TMDB id the user set wins over everything
         state = get_store().state(media_dir)
         tmdb_id_from_file = state.get('tmdb_id')
+        if not tmdb_id_from_file and state.get('imported_ids') and not offline.active():  # from Kodi or Jellyfin (importer.py)
+            tmdb_id_from_file = self._imported_id(media_dir, state['imported_ids'])
+            state = get_store().state(media_dir)
+        if tmdb_id_from_file and self.newer_nfo_id(media_dir, tmdb_id_from_file):
+            get_store().update_state(media_dir, tmdb_id=None, tmdb_kind=None, nfo_tmdb_id=None)
+            tmdb_id_from_file = None
         if tmdb_id_from_file:
             # Older ids were stored without their kind
             is_series = (state.get('tmdb_kind') or sources.kind_of(media_dir)) == 'series'
@@ -291,21 +303,14 @@ class MetadataManager:
                 if movie_details:
                     return self._parse_tmdb_movie(movie_details)
         
-        nfo = self.title_nfo(media_dir)
-        if nfo is None:
+        nfos = self.title_nfos(media_dir)
+        if not nfos:
             return None
-        root = nfo[1]
+        root = nfos[0][1]
         is_tv_show = root.tag == 'tvshow'
 
         try:
-            # Kodi/Jellyfin: <uniqueid type="tmdb">; older Nerdflix NFOs: <tmdbid>
-            tmdb_text = next((u.text for u in root.findall('uniqueid') if u.get('type') == 'tmdb'), None) or root.findtext('tmdbid')
-            tmdb_id = int(tmdb_text.strip()) if tmdb_text and tmdb_text.strip().isdigit() else None
-            ids = {u.get('type'): u.text for u in root.findall('uniqueid') if u.text}
-            imdb_id = ids.get('imdb') or root.findtext('imdbid') or next((i.text for i in root.findall('id') if (i.text or '').startswith('tt')), None)
-            if not tmdb_id:
-                tmdb_id = self._find_tmdb_id(is_tv_show, imdb_id=imdb_id, tvdb_id=ids.get('tvdb') or root.findtext('tvdbid'))
-
+            tmdb_id, imdb_id = self._nfo_ids(root)
             if tmdb_id:
                 if is_tv_show:
                     tv_data = self._fetch_series_tmdb_data(tmdb_id)
@@ -389,17 +394,48 @@ class MetadataManager:
             return None
     
     @staticmethod
-    def title_nfo(media_dir) -> Optional[Tuple[Path, ET.Element]]:
-        """(path, root element) of a title folder's NFO: tvshow.nfo, else a movie's "<video>.nfo"
-        (Kodi, Jellyfin), else movie.nfo (Nerdflix writes this one)."""
+    def title_nfos(media_dir) -> List[Tuple[Path, ET.Element]]:
+        """(path, root element) of a title folder's NFOs, the one that counts first: tvshow.nfo,
+        a movie's "<video>.nfo" (Kodi, Jellyfin), movie.nfo (Nerdflix makes this one)."""
         media_dir = Path(media_dir)
         others = [] if sources.kind_of(media_dir) == 'series' else sorted(
             p for p in media_dir.glob('*.nfo') if p.name not in ('tvshow.nfo', 'movie.nfo'))
-        for path in (media_dir / 'tvshow.nfo', *others, media_dir / 'movie.nfo'):
-            root = read_nfo(path)
-            if root is not None and root.tag == ('tvshow' if path.name == 'tvshow.nfo' else 'movie'):
-                return path, root
-        return None
+        found = [(path, read_nfo(path)) for path in (media_dir / 'tvshow.nfo', *others, media_dir / 'movie.nfo')]
+        return [(path, root) for path, root in found
+                if root is not None and root.tag == ('tvshow' if path.name == 'tvshow.nfo' else 'movie')]
+
+    def _nfo_ids(self, root: ET.Element) -> Tuple[Optional[int], Optional[str]]:
+        """(TMDB id, IMDb id) of an NFO; the TMDB id also by its IMDb or TheTVDB id."""
+        ids = {u.get('type'): u.text for u in root.findall('uniqueid') if u.text}
+        # Kodi/Jellyfin: <uniqueid type="tmdb">; Jellyfin and older Nerdflix NFOs: <tmdbid>
+        tmdb_id = (ids.get('tmdb') or root.findtext('tmdbid') or '').strip()
+        imdb_id = ids.get('imdb') or root.findtext('imdbid') or next((i.text for i in root.findall('id') if (i.text or '').startswith('tt')), None)
+        if tmdb_id.isdigit():
+            return int(tmdb_id), imdb_id
+        return self._find_tmdb_id(root.tag == 'tvshow', imdb_id=imdb_id, tvdb_id=ids.get('tvdb') or root.findtext('tvdbid')), imdb_id
+
+    def _imported_id(self, media_dir, ids: Dict[str, str]) -> Optional[int]:
+        """Turns imported ids into a chosen match; None if TMDB doesn't know them (or not now)."""
+        kind = 'series' if sources.kind_of(media_dir) == 'series' else 'movie'
+        found = int(ids['tmdb']) if ids.get('tmdb', '').isdigit() else self._find_tmdb_id(
+            kind == 'series', imdb_id=ids.get('imdb'), tvdb_id=ids.get('tvdb'))
+        if found:
+            get_store().update_state(media_dir, tmdb_id=found, tmdb_kind=kind, imported_ids=None,
+                                     nfo_tmdb_id=self.nfo_tmdb_id(media_dir) or 0)
+        return found
+
+    def nfo_tmdb_id(self, media_dir) -> Optional[int]:
+        nfos = self.title_nfos(media_dir)
+        return self._nfo_ids(nfos[0][1])[0] if nfos else None
+
+    def newer_nfo_id(self, media_dir, current: Optional[int]) -> Optional[int]:
+        """TMDB id another program wrote into the NFO since `current` was matched, else None.
+        'nfo_tmdb_id' in the state: the one it had when the match was chosen in Nerdflix (it may be written again)."""
+        state = get_store().state(media_dir)
+        if state.get('tmdb_id') and 'nfo_tmdb_id' not in state:
+            return None
+        found = self.nfo_tmdb_id(media_dir)
+        return found if found and found not in (current, state.get('nfo_tmdb_id')) else None
 
     def _find_tmdb_id(self, is_tv_show: bool, **external: Optional[str]) -> Optional[int]:
         """TMDB id for an IMDb or TheTVDB id (imdb_id=, tvdb_id=); None if unknown or offline."""
@@ -1103,26 +1139,39 @@ class MetadataManager:
             ET.SubElement(root, 'thumb').text = episode.still_url
         return self._prettify_xml(root)
 
-    def write_title_nfo(self, metadata, media_dir: Path) -> None:
-        """movie.nfo / tvshow.nfo into the title folder (kodi_compatible only)."""
+    def write_title_nfo(self, metadata, media_dir: Path, everyones: bool = False) -> None:
+        """movie.nfo / tvshow.nfo into the title folder, or new content for the NFOs there
+        (kodi_compatible only). `everyones`: also for those of other programs."""
         # A kind mismatch means the data was parsed back from an existing NFO
         # (TMDB unavailable): nothing new to write.
-        if not get_store().kodi or (sources.kind_of(media_dir) == 'series') != isinstance(metadata, SeriesMetadata):
+        series = isinstance(metadata, SeriesMetadata)
+        if not get_store().kodi or (sources.kind_of(media_dir) == 'series') != series:
             return
-        if isinstance(metadata, SeriesMetadata):
-            self.write_nfo(Path(media_dir) / 'tvshow.nfo', self.generate_series_nfo(metadata))
-        elif (self.title_nfo(media_dir) or (Path('movie.nfo'),))[0].name == 'movie.nfo':  # not next to another program's
-            self.write_nfo(Path(media_dir) / 'movie.nfo', self.generate_movie_nfo(metadata))
+        content = self.generate_series_nfo(metadata) if series else self.generate_movie_nfo(metadata)
+        name = 'tvshow' if series else 'movie'
+        for path in [p for p, root in self.title_nfos(media_dir) if root.tag == name] or [Path(media_dir) / f'{name}.nfo']:
+            self.write_nfo(path, content, everyones)
 
-    def write_nfo(self, path: Path, content: str) -> None:
-        """Write an NFO unless another tool (Kodi, Jellyfin, ...) made the existing
-        one. Nerdflix's own carry NFO_MARKER; its old ones start with a bare
-        `<?xml version="1.0" ?>` (other tools declare an encoding)."""
+    def write_nfo(self, path: Path, content: str, everyones: bool = False) -> None:
+        """Write an NFO, keeping the watch progress in the existing one. One made by another
+        program stays as it is, or goes to the Bin with `everyones`."""
         try:
             existing = path.read_text(encoding='utf-8', errors='replace') if path.exists() else None
-            ours = existing is None or NFO_MARKER in existing or existing.startswith('<?xml version="1.0" ?>')
-            if existing == content or not ours:
+            ours = existing is None or is_our_nfo(existing)
+            if not ours and not everyones:
                 return
+            old = read_nfo(path)
+            progress = [e for e in old if e.tag in PROGRESS_TAGS] if old is not None else []
+            if progress:
+                root = ET.fromstring(content, ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+                root.extend(progress)
+                for element in root.iter():  # indented again below
+                    element.text, element.tail = (element.text or '').strip() or None, None
+                content = self._prettify_xml(root)
+            if existing == content:
+                return
+            if not ours:
+                discard(path)
             path.write_text(content, encoding='utf-8')
         except OSError as e:  # read-only share etc.
             print(f"Could not write {path}: {e}")
@@ -1335,33 +1384,40 @@ class MetadataManager:
             print(f"Error downloading image {url}: {e}")
             return False
     
-    def save_metadata(self, metadata, media_path: str, replace_images: bool = False) -> bool:
-        """Download poster/fanart into the store; with kodi_compatible also write the
-        NFO and images into the media folder. Placeholder metadata (no TMDB match)
-        is flagged so the next build retries the match. `replace_images` (another TMDB
-        match): new images instead of the ones there. Those in the media folder that
-        Nerdflix didn't put there stay, but are no longer shown."""
+    def save_metadata(self, metadata, media_path: str, rematched: bool = False, chosen: bool = False) -> bool:
+        """Download missing images into the store; with kodi_compatible also write the NFO and
+        images into the media folder. Placeholder metadata (no TMDB match) is flagged so the
+        next build retries the match. `rematched` (another TMDB match): new images for the ones
+        there. `chosen` (by the user): with kodi_compatible also over the files of other
+        programs, else those are no longer shown until they change. False if a download failed."""
         media_dir = Path(media_path)
         store = get_store()
         try:
             is_fallback = metadata.poster_url == '/static/images/no_poster.jpg'
             store.update_state(media_dir, fallback=True if is_fallback else None)
 
-            self.write_title_nfo(metadata, media_dir)
+            self.write_title_nfo(metadata, media_dir, everyones=chosen)
 
+            complete = True
             for name, url in (('poster.jpg', metadata.poster_url), ('fanart.jpg', metadata.fanart_url)):
                 if not url or url.startswith('/static/images/'):
                     continue
-                own, stored = store.own_picture(media_dir, name), store.path(media_dir, name)
-                if not replace_images and (own or stored.exists()):
+                own, stored = store.own_pictures(media_dir, name), store.path(media_dir, name)
+                if not rematched and (own or stored.exists()):
                     continue
-                ours = own is None or (stored.exists() and filecmp.cmp(own, stored, shallow=False))
-                if self.download_image(url, stored):
-                    if ours:
-                        store.publish(media_dir, name, replace=replace_images)
-                    else:
-                        store.update_state(media_dir, tmdb_pictures=True)
-            return True
+                ours = not own or store.is_ours(media_dir, name, own[0])
+                image = stored.with_name(f'new-{name}')  # the old one is still compared with
+                if not self.download_image(url, image):
+                    complete = False
+                    continue
+                if chosen and store.kodi or ours and (own or store.kodi):
+                    store.write_picture(media_dir, name, image.read_bytes(), everyones=chosen and store.kodi)
+                elif chosen:
+                    store.update_state(media_dir, tmdb_pictures=time.time())
+                image.replace(stored)
+            if rematched and complete:
+                (store.dir(media_dir) / CUSTOM_POSTER).unlink(missing_ok=True)
+            return complete
         except Exception as e:
             print(f"Error saving metadata: {e}")
             return False

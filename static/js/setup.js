@@ -3,13 +3,15 @@
 const Setup = {
     STEPS: [
         ['Welcome', 'Who is watching, and what should your library be called?'],
-        ['Your films and series', 'Choose the folders they are in: one folder per film or series inside. Nerdflix never changes your videos. Posters and watch progress that Kodi or Jellyfin saved there are taken over.'],
+        ['Your films and series', 'Choose the folders they are in: one folder per film or series inside. Nerdflix never changes your videos.'],
         ['Posters and plots', 'They come from TMDB, which needs a free key. Without one, films show up with their name only.'],
+        ['Coming from Kodi or Jellyfin?', 'Take your watched films and episodes, resume positions and posters with you. Otherwise skip this.'],
         ['Extras', 'Scores and subtitles. Both are free and optional.'],
         ['Your taste', 'How titles and languages are shown.'],
         ['All set', 'Open Nerdflix on your TV or phone with one of these addresses. New titles get their info in the background.'],
     ],
     step: 1,
+    imported: false,  // something from Kodi or Jellyfin (importFrom in settings.html)
     warned: false,  // a problem was shown; the next click goes on anyway
 
     start() {
@@ -44,13 +46,14 @@ const Setup = {
         document.getElementById('setupBack').hidden = this.step === 1;
         this.showNext();
         window.scrollTo(0, 0);
-        if (!matchMedia('(pointer: coarse)').matches) (document.querySelector('.setup-shown #newUser') || document.querySelector('.setup-shown input[type="text"]'))?.focus();
+        if (this.step !== 4 && !matchMedia('(pointer: coarse)').matches) (document.querySelector('.setup-shown #newUser') || document.querySelector('.setup-shown input[type="text"]'))?.focus();
     },
 
     showNext() {
         this.warned = false;
         const keys = [...document.querySelectorAll('.setup-shown .api-key')];
-        const empty = keys.length && keys.every((key) => !key.value && key.placeholder !== 'Saved');
+        const empty = this.step === 4 ? !this.imported && !document.getElementById('jellyfinName').value
+            : keys.length && keys.every((key) => !key.value && key.placeholder !== 'Saved');
         document.getElementById('setupNext').textContent = this.step === this.STEPS.length ? 'Open the library' : empty ? 'Skip' : 'Next';
     },
 
@@ -88,6 +91,7 @@ const Setup = {
             showNotification('The chosen folder is not added yet: pick its type, then "Check & add"', 'error');
             return false;
         }
+        if (this.step === 4 && !this.imported && document.getElementById('jellyfinName').value) return importFrom('jellyfin');
         for (const check of document.querySelectorAll('.setup-shown [onclick^="checkApiKey"]')) {
             const filled = check.parentElement.querySelector('.api-key').value;
             if (filled && !await checkApiKey(check.getAttribute('onclick').match(/'(\w+)'/)[1], check)) return false;

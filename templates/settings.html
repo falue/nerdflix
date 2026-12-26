@@ -72,7 +72,7 @@
                     </div>
                     <input type="checkbox" id="displaySimilar" class="switch focusable" onchange="onDisplaySimilarChange()">
                 </div>
-                <div data-setup="5" class="setting-row">
+                <div data-setup="6" class="setting-row">
                     <div class="setting-text">
                         <label for="blurSpoilers">Blur spoilers</label>
                         <small class="setting-help">Taglines, synopses and episode plots stay blurred <span class="spoiler" title="like this">like this</span> until hovered or focused.</small>
@@ -111,7 +111,7 @@
                     </div>
                     <div class="setting-control"><input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
                 </div>
-                <div data-setup="5" class="setting-row">
+                <div data-setup="6" class="setting-row">
                     <div class="setting-text">
                         <label for="preferOriginalLanguage">Prefer original spoken language</label>
                         <small class="setting-help">Plays the audio track in the title's original language, if there is one. A track picked in the player wins: per file, and per series by its language.</small>
@@ -294,7 +294,7 @@
             <section class="settings-section" id="network">
                 <h2>Other devices</h2>
                 <p>Open an address on any device in your local network, or scan its code. Connected by cable and Wi-Fi at once, both work.</p>
-                <div data-setup="6" class="storage-info" id="networkInfo">
+                <div data-setup="7" class="storage-info" id="networkInfo">
                     <p class="muted">Loading network information...</p>
                 </div>
             </section>
@@ -313,7 +313,7 @@
                         <button type="button" onclick="checkApiKey('tmdb', this)" class="btn focusable">Check</button>
                     </div>
                 </div>
-                <div data-setup="4" class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="mdblist_api_key">MDBList API key</label>
                         <small class="setting-help">Scores of Rotten Tomatoes and IMDb on the title pages. Free at mdblist.com (preferences). They are downloaded as soon as the key works.</small>
@@ -324,7 +324,7 @@
                         <button type="button" onclick="checkApiKey('mdblist', this)" class="btn focusable">Check</button>
                     </div>
                 </div>
-                <div data-setup="4" class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_api_key">OpenSubtitles API key</label>
                         <small class="setting-help">For "Get new subtitles…" in the player. Free at opensubtitles.com (API consumers).</small>
@@ -335,14 +335,14 @@
                         <button type="button" onclick="checkApiKey('opensubtitles', this)" class="btn focusable" title="Logs in with the key, username and password below">Check</button>
                     </div>
                 </div>
-                <div data-setup="4" class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_username">OpenSubtitles username</label>
                         <small class="setting-help">Downloading subtitles needs your opensubtitles.com account.</small>
                     </div>
                     <input type="text" id="opensubtitles_username" class="setting-input text-input focusable api-key" autocomplete="off" spellcheck="false">
                 </div>
-                <div data-setup="4" class="setting-row">
+                <div data-setup="5" class="setting-row">
                     <div class="setting-text">
                         <label for="opensubtitles_password">OpenSubtitles password</label>
                     </div>
@@ -352,10 +352,34 @@
 
             <section class="settings-section" id="kodi">
                 <h2>Kodi &amp; Jellyfin</h2>
-                <div data-setup="2" class="setting-row">
+                <div data-setup="4" class="setting-row setting-row-stack">
+                    <div class="setting-text">
+                        <label for="importKodi">Import from Kodi</label>
+                        <small class="setting-help" id="importKodiHelp">Once: watched titles, resume positions, matches and posters.</small>
+                    </div>
+                    <div class="setting-control import-control">
+                        <button type="button" id="importKodi" class="btn focusable" onclick="importFrom('kodi')" hidden>Import</button>
+                        <button type="button" class="btn focusable" onclick="document.getElementById('kodiFile').click()">Choose database…</button>
+                        <input type="file" id="kodiFile" accept=".db" hidden onchange="importFrom('kodi', this.files[0]); this.value = ''">
+                    </div>
+                </div>
+                <div data-setup="4" class="setting-row setting-row-stack">
+                    <div class="setting-text">
+                        <label for="jellyfinName">Import from Jellyfin</label>
+                        <small class="setting-help">The same, from a running Jellyfin. Name and password are only used for this.</small>
+                    </div>
+                    <div class="setting-control import-control">
+                        <input type="text" id="jellyfinAddress" class="setting-input text-input focusable" autocomplete="off" spellcheck="false" placeholder="Address, e.g. 192.168.1.20:8096" aria-label="Address of Jellyfin">
+                        <input type="text" id="jellyfinName" class="setting-input text-input focusable" autocomplete="off" spellcheck="false" placeholder="Name">
+                        <input type="password" id="jellyfinPassword" class="setting-input text-input focusable" autocomplete="new-password" placeholder="Password" aria-label="Password" onkeydown="if (event.key === 'Enter' && !document.body.classList.contains('setup')) importFrom('jellyfin')">
+                        <button type="button" class="btn focusable" onclick="importFrom('jellyfin')">Import</button>
+                    </div>
+                </div>
+                <div data-setup="4" class="library-status" id="importStatus" hidden></div>
+                <div class="setting-row">
                     <div class="setting-text">
                         <label for="kodiCompatible">Write Kodi / Jellyfin files</label>
-                        <small class="setting-help">Also puts movie.nfo / tvshow.nfo, poster.jpg, fanart.jpg, episode thumbnails and downloaded subtitles into the media folders, so Kodi or Jellyfin show the same information. Switching it on updates the library right away; switching it off keeps the files already written.</small>
+                        <small class="setting-help">Also puts movie.nfo / tvshow.nfo, poster.jpg, fanart.jpg, episode thumbnails and downloaded subtitles into the media folders, so Kodi or Jellyfin show the same information. Switching it on updates the library right away; switching it off keeps the files already written. While it is on, a new match, poster or watch progress also replaces what is in their files; changes made there count too, the newest wins.</small>
                     </div>
                     <input type="checkbox" id="kodiCompatible" class="switch focusable" onchange="saveLibrarySetting(this, 'kodi_compatible')">
                 </div>
@@ -363,14 +387,14 @@
 
             <section class="settings-section" id="library">
                 <h2>Library &amp; system</h2>
-                <div data-setup="5" class="setting-row">
+                <div data-setup="6" class="setting-row">
                     <div class="setting-text">
                         <label for="originalTitles">Original titles</label>
                         <small class="setting-help">Show and sort titles in their original language, else in English. Search finds both.</small>
                     </div>
                     <input type="checkbox" id="originalTitles" class="switch focusable" onchange="saveLibrarySetting(this, 'original_titles')">
                 </div>
-                <div data-setup="5" class="setting-row" data-requires="originalTitles">
+                <div data-setup="6" class="setting-row" data-requires="originalTitles">
                     <div class="setting-text">
                         <label for="showTranslations">Translated titles in second line</label>
                         <small class="setting-help">The English title below titles in another language.</small>
@@ -626,6 +650,47 @@
         }
         
         // Add new user
+        // Kodi: `file`, its database, else the one on this computer
+        async function importFrom(source, file) {
+            const status = document.getElementById('importStatus');
+            const show = (text, busy) => {
+                status.hidden = false;
+                status.classList.toggle('done', !busy);
+                status.textContent = text;
+            };
+            const form = new FormData();
+            form.append('username', UserSettings.getUsername());
+            if (source === 'jellyfin') {
+                for (const field of ['address', 'name', 'password']) {
+                    form.append(field, document.getElementById(`jellyfin${field[0].toUpperCase()}${field.slice(1)}`).value);
+                }
+            } else if (file) {
+                form.append('file', file);
+            }
+            show('Reading…', true);
+            const res = await fetch(`/api/import/${source}`, { method: 'POST', body: form }).catch(() => null);
+            const data = res ? await res.json().catch(() => ({})) : {};
+            if (!res?.ok) {
+                show(data.error || 'Import failed', false);
+                return false;
+            }
+            show(data.found ? `${data.watched} watched and ${data.resumed} started titles and episodes imported. `
+                + (data.missing ? `${data.missing} are not in your library. ` : '') + 'Matches and posters follow in the background.'
+                : `None of its ${data.missing} titles and episodes are in your library. Are your folders added?`, false);
+            document.getElementById('jellyfinPassword').value = '';
+            Setup.imported = data.found > 0;
+            if (document.body.classList.contains('setup')) Setup.showNext();
+            return data.found > 0;
+        }
+
+        async function loadImport() {
+            const { kodi, jellyfin } = await (await fetch('/api/import')).json();
+            document.getElementById('importKodi').hidden = !kodi;
+            document.getElementById('importKodiHelp').textContent += kodi ? ' Found on this computer.'
+                : ' Not found on this computer: choose its database, MyVideos….db in Kodi\'s folder userdata/Database.';
+            if (jellyfin) document.getElementById('jellyfinAddress').value = jellyfin;
+        }
+
         async function addUser() {
             const input = document.getElementById('newUser');
             const username = input.value.trim();
@@ -1046,6 +1111,7 @@
         
         // Initialize on page load
         document.addEventListener('DOMContentLoaded', async () => {
+            loadImport();
             await UserSettings.init();
             updateStorageInfo();
             updateNetworkInfo();
