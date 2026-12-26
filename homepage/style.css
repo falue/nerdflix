@@ -51,8 +51,15 @@ fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-o
 fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem clamp(1rem, 2.5vw, 2rem); }
 .posters img { width: 100%; border-radius: 6px; }
-.posters h3 { margin-top: 1rem; color: var(--muted); font-weight: 500; font-size: 1rem; }
-.posters p { display: none; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; min-height: 4.05em; }
+.posters h3 { margin-top: 1rem; }
+.posters p { display: none; margin-top: .5rem; font-weight: 600; line-height: 1.35; }
+.posters p::before { display: block; color: var(--muted); font-size: .9375rem; font-weight: 400; }
+.director::before { content: "Director"; }
+.camera::before { content: "Camera"; }
+.design::before { content: "Production design"; }
+.costume::before { content: "Costumes"; }
+.music::before { content: "Music"; }
+.sfx::before { content: "SFX"; }
 .crew:has([value=director]:checked) .director,
 .crew:has([value=camera]:checked) .camera,
 .crew:has([value=design]:checked) .design,
@@ -83,10 +90,8 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 
 .spoilers { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem clamp(2rem, 6vw, 5rem); }
 .spoilers h2 span { display: block; }
-.spoilers .lead { margin-top: .4rem; }
-blockquote { margin-top: 1.5rem; font-size: 1.375rem; line-height: 1.5; cursor: pointer; filter: blur(8px); transition: filter .2s; }
-blockquote:hover, blockquote:focus { filter: none; }
-.source { margin-top: 1rem; color: var(--muted); }
+.spoilers .lead { margin-top: .4rem; font-size: 1.5rem; line-height: 1.5; cursor: pointer; filter: blur(8px); transition: filter .2s; }
+.spoilers .lead:hover, .spoilers .lead:focus { filter: none; }
 
 .devices { padding-top: var(--gap); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
 .switch { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
@@ -124,7 +129,6 @@ footer p { max-width: 52em; }
   .wheel img { width: 190%; max-width: none; margin-left: -45%; }
   .wheel .wrap { margin-top: -5rem; }
   .devices img { width: 16rem; }
-  .posters p { min-height: 2.7em; }
 }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

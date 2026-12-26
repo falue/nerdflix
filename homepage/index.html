@@ -41,12 +41,12 @@
   <p class="lead">Choose which departments stand under every poster. Click a name to see everything that person made in your library.</p>
   <fieldset>
     <legend>Show</legend>
-    <label><input type="radio" name="dept" value="director" checked>Director</label>
-    <label><input type="radio" name="dept" value="camera">Camera</label>
-    <label><input type="radio" name="dept" value="design">Production design</label>
-    <label><input type="radio" name="dept" value="costume">Costumes</label>
-    <label><input type="radio" name="dept" value="music">Music</label>
-    <label><input type="radio" name="dept" value="sfx">SFX</label>
+    <label><input type="checkbox" value="director" checked>Director</label>
+    <label><input type="checkbox" value="camera">Camera</label>
+    <label><input type="checkbox" value="design">Production design</label>
+    <label><input type="checkbox" value="costume">Costumes</label>
+    <label><input type="checkbox" value="music">Music</label>
+    <label><input type="checkbox" value="sfx">SFX</label>
     <button type="button" disabled title="More departments in Nerdflix" aria-label="More departments in Nerdflix">...</button>
   </fieldset>
   <ul class="posters">
@@ -143,11 +143,7 @@
 
 <section class="wrap spoilers" id="spoilers">
   <h2><span>No spoilers</span> <span>no spoilers</span> <span>no spoilers</span></h2>
-  <div>
-    <p class="lead">Taglines, plots and episode descriptions stay blurred until you point at them. Try it:</p>
-    <blockquote tabindex="0">A city of towers lives off the workers below it. The son of its master falls for Maria, who preaches peace down there, and an inventor gives his machine her face to start a revolt.</blockquote>
-    <p class="source">Metropolis, 1927</p>
-  </div>
+  <p class="lead" tabindex="0">Taglines, plots and episode descriptions stay blurred until you point at them. Just like this text.</p>
 </section>
 
 <section class="wrap devices" id="devices">
