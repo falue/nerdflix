@@ -263,7 +263,7 @@ const TvMode = {
         // A browser on the server itself knows only localhost: hand out the LAN address
         const info = await (await fetch('/api/network-info')).json();
         const ip = info.addresses[0]?.ip;
-        return ip ? `${location.protocol}//${ip}:${info.port}` : null;
+        return ip ? `${location.protocol}//${ip}:${location.port}` : null;
     },
 
     applyMode() {

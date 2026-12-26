@@ -23,7 +23,7 @@ assert len(trays()) == 1, trays()
 subprocess.run([PYTHONW, 'scripts/tray.py'], cwd=FOLDER, timeout=60)  # a second one only opens the browser
 assert len(trays()) == 1, trays()
 service.stop(tray=True)
-assert not trays() and not service.answers(8080)
+assert not trays() and not service.answers(6373)
 
 mine = tray.Tray(at_login=True)
 mine.alert = lambda title, text: sys.exit(f'{title}: {text}')
@@ -39,14 +39,14 @@ for _ in range(60):
 assert mine.state == tray.ON, mine.state
 mine.update_library()
 mine.stop()
-assert mine.state == tray.OFF and not service.answers(8080)
+assert mine.state == tray.OFF and not service.answers(6373)
 
 # The real one again, from start to Quit
 process = psutil.Popen([PYTHONW, 'scripts/tray.py', '--login'], cwd=FOLDER)
 for _ in range(60):
-    if service.answers(5001):
+    if service.answers(6374):
         break
     time.sleep(1)
-assert service.answers(5001)
+assert service.answers(6374)
 service.stop(tray=True)
 print('✅ tray icon')

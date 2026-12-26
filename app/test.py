@@ -23,7 +23,7 @@ FOLDER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(FOLDER / 'scripts'))
 import service  # noqa: E402
 
-PAGES, MEDIA = service.ADDRESS, 'http://localhost:9090'
+PAGES, MEDIA = service.ADDRESS, 'http://localhost:6375'
 os.environ.update(service.environment())  # Windows looks for programs in the PATH of the caller
 FILMS = Path(tempfile.mkdtemp(prefix='nerdflix test ')).resolve()
 MOVIE = 'Fünf & Fümf (1999)'
@@ -162,7 +162,7 @@ check('progress is kept', get(f'{MEDIA}/user/Änna/settings/media_progress').jso
 check('films are kept', 'Old One' in titles())
 get(segments(avi, 'three')[0])
 put(f'{PAGES}/api/shutdown', {}, 'POST')
-check('shutdown', until(lambda: not service._processes() and not service.answers(8080)), service._processes())
+check('shutdown', until(lambda: not service._processes() and not service.answers(6373)), service._processes())
 control('start', '--no-browser')
 control('start', '--no-browser')  # a second time: a restart
 get(segments(avi, 'four')[0])

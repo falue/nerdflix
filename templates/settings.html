@@ -726,7 +726,6 @@
                 const res = await fetch('/api/network-info', { cache: 'no-store' });
                 const data = res.ok ? await res.json() : null;
                 const addresses = (data && data.addresses) || [];
-                const port = (data && data.port) || 8080;
 
                 if (!addresses.length) {
                     networkInfo.innerHTML = '<p style="color: #aaa;">No network connection found.</p>';
@@ -736,7 +735,7 @@
 
                 // One block for the name, one per connection (cable, Wi-Fi, or both at once)
                 networkInfo.innerHTML = addresses.map(({ ip, name }, i) => {
-                    const url = `${window.location.protocol}//${ip}:${port}`;
+                    const url = `${window.location.protocol}//${ip}:${window.location.port}`;
                     return `
                     <div class="storage-item">
                         <span class="storage-item-name">

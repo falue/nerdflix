@@ -4,7 +4,7 @@
 #import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 
-static NSString *const kAddress = @"http://localhost:8080";
+static NSString *const kAddress = @"http://localhost:6373";
 static const NSTimeInterval kPollSeconds = 3;
 
 typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, StateOn, StateStopping };

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Starts and stops Nerdflix on macOS, Windows and Linux: Caddy (port 8080), main.py (5001)
-and media_api.py (9090), in the background, each with its log in logs/.
+Starts and stops Nerdflix on macOS, Windows and Linux: Caddy (port 6373), main.py (6374)
+and media_api.py (6375), in the background, each with its log in logs/.
 
     python scripts/service.py start [--no-browser]
     python scripts/service.py stop [--tray]     (--tray: also the tray icon of Windows, scripts/tray.py)
@@ -25,7 +25,7 @@ import desktop
 
 ROOT = Path(__file__).resolve().parent.parent
 LOGS = ROOT / 'logs'
-ADDRESS = 'http://localhost:8080'
+ADDRESS = 'http://localhost:6373'
 WINDOWS = sys.platform == 'win32'
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if WINDOWS else sys.executable  # not the tray's pythonw.exe
 # Outlives the terminal or program that started it. Windows: a console without a window, which
@@ -113,9 +113,9 @@ def start(max_cache_gb=3, max_wait=60):
     size = sum(os.path.getsize(os.path.join(folder, name)) for folder, _, names in os.walk(ROOT / 'cache') for name in names)
     if size > max_cache_gb << 30:
         fail(f'❌ The folder "cache" is larger than {max_cache_gb} GB. Look into it, or delete cache/tmdb.')
-    services = {8080: ('caddy', [shutil.which('caddy', path=path), 'run', '--config', 'Caddyfile']),
-                5001: ('server', [PYTHON, 'main.py', 'server', '--no-caddy']),
-                9090: ('media_api', [PYTHON, 'scripts/media_api.py'])}
+    services = {6373: ('caddy', [shutil.which('caddy', path=path), 'run', '--config', 'Caddyfile']),
+                6374: ('server', [PYTHON, 'main.py', 'server', '--no-caddy']),
+                6375: ('media_api', [PYTHON, 'scripts/media_api.py'])}
     if taken := [str(port) for port in services if answers(port)]:
         fail(f'❌ Another program uses port {", ".join(taken)}.')
     LOGS.mkdir(exist_ok=True)

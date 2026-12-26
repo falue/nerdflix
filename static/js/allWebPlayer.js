@@ -1,5 +1,5 @@
 (() => {
-  const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+  const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
   const GET_SUBTITLES_VALUE = 'get-subtitles';
   // Each page gets its own HLS encoder run, so viewers don't restart each other's
   const VIEWER_ID = Math.random().toString(36).slice(2, 12);

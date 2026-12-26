@@ -4,7 +4,7 @@
 set -eE
 cd "$( dirname "${BASH_SOURCE[0]}" )/.."
 [ "$GITHUB_ACTIONS" = true ] || { echo "❌ This would replace your own Nerdflix"; exit 1; }
-answers() { curl -s http://localhost:8080 > /dev/null; }
+answers() { curl -s http://localhost:6373 > /dev/null; }
 fails() { if "$@" > /dev/null 2>&1; then echo "❌ still: $*"; return 1; fi; }
 report() {  # what there is to know after a failure
     set +e
@@ -68,7 +68,7 @@ else
 
     "$NERDFLIX" stop
     mkdir fake; printf '#!/bin/bash\necho "$@" >> "%s/fake/notes"\n' "$PWD" > fake/notify-send; chmod +x fake/notify-send
-    for PORT in 8080 9090; do  # another program is there: a notification, and that program stays
+    for PORT in 6373 6375; do  # another program is there: a notification, and that program stays
         python3 -m http.server $PORT > /dev/null 2>&1 & OTHER=$!
         wait_until curl -s -o /dev/null http://localhost:$PORT
         PATH="$PWD/fake:$PATH" fails "$NERDFLIX" open

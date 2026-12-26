@@ -26,7 +26,7 @@ See `INSTALL.md` for details.
 ## Start/Stop
 Open **Nerdflix.app** (built by `install.sh`, or with `app/install.sh`): an icon in the menu bar with Open Nerdflix, Update Library, Start/Stop, Start at Login and Quit (which also stops the server). Opening it starts the server and shows Nerdflix in the browser. On Windows the same menu is in the notification area (`scripts/tray.py`), on Linux there is the command `nerdflix` (`app/linux.sh`). Or in a terminal:
 ```bash
-./start.command      # Starts all services, opens http://localhost:8080
+./start.command      # Starts all services, opens http://localhost:6373
 ./stop.command       # Stops all services
 ./generate.sh   # Build the library once (fetch metadata, posters, subtitles)
 ```
@@ -36,9 +36,9 @@ Open **Nerdflix.app** (built by `install.sh`, or with `app/install.sh`): an icon
 
 | Port | Process | Role |
 |------|---------|------|
-| 8080 | Caddy (`Caddyfile`) | The actual web server: serves `static/` and `media/` files, and reverse-proxies pages and `/api/*` to port 5001 |
-| 5001 | `main.py` | Renders the pages from the in-memory library (`templates/`), control API (`/api/reboot`, `/api/shutdown`, `/api/roles`, `/api/similar`), status WebSocket, file watcher |
-| 9090 | `scripts/media_api.py` | Media API: probe, duration, stills, HLS, subtitles, live transcode, and user/settings CRUD. The browser calls it **directly**, not through Caddy |
+| 6373 | Caddy (`Caddyfile`) | The actual web server: serves `static/` and `media/` files, and reverse-proxies pages and `/api/*` to port 6374 |
+| 6374 | `main.py` | Renders the pages from the in-memory library (`templates/`), control API (`/api/reboot`, `/api/shutdown`, `/api/roles`, `/api/similar`), status WebSocket, file watcher |
+| 6375 | `scripts/media_api.py` | Media API: probe, duration, stills, HLS, subtitles, live transcode, and user/settings CRUD. The browser calls it **directly**, not through Caddy |
 
 Supporting modules under `scripts/`: `crawler.py` (scan media), `metadata.py` (TMDB),
 `generator.py` (render HTML), `subtitles.py`, `user.py` (all user/profile logic),
@@ -65,9 +65,9 @@ How folders are read: the title and year come from the folder name ("Die Hard (1
 
 ### Logs
 ```bash
-tail -f logs/server.out      # control server (5001)
-tail -f logs/media_api.out   # media API server (9090)
-tail -f logs/caddy.log       # Caddy (8080)
+tail -f logs/server.out      # control server (6374)
+tail -f logs/media_api.out   # media API server (6375)
+tail -f logs/caddy.log       # Caddy (6373)
 ```
 
 ## Adding Media
@@ -95,7 +95,7 @@ media/
     ├── ..
 ```
 
-**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the media API server (`scripts/media_api.py`, port 9090) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT. **Picture salvage** (player settings: off, low, mid, high) smooths the pixel blocks of badly encoded videos; the media API then transcodes the picture, also for files that would play directly. **Audio offset** (player settings, remembered per file) plays the sound earlier or later: the media API re-encodes the sound, and copies the picture where it can.
+**Optimal formats:** MP4 (H.264 + AAC) plays directly. Anything else (MKV, AVI, HEVC, AC3, etc.) is transcoded on the fly to HLS by the media API server (`scripts/media_api.py`, port 6375) using `ffmpeg` with VideoToolbox HW acceleration on Mac. Embedded subtitle tracks are extracted as WebVTT. **Picture salvage** (player settings: off, low, mid, high) smooths the pixel blocks of badly encoded videos; the media API then transcodes the picture, also for files that would play directly. **Audio offset** (player settings, remembered per file) plays the sound earlier or later: the media API re-encodes the sound, and copies the picture where it can.
 
 **Best folder names:** Folder name `Movie Name (Year)` - TMDB uses this for matching. Name of the video file does not matter. Remove any additional information like resolution, codec, etc. for best matching.
 
@@ -145,7 +145,7 @@ Included:
 - **Generator:** Builds the library in memory and renders the pages on request
 - **Crawler:** Auto-scans media folders every 30 seconds, finds poster, fanart and generates metadata
 - **Subtitles:** Auto-extracts from `.mkv` files and/or downloads from OpenSubtitles. Looks for original language first, then `EN` and third a user defined lang - `DE` as default (change in `config.yaml` - key `metadata.preferred_subtitle_languages`).
-- **Media API server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Also handles stills and user profiles/settings. Runs on port 9090.
+- **Media API server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Also handles stills and user profiles/settings. Runs on port 6375.
 - **Pages:** Rendered from `templates/` on request - edit the templates, then "Update library" or restart
 - **On-screen keyboard:** Switched on per device, in TV mode or not (settings page, General). Click a text field or press OK on it; works with a mouse and with the arrow keys of a remote. QWERTZ if the browser's language is German, else QWERTY. In the library search it dims letters that lead to nothing (they still work), highlights likely next ones and offers matching cast and crew names. Search ignores accents ("almodovar" finds Almodóvar).
 - **Screensaver:** A half-hour fireplace that loops forever, your captured stills or the artwork of your titles (settings page, Screensaver)

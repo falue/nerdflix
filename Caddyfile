@@ -6,15 +6,15 @@
 	}
 }
 
-:8080 {
+:6373 {
 	root * ./
 	encode gzip zstd
 
-	# main.py (port 5001) renders the pages and serves the files of all media
+	# main.py (port 6374) renders the pages and serves the files of all media
 	# sources under /media/<source id>/..., wherever those folders live.
 	@app path / /index.html /movies.html /series.html /settings.html /search-index.json /media/*
 	handle @app {
-		reverse_proxy 127.0.0.1:5001
+		reverse_proxy 127.0.0.1:6374
 	}
 
 	# Enable range requests for video streaming
@@ -44,10 +44,10 @@
 	header X-XSS-Protection "1; mode=block"
 
 	# Proxy control API requests to main.py (orchestration + WebSocket).
-	# NOTE: the media API (scripts/media_api.py, port 9090) is NOT proxied —
+	# NOTE: the media API (scripts/media_api.py, port 6375) is NOT proxied —
 	# the browser talks to it directly via window.TRANSCODE_SERVER_URL.
 	handle /api/* {
-		reverse_proxy 127.0.0.1:5001
+		reverse_proxy 127.0.0.1:6374
 	}
 
 	# Only these files are public. Everything else in the project folder

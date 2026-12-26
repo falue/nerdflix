@@ -1,7 +1,6 @@
 # Media Library Configuration
 server:
   host: "0.0.0.0"
-  port: 8080
   # Media folders are set in the settings page (Media Sources, user/sources.json)
   site_root: "."          # base for page and image URLs; must match Caddy's root
   cache_root: "./cache"   # tmdb metadata cache, per-title store (library/), transcoded output

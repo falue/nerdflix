@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Media Library Main Application — control server (port 5001)
+Media Library Main Application — control server (port 6374)
 
 Orchestrates the crawler/generator/watcher components and exposes the
 control API (/api/reboot, /api/update, /api/shutdown, /api/roles, /api/similar) plus the
-status WebSocket. Caddy (port 8080) reverse-proxies /api/* here.
+status WebSocket. Caddy (port 6373) reverse-proxies /api/* here.
 
 The media API (probe/still/HLS/stream/users) is a separate process:
-`scripts/media_api.py` on port 9090, which the browser calls directly.
+`scripts/media_api.py` on port 6375, which the browser calls directly.
 """
 
 import contextlib
@@ -414,12 +414,11 @@ class MediaLibraryApp:
 
         @self.app.route('/api/network-info')
         def network_info():
-            """This machine's current LAN addresses, its Bonjour name and the port the pages are served on."""
+            """This machine's current LAN addresses and its Bonjour name."""
             return jsonify({
                 'status': 'success',
                 'addresses': self._lan_addresses(),
                 'hostname': self._local_hostname(),
-                'port': self.config['server'].get('port', 8080),
             })
 
         @self.app.route('/api/roles')
@@ -887,13 +886,13 @@ class MediaLibraryApp:
         
         self.running = True
         print("Media library is now running!")
-        print("Access your library at: http://localhost:8080")
-        print("WebSocket status updates available on port 5001")
+        print("Access your library at: http://localhost:6373")
+        print("WebSocket status updates available on port 6374")
         print("Press Ctrl+C to stop")
         
         try:
             # Start Flask server as main process
-            self.socketio.run(self.app, host='0.0.0.0', port=5001, debug=False, allow_unsafe_werkzeug=True)
+            self.socketio.run(self.app, host='0.0.0.0', port=6374, debug=False, allow_unsafe_werkzeug=True)
         except KeyboardInterrupt:
             pass
         finally:

@@ -439,7 +439,7 @@ function filterCast(search) {
 }
 
 function openInDefaultApp(path) {
-    const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+    const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
     const cleanPath = path.startsWith('/') ? path.slice(1) : path;
     fetch(`${transcodeBase}/open/${cleanPath}`, { method: 'GET' })
         .then(response => {
@@ -456,7 +456,7 @@ function openInDefaultApp(path) {
 }
 
 function openFileLocation(path) {
-    const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+    const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
     const cleanPath = path.startsWith('/') ? path.slice(1) : path;
     fetch(`${transcodeBase}/open/${cleanPath}?reveal=1`, { method: 'GET' })
         .then(response => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Media API server (port 9090)
+Media API server (port 6375)
 
 Serves everything the player needs directly to the browser — this is not
 proxied through Caddy. Route groups:
@@ -17,8 +17,8 @@ proxied through Caddy. Route groups:
 User-management logic lives in `scripts/user.py`; the routes here are thin
 wrappers that translate its exceptions into HTTP responses.
 
-See also: `main.py` (control API + WebSocket, port 5001) and the Caddyfile
-(static file serving, port 8080).
+See also: `main.py` (control API + WebSocket, port 6374) and the Caddyfile
+(static file serving, port 6373).
 """
 import functools
 import json
@@ -250,7 +250,7 @@ def apply_cors_headers(response):
 
 @app.before_request
 def _reject_cross_site():
-    # Only the pages (same host, port 8080) may use this API. Sec-Fetch-Site is
+    # Only the pages (same host, port 6373) may use this API. Sec-Fetch-Site is
     # only sent to localhost/https; Origin also over LAN http.
     origin = request.headers.get("Origin")
     if (request.headers.get("Sec-Fetch-Site") == "cross-site"
@@ -1840,5 +1840,5 @@ if __name__ == "__main__":
     print("Sources:", ", ".join(f"{s.id}={s.path}" for s in sources.all_sources()))
     threading.Thread(target=hls_maintenance_loop, daemon=True).start()
     if sys.platform == "win32":  # "localhost" is tried over IPv6 first there, and a refusal takes seconds
-        threading.Thread(target=app.run, kwargs={"host": "::1", "port": 9090, "threaded": True}, daemon=True).start()
-    app.run(host="0.0.0.0", port=9090, threaded=True)
+        threading.Thread(target=app.run, kwargs={"host": "::1", "port": 6375, "threaded": True}, daemon=True).start()
+    app.run(host="0.0.0.0", port=6375, threaded=True)

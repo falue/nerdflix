@@ -418,7 +418,7 @@ const _saveStill = {
 };
 
 function _getTranscodeBase() {
-    return window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+    return window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
 }
 
 function _videoPathFromSrc(video) {

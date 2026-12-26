@@ -5,7 +5,7 @@
 (function () {
     'use strict';
 
-    const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+    const TRANSCODE_BASE = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
     const USER_KEY = 'nerdflix:user';
 
 

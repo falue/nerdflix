@@ -33,7 +33,7 @@ nerdflix login       # starts it at login from now on; again: no more
 nerdflix uninstall   # keeps your settings and films
 ```
 
-On a server without a screen, open `http://<its address>:8080` in a browser. To start it with the computer there, add `@reboot $HOME/.local/bin/nerdflix start` with `crontab -e`. A firewall has to allow the ports 8080 and 9090.
+On a server without a screen, open `http://<its address>:6373` in a browser. To start it with the computer there, add `@reboot $HOME/.local/bin/nerdflix start` with `crontab -e`. A firewall has to allow the ports 6373 and 6375.
 
 **Update** in the settings page works as on the Mac. Python, FFmpeg and Caddy only change with a newer download, installed over the old one.
 

@@ -16,7 +16,7 @@
   let cleanup = null; // tears down timers and listeners
 
   function transcodeBase() {
-    return window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:9090`;
+    return window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
   }
 
   function formatTime(sec) {
