@@ -416,7 +416,7 @@
                             <option value="series">Series</option>
                         </select>
                         <button type="button" id="addSourceBtn" class="btn btn-primary focusable" disabled>Check &amp; add</button>
-                        <button type="button" id="internalSourcesBtn" class="btn focusable" onclick="useInternalSources()" title="Creates media/movies and media/series in the folder of Nerdflix" hidden>Use the Nerdflix folder</button>
+                        <button type="button" id="internalSourcesBtn" class="btn focusable" onclick="useInternalSources()" title="Creates {{ internal_root }}/movies and {{ internal_root }}/series" hidden>Use the Nerdflix folder</button>
                     </div>
                     <div id="folderBrowserList" class="folder-browser-list" hidden></div>
                 </div>
@@ -1478,13 +1478,13 @@
             return true;
         }
 
-        // Creates the folders next to Nerdflix, for titles put there by hand
+        // Creates Nerdflix's own folders, for titles put there by hand
         async function useInternalSources() {
             const res = await fetch('/api/sources/internal', { method: 'POST' });
             if (!res.ok) return showNotification('Could not create the folders', 'error');
             mediaSources = await res.json();
             renderSources();
-            showNotification('Put your titles into media/movies and media/series in the Nerdflix folder, each in a folder of its own', 'success');
+            showNotification('Put your titles into {{ internal_root }}/movies and {{ internal_root }}/series, each in a folder of its own', 'success');
         }
 
         // Adding a source: folder → type → check & add

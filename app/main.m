@@ -1,5 +1,6 @@
 // Nerdflix in the menu bar: starts and stops the server with start.command and stop.command
-// and shows its state. compile.sh makes the program from it, install.sh puts Nerdflix.app together.
+// and shows its state. compile.sh makes the program from it; install.sh puts Nerdflix.app for
+// this folder together, dmg.sh the one to download, which holds everything (nerdflix.sh).
 #import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 
@@ -110,13 +111,13 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
 }
 
 - (void)run:(NSArray<NSString *> *)command then:(void (^)(BOOL worked, NSString *output))done {
-    NSURL *folder = [NSURL fileURLWithPath:[NSBundle.mainBundle objectForInfoDictionaryKey:@"NerdflixFolder"]];
+    NSString *folder = [NSBundle.mainBundle objectForInfoDictionaryKey:@"NerdflixFolder"];  // nil in the downloaded app
     NSString *log = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"nerdflix-" stringByAppendingString:command[0]]];
     [NSFileManager.defaultManager createFileAtPath:log contents:nil attributes:nil];
     NSTask *script = [NSTask new];
     script.executableURL = [NSURL fileURLWithPath:@"/bin/bash"];
-    script.arguments = command;
-    script.currentDirectoryURL = folder;
+    script.arguments = folder ? command : [@[[NSBundle.mainBundle pathForResource:@"nerdflix" ofType:@"sh"]] arrayByAddingObjectsFromArray:command];
+    script.currentDirectoryURL = [NSURL fileURLWithPath:folder ?: NSHomeDirectory()];
     script.standardInput = NSFileHandle.fileHandleWithNullDevice;
     script.standardOutput = [NSFileHandle fileHandleForWritingAtPath:log];  // not a pipe: the server outlives the script
     script.standardError = script.standardOutput;
@@ -144,7 +145,7 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
         self->_openWhenReady = NO;
         NSPredicate *problems = [NSPredicate predicateWithFormat:@"SELF BEGINSWITH '❌'"];
         NSArray *lines = [[output componentsSeparatedByString:@"\n"] filteredArrayUsingPredicate:problems];
-        [self alert:@"Nerdflix did not start" text:lines.count ? [lines componentsJoinedByString:@"\n"] : @"Has its folder been moved? Then run app/install.sh again."];
+        [self alert:@"Nerdflix did not start" text:lines.count ? [lines componentsJoinedByString:@"\n"] : output.length ? output : @"Has its folder been moved? Then run app/install.sh again."];
     }];
 }
 

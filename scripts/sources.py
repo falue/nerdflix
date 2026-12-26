@@ -3,7 +3,7 @@
 Media sources: folders that hold movies or series (one title per subfolder).
 
 Defined in user/sources.json; without it the two folders next to the script,
-./media/movies and ./media/series. More can live anywhere (home folder, USB
+./media/movies and ./media/series (downloaded app: in ~/Movies/Nerdflix). More can live anywhere (home folder, USB
 drive, NAS). A source whose folder is unreachable is skipped until it is back.
 
 Every media file has a virtual path "<source id>/<path inside the source>".
@@ -27,9 +27,11 @@ from typing import List, Optional, Tuple
 BASE_DIR = Path(__file__).resolve().parent.parent
 SOURCES_FILE = BASE_DIR / 'user' / 'sources.json'
 KINDS = ('movies', 'series')
+# The downloaded app (app/nerdflix.sh) lives in the hidden Library folder: no place for films
+INTERNAL_ROOT = str(Path.home() / 'Movies' / 'Nerdflix') if (BASE_DIR / 'version.json').exists() else './media'
 DEFAULT_SOURCES = [
-    {'id': 'movies', 'name': 'Movies', 'path': './media/movies', 'kind': 'movies'},
-    {'id': 'series', 'name': 'Series', 'path': './media/series', 'kind': 'series'},
+    {'id': 'movies', 'name': 'Movies', 'path': f'{INTERNAL_ROOT}/movies', 'kind': 'movies'},
+    {'id': 'series', 'name': 'Series', 'path': f'{INTERNAL_ROOT}/series', 'kind': 'series'},
 ]
 AVAILABILITY_TIMEOUT = 3  # seconds a caller waits for a check before taking the last answer
 HANG_LIMIT = 60  # seconds a check may hang (busy drive) before the source counts as offline
@@ -74,7 +76,7 @@ def all_sources() -> List[Source]:
 
 
 def internal(kind: str) -> Source:
-    """The default folder of `kind` next to the script (media/movies, media/series)."""
+    """The default folder of `kind` (DEFAULT_SOURCES)."""
     return next(s for s in all_sources() if s.id == kind)
 
 
