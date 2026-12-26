@@ -33,7 +33,7 @@ header { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bot
 .nav nav a { text-decoration: none; padding-block: .5rem; white-space: nowrap; }
 .nav nav a:hover { color: var(--accent); }
 
-.banner { width: 100%; max-height: 72svh; object-fit: cover; object-position: bottom; }
+.banner { width: 100%; min-height: 15rem; object-fit: cover; }
 .hero .wrap { padding-top: clamp(1.75rem, 4vw, 3.25rem); }
 .intro { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem 3rem; margin-top: 1.5rem; }
 .intro p { font-size: 1.1875rem; max-width: 34em; text-wrap: pretty; }
@@ -84,19 +84,21 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .speech { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(2rem, 6vw, 5rem); margin-top: 5rem; }
 .speech h3, .tools h3 { font: 600 1.75rem/1.2 Oswald, Impact, sans-serif; }
 .speech p + p { color: var(--muted); margin-top: .75rem; }
-/* 7.3 seconds of Sintel from 1:57.7 on, to scale: back is pressed at 2:04.5 */
-.timeline { --frame: clamp(8rem, 20vw, 15rem); grid-column: 1 / -1; position: relative; height: calc(var(--frame) + 11rem); margin-top: 2.5rem; }
-.timeline > * { position: absolute; }
-.line { height: var(--frame); border-radius: 6px; overflow: hidden; }
-.line img { width: 100%; height: 100%; object-fit: cover; }
-.line q { position: absolute; inset: auto 4% 6%; quotes: none; text-align: center; text-wrap: balance; color: #fff; font: clamp(.8125rem, 1.9vw, 1.5rem)/1.25 Arial, Helvetica, sans-serif; text-shadow: 0 0 3px #000, 0 1px 6px #000; }
-.timeline time { top: calc(var(--frame) + .6rem); padding-left: .4rem; border-left: 1px solid var(--muted); color: var(--muted); font-size: .875rem; line-height: 1.2; }
-.bar { top: calc(var(--frame) + 2.25rem); width: 100%; height: .8rem; border-radius: 99px; background: linear-gradient(90deg, var(--accent) 93%, #fff 93% 93.4%, #4d4d50 93.4%); }
-.jump { top: calc(var(--frame) + 3.6rem); right: 6.8%; display: flex; align-items: end; padding: 0 .75rem .3rem; border: 2px solid; border-top: 0; white-space: nowrap; }
-.jump::before { content: ""; position: absolute; left: -7px; top: -2px; border: 6px solid transparent; border-bottom: 9px solid; border-top: 0; }
-.ours { left: 55.5%; height: 2.75rem; color: var(--accent); font-weight: 650; }
-.others { left: 24.7%; height: 5.5rem; color: var(--muted); border-style: dashed; }
-kbd { left: 93.2%; bottom: 0; translate: -50%; padding: .1rem .7rem; background: var(--bg); border: 1px solid var(--muted); border-radius: 6px; font: inherit; }
+.speech .timeline { grid-column: 1 / -1; display: grid; grid-template: "first first second third" auto ". . ours ours" 3.25rem ". others others others" 3.25rem / 1fr 1fr 1fr 1.6fr; margin-top: 2.5rem; }
+.speech .bubble { position: relative; margin: 0 1.25rem 1rem 0; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; color: var(--text); text-align: center; text-wrap: balance; }
+.bubble b { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
+.bubble::before { content: ""; position: absolute; left: 2rem; top: -.55rem; width: 1rem; height: 1rem; rotate: 45deg; background: inherit; border: solid var(--line); border-width: 1px 0 0 1px; }
+.first { grid-area: first; }
+.second { grid-area: second; }
+.speech .third { grid-area: third; margin-right: 0; }
+.playhead { grid-area: 1 / 4 / -1 / 5; justify-self: start; width: 3px; margin: -1rem 0 0 -.75rem; background: #fff; border-radius: 3px; }
+.playhead kbd { position: absolute; translate: -50%; margin-left: 1px; }
+.timeline { position: relative; }
+kbd { bottom: -1rem; padding: .1rem .7rem; background: var(--bg); border: 1px solid var(--text); border-radius: 6px; font: inherit; }
+.jump { --pad: 1.25rem; position: relative; padding: .5rem var(--pad); border: 2px solid; border-top: 0; border-right: 0; border-bottom-left-radius: 1rem; }
+.jump::before { content: ""; position: absolute; left: -7px; top: -6px; border: 6px solid transparent; border-bottom: 9px solid; border-top: 0; }
+.ours { grid-area: 2 / 3 / 3 / 4; margin: 0 .75rem 1rem 1.25rem; color: var(--accent); font-weight: 650; }
+.others { grid-area: 2 / 2 / 4 / 4; margin: 0 .75rem 1rem 0; padding-top: 3.75rem; color: var(--muted); border-style: dashed; }
 
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem clamp(2rem, 6vw, 5rem); align-items: center; margin-top: 5rem; }
 .tools img { width: min(100%, 30rem); justify-self: end; border: 1px solid var(--line); border-radius: 12px; }
@@ -152,6 +154,17 @@ footer p { max-width: 52em; }
   .formats { grid-column: 1; }
   .player { width: 100vw; max-width: none; margin-inline: calc(50% - 50vw); }
   .speech p { margin-top: .75rem; }
+  .speech .timeline { grid-template: none / 1fr 2.75rem 2.75rem; }
+  .speech .bubble { margin: 0 .75rem 1.5rem 0; }
+  .first { grid-area: 1 / 1 / 3 / 2; }
+  .second { grid-area: 3 / 1; }
+  .speech .third { grid-area: 4 / 1; margin: 0 .75rem 0 0; }
+  .playhead { grid-area: 4 / 1 / 5 / 4; justify-self: stretch; width: auto; height: 3px; margin: -.75rem 0 0; }
+  .playhead kbd { right: 0; bottom: auto; translate: 0 -50%; }
+  .jump, .jump.others { writing-mode: vertical-rl; padding: 1rem 0 0; border-width: 2px 2px 0 0; border-radius: 0 1rem 0 0; text-align: start; }
+  .jump::before { left: -6px; top: -7px; border: 6px solid transparent; border-right: 9px solid; border-left: 0; }
+  .ours { grid-area: 3 / 2 / 4 / 3; margin: .75rem .5rem .75rem 0; padding-top: .6rem; border-style: solid; }
+  .others { grid-area: 2 / 2 / 4 / 4; margin: 0 1.25rem .75rem 0; }
   .tools img { justify-self: start; }
   .wheel { overflow: hidden; }
   .wheel img { width: 190%; max-width: none; margin-left: -45%; }
