@@ -19,6 +19,7 @@ import webbrowser
 from pathlib import Path
 
 import psutil
+import requests
 
 import desktop
 
@@ -88,21 +89,35 @@ def answers(port: int) -> bool:
         return False
 
 
+def is_nerdflix() -> bool:
+    """Whether it is Nerdflix that answers at ADDRESS, not another program"""
+    try:
+        return 'ready' in requests.get(f'{ADDRESS}/api/build-status', timeout=5).json()
+    except (requests.RequestException, ValueError, TypeError):
+        return False
+
+
+def fail(message: str):
+    if sys.platform == 'linux' and not sys.stderr.isatty():  # from the menu or at login: nobody sees stderr
+        desktop.notify('Nerdflix did not start', message)
+    sys.exit(message)
+
+
 def start(max_cache_gb=3, max_wait=60):
     """Restarts what runs already. Exits with a message ("❌ ...") when it cannot."""
     path = environment()['PATH']
     if missing := [program for program in ('caddy', 'ffmpeg', 'ffprobe') if not shutil.which(program, path=path)]:
-        sys.exit(f'❌ Not installed: {", ".join(missing)}. See INSTALL.md.')
+        fail(f'❌ Not installed: {", ".join(missing)}. See INSTALL.md.')
     stop()
     # Guard against a runaway TMDB cache (kept across restarts for offline use)
     size = sum(os.path.getsize(os.path.join(folder, name)) for folder, _, names in os.walk(ROOT / 'cache') for name in names)
     if size > max_cache_gb << 30:
-        sys.exit(f'❌ The folder "cache" is larger than {max_cache_gb} GB. Look into it, or delete cache/tmdb.')
+        fail(f'❌ The folder "cache" is larger than {max_cache_gb} GB. Look into it, or delete cache/tmdb.')
     services = {8080: ('caddy', [shutil.which('caddy', path=path), 'run', '--config', 'Caddyfile']),
                 5001: ('server', [PYTHON, 'main.py', 'server', '--no-caddy']),
                 9090: ('media_api', [PYTHON, 'scripts/media_api.py'])}
     if taken := [str(port) for port in services if answers(port)]:
-        sys.exit(f'❌ Another program uses port {", ".join(taken)}.')
+        fail(f'❌ Another program uses port {", ".join(taken)}.')
     LOGS.mkdir(exist_ok=True)
     started = {}
     for port, (name, command) in services.items():
@@ -115,7 +130,7 @@ def start(max_cache_gb=3, max_wait=60):
             name = services[ended or waiting[0]][0]
             log = (LOGS / f'{name}.out').read_text(encoding='utf-8', errors='replace')
             stop()
-            sys.exit(f'❌ {name} did not start:\n{log[-1500:]}')
+            fail(f'❌ {name} did not start:\n{log[-1500:]}')
         time.sleep(0.2)
     print(f'Nerdflix is running: {ADDRESS}')
 
@@ -140,7 +155,7 @@ if __name__ == '__main__':
         if '--no-browser' not in sys.argv:
             show()
     elif command == 'open':
-        if not answers(8080):
+        if not is_nerdflix():
             start()
         show()
     elif command == 'restart':

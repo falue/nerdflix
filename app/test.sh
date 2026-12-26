@@ -65,6 +65,19 @@ else
     "$NERDFLIX" login; [ -f "$HOME/.config/autostart/nerdflix.desktop" ]
     "$NERDFLIX" login; [ ! -f "$HOME/.config/autostart/nerdflix.desktop" ]
     echo "✅ installed"
+
+    "$NERDFLIX" stop
+    mkdir fake; printf '#!/bin/bash\necho "$@" >> "%s/fake/notes"\n' "$PWD" > fake/notify-send; chmod +x fake/notify-send
+    for PORT in 8080 9090; do  # another program is there: a notification, and that program stays
+        python3 -m http.server $PORT > /dev/null 2>&1 & OTHER=$!
+        wait_until curl -s -o /dev/null http://localhost:$PORT
+        PATH="$PWD/fake:$PATH" fails "$NERDFLIX" open
+        grep "Another program uses port $PORT" fake/notes
+        kill $OTHER  # fails if it was ended
+        wait $OTHER || true
+    done
+    "$NERDFLIX" start
+    echo "✅ a taken port is reported"
     "$FOLDER/python/bin/python3" app/test.py "$FOLDER"
     unpacked/Nerdflix/nerdflix start  # over it
     answers

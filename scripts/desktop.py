@@ -1,6 +1,7 @@
 """The desktop of the computer Nerdflix runs on: opening and showing files, the folder dialog."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +31,12 @@ def reveal(paths: List):
     else:
         for folder in {str(Path(path).parent) for path in paths}:
             subprocess.Popen(['xdg-open', folder])
+
+
+def notify(title: str, message: str):
+    """Linux: a notification that stays until it is closed"""
+    if shutil.which('notify-send'):
+        subprocess.run(['notify-send', '--urgency=critical', title, message])
 
 
 def choose_folder() -> Optional[str]:
