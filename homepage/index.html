@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nerdflix: your own movie files, served as if by a streaming monopoly</title>
-<meta name="description" content="Your own movie files with posters, search and resume, on the TV, computer and phone. Runs on your Mac, PC or Linux computer and plays without internet.">
+<title>Nerdflix: your movies, organized and watched how you want</title>
+<meta name="description" content="Your own movie files as a library you organize and watch how you want. Runs on your Mac, PC or Linux computer, without a subscription and without internet.">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="images/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header class="nav wrap">
+<header>
+<div class="nav wrap">
   <a href="#top" aria-label="Nerdflix"><img src="images/logo.png" width="335" height="74" alt="Nerdflix"></a>
   <nav aria-label="Main">
     <a class="wide" href="#crew">Crew</a>
@@ -21,15 +22,20 @@
     <a href="#install">Install</a>
     <a href="https://github.com/falue/nerdflix">GitHub</a>
   </nav>
+</div>
 </header>
 
 <main id="top">
 
 <section class="hero">
+  <picture>
+    <source media="(max-width: 760px)" srcset="images/banner-phone.webp" width="1075" height="825">
+    <img class="banner" src="images/banner.webp" width="2400" height="1020" alt="Nerdflix plays Sintel: a woman looks over a city at sunset, with the controls of the player below" fetchpriority="high">
+  </picture>
   <div class="wrap">
-    <h1>Your own movie files, served as if by a streaming monopoly</h1>
+    <h1>They’re your movies. Organize and watch them how you want.</h1>
     <div class="intro">
-      <p>Nerdflix gives the films on your drives posters, a search and a play button that remembers where you stopped, on the TV, the computer and the phone. It runs on your own computer, without a subscription, and no film leaves the catalogue unless you delete it.</p>
+      <p>Your files stay your files. Nothing is rented, and nothing is gone next month. This is your library, and you can do with it whatever you want. Nerdflix runs on your own computer, without a subscription.</p>
       <a class="button" href="#install">Install Nerdflix</a>
     </div>
   </div>
@@ -103,7 +109,7 @@
       </div>
       <div>
         <dt>When offline</dt>
-        <dd>Browsing, searching and playing go on as usual. Your films and what you watch stay at home.</dd>
+        <dd>Browsing, searching and playing go on as usual, on every device in your network. Your films and what you watch stay at home.</dd>
       </div>
       <div>
         <dt>When travelling</dt>
@@ -122,29 +128,30 @@
   <img class="player" src="images/player.webp" width="1600" height="945" alt="The city of Metropolis in the player, with the controls below" loading="lazy">
 
   <div class="speech" id="speech">
+    <h3>“What did they say?”</h3>
     <div>
-      <h3>“What did they say?”</h3>
       <p>Skip back and Nerdflix goes to where the sentence starts, not five seconds back into the middle of another one. Skipping forward goes to the next line.</p>
       <p>It works with the arrow keys and a double tap on the phone. The film only needs subtitles, and they can stay switched off.</p>
     </div>
-    <div class="timeline" role="img" aria-label="Two lines of dialogue. Pressing back during the second one: other players land in the middle of the first line, Nerdflix at the start of the second.">
-      <span class="jump others">Other players</span>
+    <div class="timeline" role="img" aria-label="Two lines of dialogue on a timeline. Pressing back during the second one: other players land in the middle of the first line, Nerdflix at the start of the second.">
+      <div class="line" style="left: 4.1%; width: 47.3%"><img src="images/speech-1.webp" width="1280" height="544" alt="" loading="lazy"><q>You’re a fool for traveling alone, so completely unprepared.</q></div>
+      <div class="line" style="left: 55.5%; width: 41.8%"><img src="images/speech-2.webp" width="1280" height="544" alt="" loading="lazy"><q>You’re lucky your blood’s still flowing.</q></div>
+      <time style="left: 4.1%">1:58</time><time style="left: 31.5%">2:00</time><time style="left: 58.9%">2:02</time><time style="left: 86.3%">2:04</time>
+      <div class="bar"></div>
       <span class="jump ours">Nerdflix</span>
-      <q style="left: 4.1%; width: 47.3%">You’re a fool for traveling alone, so completely unprepared.</q>
-      <q style="left: 55.5%; width: 41.8%">You’re lucky your blood’s still flowing.</q>
+      <span class="jump others">Other players</span>
       <kbd>←</kbd>
     </div>
   </div>
 
   <div class="tools">
-    <figure>
-      <img src="images/offset.webp" width="622" height="742" alt="Playback settings with subtitle offset, audio offset, quality and aspect ratio" loading="lazy">
-      <figcaption><h3>Sound out of sync?</h3><p>Move the audio earlier or later in small steps, the subtitles too. Nerdflix remembers the audio setting for that film.</p></figcaption>
-    </figure>
-    <figure>
-      <img src="images/subtitles.webp" width="1032" height="614" alt="Search results for English subtitles" loading="lazy">
-      <figcaption><h3>Subtitles missing?</h3><p>Search OpenSubtitles from inside the player and pick a file. Subtitles inside the video file are listed too.</p></figcaption>
-    </figure>
+    <div>
+      <h3>Sound out of sync?</h3>
+      <p>Move the audio earlier or later in small steps, the subtitles too. Nerdflix remembers the audio setting for that film.</p>
+      <h3>Picture full of blocks?</h3>
+      <p>“Picture salvage” is for films that were encoded criminally badly. It smooths the pixel blocks and the stripes in dark skies, keeps the edges and scales small pictures up. Choose low, mid or high, and Nerdflix remembers it for that film.</p>
+    </div>
+    <img src="images/offset.webp" width="622" height="742" alt="Playback settings with subtitle offset, audio offset, quality, aspect ratio and picture salvage" loading="lazy">
   </div>
 </section>
 
@@ -164,7 +171,7 @@
 <section class="wrap devices" id="devices">
   <div>
     <h2>On the sofa, at the desk, in bed</h2>
-    <p class="lead">Nerdflix opens in the browser of any device at home. The TV mode works with the arrow keys of a remote.</p>
+    <p class="lead">Nerdflix opens in the browser of any device at home: TV, computer, tablet or phone.</p>
     <p class="lead">Moving rooms? Press “Continue on another device”, scan the code with your phone, and the film carries on from the same second.</p>
   </div>
   <img src="images/phone.webp" width="780" height="1433" alt="The library on a phone" loading="lazy">
@@ -182,7 +189,7 @@
   <div class="wrap">
     <div>
       <h2>Install it on Mac, Windows or Linux</h2>
-      <p class="lead">Everything Nerdflix needs is in one download. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
+      <p class="lead">Everything Nerdflix needs is in one download. A short setup asks how you want your movie collection to present itself. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
     </div>
     <figure>
       <img src="images/menu.webp" width="378" height="373" alt="Menu: Open Nerdflix, Update Library, Stop, Start at Login, Quit" loading="lazy">
