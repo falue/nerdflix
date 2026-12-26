@@ -1,0 +1,62 @@
+# Makes the downloads for all systems and tries them. "Run workflow" (Actions → Downloads) also publishes
+# them as a new release. Without that they can be downloaded from the page of the run (Artifacts).
+name: Downloads
+on:
+  push:
+    paths-ignore: ['homepage/**', '**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  download:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-latest, windows-latest, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version is the number of commits
+      - name: Inno Setup
+        if: runner.os == 'Windows'
+        run: '[ -d "/c/Program Files (x86)/Inno Setup 6" ] || choco install innosetup -y --no-progress'
+      - name: Build
+        run: app/build.sh 2>&1 | tee output.log
+      - name: Try it
+        run: app/test.sh 2>&1 | tee output.log
+      - name: What went wrong  # also readable without an account
+        if: failure()
+        run: |
+          MESSAGE="$( tail -c 6000 output.log )"; MESSAGE="${MESSAGE//'%'/%25}"
+          echo "::error::${MESSAGE//$'\n'/%0A}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.system }}
+          path: |
+            dist/Nerdflix.dmg
+            dist/Nerdflix-Setup.exe
+            dist/Nerdflix-linux-*.tar.gz
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: download
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: gh release create "v$( git rev-list --count HEAD )" files/* --target "$GITHUB_SHA" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

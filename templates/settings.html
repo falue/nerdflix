@@ -1538,7 +1538,7 @@
             }
         }
 
-        // Folders on the server (path '' = starting points like /Volumes)
+        // Folders on the server (path '' = starting points: drives, home)
         async function fetchFolders(path) {
             const res = await fetch(`/api/folders?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
             const data = await res.json();
@@ -1570,7 +1570,7 @@
             list.querySelector('button')?.focus();
         }
 
-        // On the Mac running Nerdflix: the macOS folder dialog; elsewhere: the folder browser
+        // On the computer running Nerdflix: the system's folder dialog; elsewhere: the folder browser
         function setupSourceAdd() {
             const folderButton = document.getElementById('sourceFolderBtn');
             folderButton.addEventListener('click', async () => {
@@ -1653,7 +1653,7 @@
                     })
                     .catch(error => {
                         console.error('Shutdown failed:', error);
-                        showNotification('Shutdown failed. Please run ./stop.command manually.', 'error');
+                        showNotification('Shutdown failed. Please stop Nerdflix by hand.', 'error');
                     });
             }
         }

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""
+Starts and stops Nerdflix on macOS, Windows and Linux: Caddy (port 8080), main.py (5001)
+and media_api.py (9090), in the background, each with its log in logs/.
+
+    python scripts/service.py start [--no-browser]
+    python scripts/service.py stop [--tray]     (--tray: also the tray icon of Windows, scripts/tray.py)
+    python scripts/service.py restart
+    python scripts/service.py open              (the browser, after starting if needed)
+"""
+
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import webbrowser
+from pathlib import Path
+
+import psutil
+
+import desktop
+
+ROOT = Path(__file__).resolve().parent.parent
+LOGS = ROOT / 'logs'
+ADDRESS = 'http://localhost:8080'
+WINDOWS = sys.platform == 'win32'
+PYTHON = str(Path(sys.executable).with_name('python.exe')) if WINDOWS else sys.executable  # not the tray's pythonw.exe
+# Outlives the terminal or program that started it. Windows: a console without a window, which
+# FFmpeg inherits (else each of its runs would open one)
+DETACHED = {'creationflags': subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {'start_new_session': True}
+
+
+def environment() -> dict:
+    """For everything started here: the downloaded Nerdflix has its own programs in bin/ and
+    Python packages of an update in packages/."""
+    path = os.pathsep.join([str(ROOT / 'bin'), os.environ.get('PATH', ''), '/opt/homebrew/bin'])
+    return {**os.environ, 'PATH': path, 'PYTHONPATH': str(ROOT / 'packages'), 'PYTHONUTF8': '1'}  # UTF-8 files on Windows
+
+
+def _run_detached(command: list, log=subprocess.DEVNULL) -> subprocess.Popen:
+    return subprocess.Popen(command, cwd=ROOT, env=environment(), stdin=subprocess.DEVNULL,
+                            stdout=log, stderr=subprocess.STDOUT, **DETACHED)
+
+
+def _processes(tray=False) -> list:
+    """The running processes of this folder's Nerdflix; other copies are left alone."""
+    files = {'main.py', 'media_api.py', 'Caddyfile', *(['tray.py'] if tray else [])}
+    found = []
+    for process in psutil.process_iter():
+        try:
+            if (process.pid != os.getpid() and process.name().lower().startswith(('python', 'caddy', 'ffmpeg'))
+                    and any(Path(arg).name in files or 'transcode_hls' in arg for arg in process.cmdline())
+                    and os.path.samefile(process.cwd(), ROOT)):
+                found.append(process)
+        except (psutil.Error, OSError):  # just ended, or another user's
+            pass
+    return found
+
+
+def stop(keep: int = 0, tray=False):
+    """keep: a process id to spare (main.py stopping the others)"""
+    processes = [p for p in _processes(tray) if p.pid != keep]
+    for end in (psutil.Process.terminate, psutil.Process.kill):  # kill: also a paused FFmpeg
+        for process in processes:
+            try:
+                end(process)
+            except psutil.NoSuchProcess:
+                pass
+        processes = psutil.wait_procs(processes, timeout=2)[1]
+
+
+def answers(port: int) -> bool:
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def start(max_cache_gb=3, max_wait=60):
+    """Restarts what runs already. Exits with a message ("❌ ...") when it cannot."""
+    path = environment()['PATH']
+    if missing := [program for program in ('caddy', 'ffmpeg', 'ffprobe') if not shutil.which(program, path=path)]:
+        sys.exit(f'❌ Not installed: {", ".join(missing)}. See INSTALL.md.')
+    stop()
+    # Guard against a runaway TMDB cache (kept across restarts for offline use)
+    size = sum(os.path.getsize(os.path.join(folder, name)) for folder, _, names in os.walk(ROOT / 'cache') for name in names)
+    if size > max_cache_gb << 30:
+        sys.exit(f'❌ The folder "cache" is larger than {max_cache_gb} GB. Look into it, or delete cache/tmdb.')
+    services = {8080: ('caddy', [shutil.which('caddy', path=path), 'run', '--config', 'Caddyfile']),
+                5001: ('server', [PYTHON, 'main.py', 'server', '--no-caddy']),
+                9090: ('media_api', [PYTHON, 'scripts/media_api.py'])}
+    if taken := [str(port) for port in services if answers(port)]:
+        sys.exit(f'❌ Another program uses port {", ".join(taken)}.')
+    LOGS.mkdir(exist_ok=True)
+    started = {}
+    for port, (name, command) in services.items():
+        with open(LOGS / f'{name}.out', 'wb') as log:
+            started[port] = _run_detached(command, log)
+    deadline = time.monotonic() + max_wait
+    while waiting := [port for port in services if not answers(port)]:
+        ended = next((port for port in waiting if started[port].poll() is not None), None)
+        if ended or time.monotonic() > deadline:
+            name = services[ended or waiting[0]][0]
+            log = (LOGS / f'{name}.out').read_text(encoding='utf-8', errors='replace')
+            stop()
+            sys.exit(f'❌ {name} did not start:\n{log[-1500:]}')
+        time.sleep(0.2)
+    print(f'Nerdflix is running: {ADDRESS}')
+
+
+def show():
+    if desktop.AVAILABLE:  # not on a server without a screen
+        webbrowser.open(ADDRESS)
+
+
+def restart():
+    """From a page: detached, so that it outlives main.py."""
+    _run_detached([PYTHON, __file__, 'restart'])
+
+
+if __name__ == '__main__':
+    command = sys.argv[1] if len(sys.argv) > 1 else ''
+    if sys.stdout:
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8')
+    if command == 'start':
+        start()
+        if '--no-browser' not in sys.argv:
+            show()
+    elif command == 'open':
+        if not answers(8080):
+            start()
+        show()
+    elif command == 'restart':
+        time.sleep(1)  # the page gets its answer first
+        start()
+    elif command == 'stop':
+        stop(tray='--tray' in sys.argv)
+        print('Nerdflix is stopped')
+    else:
+        sys.exit(__doc__)

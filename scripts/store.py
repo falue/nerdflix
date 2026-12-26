@@ -19,7 +19,6 @@ there, and what the user changes in Nerdflix. The newest change wins, whoever ma
 import filecmp
 import functools
 import json
-import os
 import shutil
 import threading
 from datetime import date, timedelta
@@ -30,6 +29,7 @@ import yaml
 from send2trash import send2trash
 
 from scripts import sources
+from scripts.files import read_text, write_text
 
 # Library-wide choices made in the settings page; they win over config.yaml
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / 'user' / 'library_settings.json'
@@ -110,7 +110,7 @@ class TitleStore:
         source is only offline (unplugged drive)."""
         seen_file = self.root / 'seen.json'
         try:
-            seen = json.loads(seen_file.read_text(encoding='utf-8'))
+            seen = json.loads(read_text(seen_file))
         except (FileNotFoundError, ValueError):
             seen = {}
         today = date.today().isoformat()
@@ -125,14 +125,11 @@ class TitleStore:
                     print(f"Deleting cached data of {key} (in no source for {self.KEEP_DAYS} days)")
                     shutil.rmtree(folder, ignore_errors=True)
                     del seen[key]
-        seen_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = seen_file.with_suffix(f'.{os.getpid()}.tmp')
-        tmp.write_text(json.dumps(seen, indent=1), encoding='utf-8')
-        tmp.replace(seen_file)
+        write_text(seen_file, json.dumps(seen, indent=1))
 
     def state(self, media_dir) -> dict:
         try:
-            return json.loads((self.dir(media_dir) / 'state.json').read_text(encoding='utf-8'))
+            return json.loads(read_text(self.dir(media_dir) / 'state.json'))
         except (FileNotFoundError, ValueError):
             return {}
 
@@ -145,11 +142,7 @@ class TitleStore:
                     state.pop(key, None)
                 else:
                     state[key] = value
-            path = self.dir(media_dir) / 'state.json'
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(f'.{os.getpid()}.tmp')
-            tmp.write_text(json.dumps(state, indent=1), encoding='utf-8')
-            tmp.replace(path)
+            write_text(self.dir(media_dir) / 'state.json', json.dumps(state, indent=1))
 
     def migrate_legacy(self, media_dir):
         """Move old .tmdbId / .added_at / .fallback dotfiles into state.json."""

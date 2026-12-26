@@ -65,7 +65,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
 
     for entry in sorted(root.iterdir()):
         name = entry.name
-        if name.startswith('.') or (entries is not None and name not in entries):
+        if sources.is_hidden(name) or (entries is not None and name not in entries):
             continue
         if not entry.is_dir():
             if crawler.is_video_file(name):
@@ -104,7 +104,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
     for source in sources.all_sources():
         if source.real == real:
             continue
-        if real.startswith(source.real + os.sep) or source.real.startswith(real + os.sep):
+        if sources.is_inside(real, source.real) or sources.is_inside(source.real, real):
             report('in_library', f'The whole folder overlaps the source "{source.name}" ({source.path})', root, source.path)
         elif source.kind == kind and sources.is_available(source):
             for name in sorted(folder_names & {p.name for p in Path(source.path).iterdir() if p.is_dir()}):

@@ -7,6 +7,8 @@ Scans media directories for video files and extracts metadata
 import os
 import re
 import shutil
+import sys
+import time
 import unicodedata
 import json
 import yaml
@@ -78,13 +80,19 @@ FINDER_COPYING = datetime(1984, 1, 24).date()  # creation date Finder gives a fi
 
 
 def copying(path: Path) -> bool:
-    """The file is still being downloaded or copied by Finder."""
+    """The file is still being downloaded or copied by Finder or Explorer."""
     if path.suffix.lower() in IN_PROGRESS:
         return True
     try:
-        return datetime.fromtimestamp(path.stat().st_birthtime).date() == FINDER_COPYING
+        if sys.platform == 'darwin':
+            return datetime.fromtimestamp(path.stat().st_birthtime).date() == FINDER_COPYING
+        if sys.platform == 'win32' and time.time() - path.stat().st_mtime < 3600:  # has its full size from the start
+            open(path, 'rb').close()
+    except PermissionError:  # Windows lets nobody read it until it is copied
+        return sys.platform == 'win32'
     except OSError:
-        return False
+        pass
+    return False
 
 
 def copy_in_progress(directory: Path) -> bool:
@@ -197,7 +205,7 @@ class MediaCrawler:
             if not sources.is_available(source):
                 continue
             for item_path in sorted(Path(source.path).iterdir()):
-                if not item_path.is_dir() or item_path.name.startswith('.'):
+                if not item_path.is_dir() or sources.is_hidden(item_path.name):
                     continue
                 media_item = self.scan_media_directory(item_path)
                 if media_item:
@@ -389,7 +397,7 @@ class MediaCrawler:
         moves, unassigned, copies = self.split_preview(directory)
         targets = {destination.parent.name: destination.parent for _, destination in moves}
         leftovers = leftovers or {}
-        if missing := set(map(str, unassigned)) - set(leftovers):
+        if missing := {rel.as_posix() for rel in unassigned} - set(leftovers):
             raise ValueError(f'No choice for: {", ".join(sorted(missing))}')
         trash = []
         for rel, action in leftovers.items():
@@ -400,11 +408,11 @@ class MediaCrawler:
             else:
                 moves.append((directory / rel, targets[action] / rel))
         for name, videos in copies.items():
-            gone = {str(rel) for rel, _, _ in videos} & set(trash_copies)
+            gone = {rel.as_posix() for rel, _, _ in videos} & set(trash_copies)
             if len(gone) == len(videos):
                 raise ValueError(f'{name}: one copy must stay')
             trash += [directory / rel for rel in gone]
-        if unknown := set(trash_copies) - {str(rel) for videos in copies.values() for rel, _, _ in videos}:
+        if unknown := set(trash_copies) - {rel.as_posix() for videos in copies.values() for rel, _, _ in videos}:
             raise ValueError(f'Not a copy: {", ".join(sorted(unknown))}')
         moves = [(path, destination) for path, destination in moves if path not in trash]
         if len({destination for _, destination in moves}) < len(moves):

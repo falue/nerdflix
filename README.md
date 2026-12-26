@@ -17,22 +17,22 @@ This is a filmtechnician-first inspired project - meaning director, production d
 Also also the summaries are blurred on first sight as to not spoil the movie/series for you.
 
 ## Install
-Download [Nerdflix.dmg](https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg) (Apple chip, macOS 13 or newer) and drag Nerdflix into Applications. Or from this repository, on any Mac, no CLI tools required:
+Download it for [Mac](https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg) (Apple chip, macOS 13 or newer) or [Windows](https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-Setup.exe) (10 or newer), or [paste two lines on Linux](INSTALL.md#linux-64-bit-intelamd-or-arm). Or from this repository, on any Mac, no CLI tools required:
 ```bash
 ./install.sh
 ```
 See `INSTALL.md` for details.
 
 ## Start/Stop
-Open **Nerdflix.app** (built by `install.sh`, or with `app/install.sh`): an icon in the menu bar with Open Nerdflix, Update Library, Start/Stop, Start at Login and Quit (which also stops the server). Opening it starts the server and shows Nerdflix in the browser. Or in a terminal:
+Open **Nerdflix.app** (built by `install.sh`, or with `app/install.sh`): an icon in the menu bar with Open Nerdflix, Update Library, Start/Stop, Start at Login and Quit (which also stops the server). Opening it starts the server and shows Nerdflix in the browser. On Windows the same menu is in the notification area (`scripts/tray.py`), on Linux there is the command `nerdflix` (`app/linux.sh`). Or in a terminal:
 ```bash
 ./start.command      # Starts all services, opens http://localhost:8080
-./stop.command       # Stops all services and clears caches
+./stop.command       # Stops all services
 ./generate.sh   # Build the library once (fetch metadata, posters, subtitles)
 ```
 
 ## Architecture
-Three processes run side by side — "server" means something different in each case:
+`scripts/service.py` starts and stops three processes, on all systems, that run side by side — "server" means something different in each case:
 
 | Port | Process | Role |
 |------|---------|------|
@@ -65,9 +65,9 @@ How folders are read: the title and year come from the folder name ("Die Hard (1
 
 ### Logs
 ```bash
-tail -f /tmp/media_server.log   # control server (5001)
-tail -f /tmp/media_api.log      # media API server (9090)
-tail -f logs/caddy.log          # Caddy (8080)
+tail -f logs/server.out      # control server (5001)
+tail -f logs/media_api.out   # media API server (9090)
+tail -f logs/caddy.log       # Caddy (8080)
 ```
 
 ## Adding Media
@@ -140,7 +140,7 @@ If TMDB does not find your movie from just the folder name, or picks the wrong o
 
 
 ## Features
-Included in the `start.command` script:
+Included:
 
 - **Generator:** Builds the library in memory and renders the pages on request
 - **Crawler:** Auto-scans media folders every 30 seconds, finds poster, fanart and generates metadata
@@ -150,8 +150,12 @@ Included in the `start.command` script:
 - **On-screen keyboard:** Switched on per device, in TV mode or not (settings page, General). Click a text field or press OK on it; works with a mouse and with the arrow keys of a remote. QWERTZ if the browser's language is German, else QWERTY. In the library search it dims letters that lead to nothing (they still work), highlights likely next ones and offers matching cast and crew names. Search ignores accents ("almodovar" finds Almodóvar).
 - **Screensaver:** A half-hour fireplace that loops forever, your captured stills or the artwork of your titles (settings page, Screensaver)
 
-## Making Nerdflix.dmg
-`app/dmg.sh` packs the last commit into `dist/Nerdflix.dmg`. To publish it, make a new release on GitHub and attach the file under exactly that name: the homepage and `INSTALL.md` link to the newest release. The app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`).
+## Making the downloads
+`app/build.sh` packs the last commit for the system it runs on. On a Mac that is `dist/Nerdflix.dmg`. GitHub makes them for all systems after each push, installs them on fresh machines and tries them (`.github/workflows/downloads.yml`, `app/test.sh`).
+
+To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actions/workflows/downloads.yml) on GitHub and press **Run workflow**: when all tests pass, the files of all systems become a new release. The homepage and `INSTALL.md` link to the newest one.
+
+The Mac app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`). On Windows and Linux everything is in one folder.
 
 ## Homepage
 `homepage/` is the public website: plain HTML and CSS without a build step. Upload the folder to any web server. Its pictures show a demo library of public-domain and Blender films.

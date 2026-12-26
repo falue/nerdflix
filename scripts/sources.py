@@ -3,7 +3,7 @@
 Media sources: folders that hold movies or series (one title per subfolder).
 
 Defined in user/sources.json; without it the two folders next to the script,
-./media/movies and ./media/series (downloaded app: in ~/Movies/Nerdflix). More can live anywhere (home folder, USB
+./media/movies and ./media/series (downloaded app: in ~/Movies/Nerdflix or ~/Videos/Nerdflix). More can live anywhere (home folder, USB
 drive, NAS). A source whose folder is unreachable is skipped until it is back.
 
 Every media file has a virtual path "<source id>/<path inside the source>".
@@ -18,17 +18,22 @@ import json
 import os
 import re
 import socket
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from scripts.files import read_text, write_text
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SOURCES_FILE = BASE_DIR / 'user' / 'sources.json'
 KINDS = ('movies', 'series')
-# The downloaded app (app/nerdflix.sh) lives in the hidden Library folder: no place for films
-INTERNAL_ROOT = str(Path.home() / 'Movies' / 'Nerdflix') if (BASE_DIR / 'version.json').exists() else './media'
+# The downloaded Nerdflix (app/build.sh) lives in a hidden folder: no place for films
+VIDEOS = Path.home() / ('Movies' if sys.platform == 'darwin' else 'Videos')
+INTERNAL_ROOT = str(VIDEOS / 'Nerdflix') if (BASE_DIR / 'version.json').exists() else './media'
+SYSTEM_FOLDERS = {'$recycle.bin', 'system volume information', 'lost+found'}  # at the top of a drive (Windows, Linux)
 DEFAULT_SOURCES = [
     {'id': 'movies', 'name': 'Movies', 'path': f'{INTERNAL_ROOT}/movies', 'kind': 'movies'},
     {'id': 'series', 'name': 'Series', 'path': f'{INTERNAL_ROOT}/series', 'kind': 'series'},
@@ -65,7 +70,7 @@ def all_sources() -> List[Source]:
             entries = DEFAULT_SOURCES
             if mtime is not None:
                 try:
-                    entries = json.loads(SOURCES_FILE.read_text(encoding='utf-8'))
+                    entries = json.loads(read_text(SOURCES_FILE))
                 except ValueError as e:
                     print(f"Invalid {SOURCES_FILE}, using the default sources: {e}")
             ids = {e.get('id') for e in entries}
@@ -111,7 +116,7 @@ def save(entries: List[dict]) -> List[Source]:
         default = next((d for d in DEFAULT_SOURCES if _is_default(d['id'], path)), None)
         # Default name from the last two folder names: /Volumes/USB/Movies -> "USB Movies"
         name = (str(entry.get('name') or '').strip() or (default and default['name'])
-                or f'{folder.parent.name} {folder.name}'.strip())
+                or f'{folder.parent.name} {folder.name}'.strip() or path)  # path: a whole drive ("E:\\")
         source_id = (default and default['id']) or entry.get('id') or _slug(name)
         # The default ids belong to the default folders (page URLs use them too)
         reserved = set() if source_id in KINDS and _is_default(source_id, path) else set(KINDS)
@@ -120,10 +125,7 @@ def save(entries: List[dict]) -> List[Source]:
             source_id, n = f'{base}-{n}', n + 1
         ids.add(source_id)
         cleaned.append({'id': source_id, 'name': name, 'path': path, 'kind': kind})
-    SOURCES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = SOURCES_FILE.with_suffix(f'.{os.getpid()}.tmp')
-    tmp.write_text(json.dumps(cleaned, indent=2), encoding='utf-8')
-    tmp.replace(SOURCES_FILE)
+    write_text(SOURCES_FILE, json.dumps(cleaned, indent=2))
     return all_sources()
 
 
@@ -160,12 +162,21 @@ def is_available(source: Source) -> bool:
     return _reachable.get(source, False)
 
 
+def is_hidden(name: str) -> bool:
+    """A folder or file nobody put there to be seen."""
+    return name.startswith('.') or name.lower() in SYSTEM_FOLDERS
+
+
+def is_inside(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(os.path.join(folder, ''))  # join: a drive ("E:\\") ends with one already
+
+
 def locate(path) -> Optional[Tuple[Source, Path]]:
     """(source, path inside it) for a file or folder in a source."""
     real = os.path.realpath(path)
     for source in all_sources():
         root = source.real
-        if real == root or real.startswith(root + os.sep):
+        if is_inside(real, root):
             return source, Path(os.path.relpath(real, root))
     return None
 
@@ -187,20 +198,20 @@ def resolve(virtual_path: str) -> Path:
     if source is None:
         raise ValueError(f'unknown source: {source_id}')
     candidate = os.path.realpath(os.path.join(source.path, rest))
-    if candidate != source.real and not candidate.startswith(source.real + os.sep):
+    if not is_inside(candidate, source.real):
         raise ValueError('path escapes its source')
     return Path(candidate)
 
 
 @functools.lru_cache
 def place(path: str) -> str:
-    """A folder for people, by its drive: "FatBastard/…/Series", "Macintosh HD/…/series"."""
+    """A folder for people, by its drive: "FatBastard/…/Series", "Macintosh HD/…/series", "D:/…/Series"."""
     folder = Path(os.path.realpath(path))
-    mount = folder
+    mount = Path(folder.anchor) if sys.platform == 'win32' else folder  # "E:\\"
     while not os.path.ismount(mount) and mount.parent != Path('/Volumes'):  # there: also an unplugged drive
         mount = mount.parent
     # The startup drive: its name from /Volumes (macOS), else this computer's
-    drive = mount.name or next((v.name for v in Path('/Volumes').glob('*') if os.path.realpath(v) == '/'),
+    drive = mount.name or mount.drive or next((v.name for v in Path('/Volumes').glob('*') if os.path.realpath(v) == '/'),
                                socket.gethostname().split('.')[0])
     inside = folder.relative_to(mount).parts
     return '/'.join([drive, *(['…'] if len(inside) > 1 else []), *inside[-1:]])

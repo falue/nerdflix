@@ -24,9 +24,10 @@ import functools
 import json
 import math
 import shutil
-import signal
 import subprocess
 import os
+import sys
+import tempfile
 import hashlib
 import threading
 import time
@@ -35,10 +36,12 @@ from pathlib import Path
 from typing import NoReturn, Optional
 from urllib.parse import urlparse
 
+import psutil
 from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
-import sources
-import user
+
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+from scripts import desktop, sources, user
 
 app = Flask(__name__)
 
@@ -110,12 +113,12 @@ HLS_COPY_AUDIO_CODECS = frozenset({"aac", "mp3"})
 CLIENT_COPY_AUDIO_CODECS = frozenset({"ac3", "eac3"})
 AAC_BITRATE_PER_CHANNEL = 96000
 
-HLS_CACHE_DIR = Path("/tmp/transcode_hls")
+HLS_CACHE_DIR = Path(tempfile.gettempdir()) / "transcode_hls"  # scripts/service.py finds the encoders by this name
 HLS_CACHE_DIR.mkdir(exist_ok=True)
 # Keyframe lists for video-copy streams, keyed by file path/size/mtime
 KEYFRAME_CACHE_DIR = BASE_DIR / "cache" / "keyframes"
 
-STILL_CACHE_DIR = Path("/tmp/transcode_stills")
+STILL_CACHE_DIR = Path(tempfile.gettempdir()) / "transcode_stills"
 STILL_CACHE_DIR.mkdir(exist_ok=True)
 
 TRACK_END_TOLERANCE_SECONDS = 0.5  # a track ending this much before the others still counts as complete
@@ -988,9 +991,10 @@ class HlsRun:
         self.list_path = self.dir / "run.csv"
         self.harvested = 0  # segments finished so far
         self.paused = False
+        self.stopped = False  # by HlsStream._stop
         self.last_request = start
         with open(stream.out_dir / "ffmpeg.log", "ab") as log:
-            self.process = subprocess.Popen(stream._ffmpeg_cmd(start, end, self.dir), stdout=subprocess.DEVNULL, stderr=log)
+            self.process = psutil.Popen(stream._ffmpeg_cmd(start, end, self.dir), stdout=subprocess.DEVNULL, stderr=log)
 
     @property
     def position(self) -> int:
@@ -1005,7 +1009,7 @@ class HlsRun:
         return self.start <= n < self.end and n <= self.position + HLS_RESTART_GAP_SEGMENTS
 
     def resume(self) -> None:
-        os.kill(self.process.pid, signal.SIGCONT)
+        self.process.resume()
         self.paused = False
 
 
@@ -1016,7 +1020,7 @@ class HlsStream:
     segment it asks for, so viewers at different positions don't restart each
     other. A run stops at the next segment that already exists. Finished segments
     stay on disk, so seeking back into them is instant. A run is paused
-    (SIGSTOP) once it is far ahead of the viewers using it.
+    once it is far ahead of the viewers using it.
     """
 
     def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_audio_codecs: frozenset):
@@ -1100,8 +1104,8 @@ class HlsStream:
                 if n in self.done:
                     return self.done[n]
                 if run is None or run.position > n or not run.running:
-                    # Started at n and went past it or exited by itself (a kill gives -9): retrying won't help
-                    if run and run.start == n and (run.position > n or run.process.returncode >= 0):
+                    # Started at n and went past it or exited by itself: retrying won't help
+                    if run and run.start == n and (run.position > n or not run.stopped):
                         raise HlsSegmentUndecodable(n)
                     return None
                 if time.time() > deadline:
@@ -1125,7 +1129,7 @@ class HlsStream:
                     continue
                 lead = run.position - run.last_request
                 if not run.paused and lead > HLS_AHEAD_PAUSE_SEGMENTS:
-                    os.kill(run.process.pid, signal.SIGSTOP)
+                    run.process.suspend()
                     run.paused = True
                 elif run.paused and lead < HLS_AHEAD_PAUSE_SEGMENTS // 2:
                     run.resume()
@@ -1174,6 +1178,7 @@ class HlsStream:
         if run is None:
             return
         if run.running:
+            run.stopped = True
             run.process.kill()
             run.process.wait()
         self._harvest()
@@ -1353,10 +1358,10 @@ def open_file(relative_path: str):
 
     try:
         if request.args.get("reveal"):
-            subprocess.run(["open", "-R", str(filepath)], check=False)
+            desktop.reveal([filepath])
             response = jsonify({"status": "revealed"})
         else:
-            subprocess.run(["open", str(filepath)], check=False)
+            desktop.open_file(filepath)
             response = jsonify({"status": "opened"})
         return apply_cors_headers(response)
     except Exception as e:
@@ -1827,15 +1832,13 @@ def import_user_data(username: str):
 # -----------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # Stop any existing running server on port 9090
-    os.system("lsof -ti:9090 | xargs kill -9 || true")
-    # Streams do not survive a restart: kill their encoders (-9, paused ones
-    # ignore SIGTERM) and start with an empty segment cache.
-    os.system('pkill -9 -f "ffmpeg.*/tmp/transcode_hls/" || true')
+    # Streams do not survive a restart: start with an empty segment cache
     shutil.rmtree(HLS_CACHE_DIR, ignore_errors=True)
     HLS_CACHE_DIR.mkdir()
 
     print("BASE_DIR:", BASE_DIR)
     print("Sources:", ", ".join(f"{s.id}={s.path}" for s in sources.all_sources()))
     threading.Thread(target=hls_maintenance_loop, daemon=True).start()
+    if sys.platform == "win32":  # "localhost" is tried over IPv6 first there, and a refusal takes seconds
+        threading.Thread(target=app.run, kwargs={"host": "::1", "port": 9090, "threaded": True}, daemon=True).start()
     app.run(host="0.0.0.0", port=9090, threaded=True)

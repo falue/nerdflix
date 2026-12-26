@@ -9,6 +9,8 @@ from pathlib import Path
 
 import yaml
 
+from scripts.files import read_text, write_text
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 KEYS_FILE = BASE_DIR / 'user' / 'api_keys.json'
 # name -> (config.yaml section, key)
@@ -32,7 +34,7 @@ def _saved_values() -> dict:
     except FileNotFoundError:
         return {}
     if _saved['mtime'] != mtime:
-        _saved.update(mtime=mtime, values=json.loads(KEYS_FILE.read_text(encoding='utf-8')))
+        _saved.update(mtime=mtime, values=json.loads(read_text(KEYS_FILE)))
     return _saved['values']
 
 
@@ -44,7 +46,4 @@ def get(name: str) -> str:
 def save(values: dict) -> None:
     """Store the given fields; an empty value falls back to config.yaml again."""
     merged = {**_saved_values(), **{k: str(v).strip() for k, v in values.items() if k in FIELDS}}
-    KEYS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = KEYS_FILE.with_suffix('.tmp')
-    tmp.write_text(json.dumps({k: v for k, v in merged.items() if v}, indent=1), encoding='utf-8')
-    tmp.replace(KEYS_FILE)
+    write_text(KEYS_FILE, json.dumps({k: v for k, v in merged.items() if v}, indent=1))

@@ -6,9 +6,9 @@ fetches the public repository over HTTPS (no account needed), fast-forwards to i
 keeps local edits (config.yaml), installs the Python requirements when they changed
 and restarts all services. A copy without git (downloaded ZIP) becomes a checkout.
 
-The downloaded Nerdflix.app has no git: its version is in version.json, and the update
+The downloaded Nerdflix has no git: its version is in version.json, and the update
 gets the files changed since then one by one. The menu bar app itself, Python, FFmpeg
-and Caddy only change with a newer Nerdflix.dmg.
+and Caddy only change with a newer download.
 """
 
 import json
@@ -24,7 +24,7 @@ import requests
 REPO = 'https://github.com/falue/nerdflix.git'
 BRANCH = 'main'
 ROOT = Path(__file__).resolve().parent.parent
-VERSION_FILE = ROOT / 'version.json'  # only in the downloaded app (app/dmg.sh)
+VERSION_FILE = ROOT / 'version.json'  # only in the downloaded app (app/build.sh)
 
 
 def _git(*args) -> str:
@@ -78,7 +78,7 @@ def update():
     return True, subjects
 
 
-def _update_app(not_in_app=('app/', 'homepage/')):
+def _update_app(not_in_app=('app/', 'homepage/', '.github/')):
     """update() without git: downloads the changed files, all of them before the first is replaced."""
     def get(url):
         try:
@@ -95,7 +95,7 @@ def _update_app(not_in_app=('app/', 'homepage/')):
     if not commits:
         return False, []
     if len(commits) < diff['total_commits'] or len(files) >= 300:  # GitHub lists no more
-        raise RuntimeError('this version is too old, download the new Nerdflix.dmg')
+        raise RuntimeError('this version is too old, download the new Nerdflix')
     newest = commits[-1]
     files = [f for f in files if not f['filename'].startswith(not_in_app)]
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
@@ -104,9 +104,11 @@ def _update_app(not_in_app=('app/', 'homepage/')):
             new[file['filename']] = Path(tmp, str(i))
             new[file['filename']].write_bytes(
                 get(f"https://raw.githubusercontent.com/{repo}/{newest['sha']}/{quote(file['filename'])}").content)
-        if 'requirements.txt' in new:  # nerdflix.sh puts this folder before the app's own packages
-            subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--upgrade', '--target', 'packages',
-                            '-r', new['requirements.txt']], cwd=ROOT, check=True)
+        if 'requirements.txt' in new:  # service.py puts this folder before the app's own packages
+            pip = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--upgrade', '--target', 'packages',
+                                  '-r', new['requirements.txt']], cwd=ROOT)
+            if pip.returncode:  # Windows: also when a package of an earlier update is in use
+                raise RuntimeError('new Python packages could not be installed, download the new Nerdflix')
         for name, path in new.items():
             target = ROOT / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -119,9 +121,3 @@ def _update_app(not_in_app=('app/', 'homepage/')):
     VERSION_FILE.write_text(json.dumps({'number': installed['number'] + len(commits), 'commit': newest['sha'],
                                         'date': newest['commit']['committer']['date'][:10]}))
     return True, [c['commit']['message'].splitlines()[0] for c in reversed(commits)]
-
-
-def restart():
-    """Stops and starts all services, detached so it outlives this process."""
-    subprocess.Popen(['/bin/bash', '-c', 'sleep 1; ./stop.command; ./start.command --no-browser'], cwd=ROOT,
-                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

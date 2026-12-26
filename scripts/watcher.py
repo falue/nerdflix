@@ -151,7 +151,7 @@ class MediaWatcher:
     def _title_folder(self, path: str) -> Optional[Path]:
         """Title folder (a source's subfolder) containing `path`, or None."""
         found = sources.locate(path)
-        if found is None or not found[1].parts or found[1].parts[0].startswith('.'):
+        if found is None or not found[1].parts or sources.is_hidden(found[1].parts[0]):
             return None
         source, rel = found
         return Path(source.path) / rel.parts[0]
@@ -266,7 +266,7 @@ class MediaWatcher:
     def _title_folders(roots):
         for root in roots:
             for p in root.iterdir():
-                if p.is_dir() and not p.name.startswith('.'):
+                if p.is_dir() and not sources.is_hidden(p.name):
                     yield p
 
     def _scan_loop(self):

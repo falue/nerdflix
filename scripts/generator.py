@@ -34,6 +34,7 @@ from scripts.subtitles import SubtitleManager
 from scripts import api_keys
 from scripts import sources
 from scripts.store import CUSTOM_POSTER, get_store
+from scripts.files import write_text
 from scripts import user
 from scripts import updater
 from scripts import offline
@@ -687,17 +688,12 @@ class HTMLGenerator:
     def _save_probe_cache(self, keep_paths: set):
         """Write the probe cache, dropping entries of files not in `keep_paths`, except
         those on offline sources (unplugged drive), so their return needs no ffprobe."""
-        offline_roots = tuple(f'{s.path}{os.sep}' for s in sources.all_sources() if not sources.is_available(s))
+        offline_roots = tuple(os.path.join(s.path, '') for s in sources.all_sources() if not sources.is_available(s))
         pruned = {p: e for p, e in self._probe_cache.items() if p in keep_paths or p.startswith(offline_roots)}
         self._probe_dirty |= len(pruned) != len(self._probe_cache)
         self._probe_cache = pruned
         if self._probe_dirty:
-            self._probe_cache_path.parent.mkdir(parents=True, exist_ok=True)
-            # Per-process temp name: server and CLI may write the cache at once
-            tmp = self._probe_cache_path.with_suffix(f'.{os.getpid()}.tmp')
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(self._probe_cache, f)
-            tmp.replace(self._probe_cache_path)
+            write_text(self._probe_cache_path, json.dumps(self._probe_cache))
             self._probe_dirty = False
 
     def _extract_audio_tracks(self, audio_streams: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

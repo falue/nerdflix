@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 sys.path.append(os.path.join(os.path.dirname(__file__), 'scripts'))
 
 # WebSocket imports
+import psutil
 import requests
 from flask import Flask, Response, abort, jsonify, request, send_file
 from flask_socketio import SocketIO, emit
@@ -55,6 +56,8 @@ from scripts import user
 from scripts import sources
 from scripts import preflight
 from scripts import api_keys
+from scripts import desktop
+from scripts import service
 from scripts import updater
 from scripts import importer
 from scripts.store import CUSTOM_POSTER, get_store
@@ -122,7 +125,7 @@ class MediaLibraryApp:
         
         @self.app.route('/api/reboot', methods=['POST'])
         def reboot_system():
-            updater.restart()
+            service.restart()
             return jsonify({'status': 'success', 'message': 'System reboot initiated'})
 
         @self.app.route('/api/update', methods=['POST'])
@@ -133,52 +136,18 @@ class MediaLibraryApp:
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
             if updated:
-                updater.restart()
+                service.restart()
             return jsonify({'updated': updated, 'changes': subjects})
 
         @self.app.route('/api/shutdown', methods=['POST'])
         def shutdown_system():
-            """Shutdown the system by stopping services"""
-            try:
-                import subprocess
-                import threading
-                import time
-                import sys
-                import os
-                
-                def shutdown_in_background():
-                    try:
-                        # Give time for the HTTP response to be sent
-                        time.sleep(1)
-                        print("🛑 Shutdown thread started, running stop.command --skip-flask...", file=sys.stderr)
-                        
-                        # Run stop.command with --skip-flask to avoid killing the calling process
-                        # Don't capture output so it goes directly to stderr (which is logged)
-                        result = subprocess.run(['./stop.command', '--skip-flask'], cwd='.')
-                        print(f"🛑 stop.command completed. Return code: {result.returncode}", file=sys.stderr)
-                        
-                        # Kill this Flask process last
-                        print("🛑 Exiting Flask process...", file=sys.stderr)
-                        os._exit(0)
-                        
-                    except Exception as e:
-                        print(f"❌ Shutdown thread error: {e}", file=sys.stderr)
-                
-                # Run in background thread (non-daemon to ensure it completes)
-                thread = threading.Thread(target=shutdown_in_background, daemon=False)
-                thread.start()
-                print("🛑 Shutdown thread started", file=sys.stderr)
-                
-                return jsonify({
-                    'status': 'success',
-                    'message': 'System shutdown initiated'
-                })
-            except Exception as e:
-                print(f"❌ Shutdown endpoint error: {e}", file=sys.stderr)
-                return jsonify({
-                    'status': 'error',
-                    'message': f'Shutdown failed: {str(e)}'
-                }), 500
+            """Stops all services, this process last."""
+            def stop():
+                time.sleep(1)  # the page gets its answer first
+                service.stop(keep=os.getpid())
+                os._exit(0)
+            threading.Thread(target=stop).start()
+            return jsonify({'status': 'success', 'message': 'System shutdown initiated'})
 
         # Pages are rendered on request from the in-memory library; Caddy
         # forwards page URLs here and serves everything else as files.
@@ -305,21 +274,22 @@ class MediaLibraryApp:
         @self.app.route('/api/folders')
         def list_folders():
             """Folders for the settings' folder browser; without a path the starting
-            points. `native_picker`: the macOS folder dialog can be used instead."""
+            points. `native_picker`: the system's folder dialog can be used instead."""
             path = request.args.get('path', '')
             if not path:
-                roots = [p for p in (Path('/Volumes'), Path('/media'), Path('/mnt'), Path.home()) if p.is_dir()]
+                drives = os.listdrives() if desktop.WINDOWS else ('/Volumes', '/media', '/run/media', '/mnt')
+                roots = [p for p in (*map(Path, drives), Path.home()) if p.is_dir()]
                 folders, parent = [{'name': str(p), 'path': str(p)} for p in roots], None
             else:
                 folder = Path(path)
                 try:
-                    entries = sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith('.'))
+                    entries = sorted(p for p in folder.iterdir() if p.is_dir() and not sources.is_hidden(p.name))
                 except OSError as e:
                     return jsonify({'error': str(e)}), 400
                 folders = [{'name': p.name, 'path': str(p)} for p in entries]
                 parent = str(folder.parent) if folder.parent != folder else ''  # '' = starting points
             return jsonify({'path': path, 'parent': parent, 'folders': folders,
-                            'native_picker': self._browser_on_this_mac()})
+                            'native_picker': desktop.FOLDER_DIALOG and self._browser_here()})
 
         @self.app.route('/api/import')
         def import_sources():
@@ -360,7 +330,7 @@ class MediaLibraryApp:
             events = preflight.check(request.args['path'], kind, self.crawler,
                                      entries=set(request.args.getlist('entry')) or None,
                                      health=request.args.get('health') == '1')
-            can_reveal = self._browser_on_this_mac()  # its items can open in Finder
+            can_reveal = desktop.AVAILABLE and self._browser_here()  # its items can be shown in their folder
             try:
                 first = next(events)  # the folder scan; errors still get a plain response
             except OSError as e:
@@ -384,8 +354,8 @@ class MediaLibraryApp:
                 return jsonify({'error': str(e)}), 400
             return jsonify({
                 'folders': list(dict.fromkeys(d.parent.name for _, d in moves)),
-                'leftovers': [str(p) for p in leftovers],
-                'copies': {name: [{'file': str(rel), 'quality': f'{lines}p' if lines else '', 'size': f'{size / 1e9:.1f} GB'}
+                'leftovers': [p.as_posix() for p in leftovers],
+                'copies': {name: [{'file': rel.as_posix(), 'quality': f'{lines}p' if lines else '', 'size': f'{size / 1e9:.1f} GB'}
                                   for rel, lines, size in videos] for name, videos in copies.items()},
             })
 
@@ -404,28 +374,25 @@ class MediaLibraryApp:
             return jsonify({'folders': [f.name for f in folders]})
 
         @self.app.route('/api/reveal', methods=['POST'])
-        def reveal_in_finder():
-            """Show folders or files ({paths}) in the Finder of this Mac."""
-            if not self._browser_on_this_mac():
+        def reveal():
+            """Show folders or files ({paths}) on this computer."""
+            if not self._browser_here():
                 abort(403)
             paths = [p for p in (request.get_json(force=True) or {}).get('paths', []) if os.path.exists(p)]
             if not paths:
                 abort(404)
-            subprocess.run(['open', '-R', *paths], check=False)
+            desktop.reveal(paths)
             return jsonify({'ok': True})
 
         @self.app.route('/api/choose-folder', methods=['POST'])
         def choose_folder():
-            """macOS folder dialog, shown on this Mac in front of everything: {path} (None when
-            cancelled). Shown by osascript itself, which needs no permission to control another app."""
-            if not self._browser_on_this_mac():
+            """The system's folder dialog, on this computer: {path} (None when cancelled)"""
+            if not self._browser_here():
                 abort(403)
-            result = subprocess.run(['osascript', '-e', 'activate', '-e',
-                                     'POSIX path of (choose folder with prompt "Add a media source to Nerdflix")'],
-                                    capture_output=True, text=True, timeout=600)
-            if result.returncode != 0 and '(-128)' not in result.stderr:  # -128: cancelled
-                return jsonify({'error': result.stderr.strip() or 'folder dialog failed'}), 500
-            return jsonify({'path': result.stdout.strip().rstrip('/') or None})
+            try:
+                return jsonify({'path': desktop.choose_folder()})
+            except RuntimeError as e:
+                return jsonify({'error': str(e)}), 500
 
         @self.app.route('/api/sources', methods=['PUT'])
         def put_sources():
@@ -757,21 +724,16 @@ class MediaLibraryApp:
 
     def _lan_addresses(self) -> list:
         """This machine's addresses in its local network as [{ip, name}], the default
-        route's first. On macOS every interface in that network (cable and Wi-Fi at
-        once), named as in System Settings."""
+        route's first: every interface in that network (cable and Wi-Fi at once), on macOS
+        named as in System Settings."""
         primary = self._lan_ip()
-        if not primary or sys.platform != 'darwin':
-            return [{'ip': primary, 'name': ''}] if primary else []
-        names = {dev: port for port, dev in re.findall(
+        names = {} if sys.platform != 'darwin' else {dev: port for port, dev in re.findall(
             r'Hardware Port: ([^,]+), Device: (\w+)',
             subprocess.run(['networksetup', '-listnetworkserviceorder'], capture_output=True, text=True).stdout)}
-        found = {}  # ip -> (interface, prefix length)
-        iface = None
-        for line in subprocess.run(['ifconfig'], capture_output=True, text=True).stdout.splitlines():
-            if line and not line[0].isspace():
-                iface = line.split(':')[0]
-            elif m := re.match(r'\s+inet (\S+) netmask 0x([0-9a-f]+)', line):
-                found[m[1]] = (iface, bin(int(m[2], 16)).count('1'))
+        found = {a.address: (interface, a.netmask) for interface, addresses in psutil.net_if_addrs().items()
+                 for a in addresses if a.family == socket.AF_INET and a.netmask}
+        if primary not in found:  # offline, or a VPN without a netmask
+            return [{'ip': primary, 'name': ''}] if primary else []
         network = ipaddress.ip_network(f'{primary}/{found[primary][1]}', strict=False)
         return sorted(({'ip': ip, 'name': names.get(dev, dev)} for ip, (dev, _) in found.items()
                        if ipaddress.ip_address(ip) in network), key=lambda a: a['ip'] != primary)
@@ -783,11 +745,9 @@ class MediaLibraryApp:
         name = subprocess.run(['scutil', '--get', 'LocalHostName'], capture_output=True, text=True).stdout.strip()
         return f'{name}.local' if name else ''
 
-    def _browser_on_this_mac(self) -> bool:
-        """The request comes from a browser on the Mac running Nerdflix (Caddy
+    def _browser_here(self) -> bool:
+        """The request comes from a browser on the computer running Nerdflix (Caddy
         forwards the browser's address in X-Forwarded-For)."""
-        if sys.platform != 'darwin':
-            return False
         client = request.remote_addr
         if client in ('127.0.0.1', '::1'):
             client = (request.headers.get('X-Forwarded-For') or client).split(',')[0].strip()

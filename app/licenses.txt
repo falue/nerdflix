@@ -1,11 +1,12 @@
 Nerdflix: MIT License, https://github.com/falue/nerdflix
 
-Nerdflix.app also contains these programs, unchanged:
+The download also contains these programs, unchanged:
 
 FFmpeg: GNU General Public License, version 3
   https://ffmpeg.org, source https://ffmpeg.org/download.html
-  built by https://ffmpeg.martin-riedl.de (versions and sources of its libraries there)
+  built by https://ffmpeg.martin-riedl.de, for Windows by https://www.gyan.dev/ffmpeg/builds
+  (versions and sources of its libraries there)
 Caddy: Apache License 2.0 (caddy.txt), https://github.com/caddyserver/caddy
-Python: PSF License (python/lib/python3.13/LICENSE.txt), https://python.org
+Python: PSF License (LICENSE.txt in the folder python), https://python.org
   built by https://github.com/astral-sh/python-build-standalone
-Python packages: their licenses are in python/lib/python3.13/site-packages
+Python packages: their licenses are in site-packages in the folder python

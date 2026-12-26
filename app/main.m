@@ -1,6 +1,6 @@
 // Nerdflix in the menu bar: starts and stops the server with start.command and stop.command
 // and shows its state. compile.sh makes the program from it; install.sh puts Nerdflix.app for
-// this folder together, dmg.sh the one to download, which holds everything (nerdflix.sh).
+// this folder together, build.sh the one to download, which holds everything (nerdflix.sh).
 #import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 

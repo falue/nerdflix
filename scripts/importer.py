@@ -23,7 +23,8 @@ import requests
 from scripts import user
 from scripts.store import CUSTOM_POSTER, get_store
 
-KODI_FOLDERS = ['~/Library/Application Support/Kodi', '~/.kodi', '~/.var/app/tv.kodi.Kodi/data']
+KODI_FOLDERS = ['~/Library/Application Support/Kodi', '~/.kodi', '~/.var/app/tv.kodi.Kodi/data', '~/AppData/Roaming/Kodi',
+                '~/AppData/Local/Packages/XBMCFoundation.Kodi_4n2hpmxwrvr6p/LocalCache/Roaming/Kodi']  # the last: Microsoft Store
 JELLYFIN = 'http://localhost:8096'  # its usual address
 
 

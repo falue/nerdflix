@@ -206,7 +206,7 @@ function rebootSystem() {
     fetch('/api/reboot', {method: 'POST'})
         .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
         .then(() => waitForRestart('Rebooting…'))
-        .catch(() => alert('Reboot failed. Please run ./stop.command && ./start.command manually.'));
+        .catch(() => alert('Reboot failed. Please stop and start Nerdflix by hand.'));
 }
 
 // Blocks the page until the services went down and answer again, then reloads it
@@ -261,7 +261,7 @@ function shutdownSystem() {
         })
         .catch(error => {
             console.error('Shutdown failed:', error);
-            showNotification('Shutdown failed. Please run ./stop.command manually.', 'error');
+            showNotification('Shutdown failed. Please stop Nerdflix by hand.', 'error');
         });
 }
 

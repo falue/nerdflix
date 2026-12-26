@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-import os
 import json
 import time
 import xml.etree.ElementTree as ET
@@ -12,6 +11,7 @@ import requests
 from tmdbv3api import TMDb, Movie, TV
 
 from scripts import api_keys, offline, sources
+from scripts.files import read_text, write_text
 from scripts.store import CUSTOM_POSTER, discard, get_store
 
 
@@ -470,8 +470,7 @@ class MetadataManager:
             if max_age is not None and time.time() - cache_file.stat().st_mtime > max_age:
                 return None
             try:
-                with open(cache_file, 'r', encoding='utf-8') as f:
-                    return json.load(f)
+                return json.loads(read_text(cache_file))
             except Exception as e:
                 print(f"Error loading cache {cache_file}: {e}")
                 try:
@@ -485,14 +484,8 @@ class MetadataManager:
         if not (isinstance(data, dict) and data.get('miss')):  # "found nothing" is no download
             self.downloads += 1
         cache_file = self._get_cache_path(category, key)
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        
         try:
-            # Per-process temp name: server and CLI may write the same entry at once
-            tmp_file = cache_file.with_suffix(f"{cache_file.suffix}.{os.getpid()}.tmp")
-            with open(tmp_file, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2, default=str)
-            tmp_file.replace(cache_file)
+            write_text(cache_file, json.dumps(data, indent=2, default=str))
         except Exception as e:
             print(f"Error saving cache {cache_file}: {e}")
 

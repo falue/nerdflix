@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nerdflix: your own movie files, served as if by a streaming monopoly</title>
-<meta name="description" content="Your own movie files with posters, search and resume, on the TV, computer and phone. Runs on your Mac and plays without internet.">
+<meta name="description" content="Your own movie files with posters, search and resume, on the TV, computer and phone. Runs on your Mac, PC or Linux computer and plays without internet.">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="images/icon.png">
 <link rel="stylesheet" href="style.css">
@@ -29,7 +29,7 @@
   <div class="wrap">
     <h1>Your own movie files, served as if by a streaming monopoly</h1>
     <div class="intro">
-      <p>Nerdflix gives the films on your drives posters, a search and a play button that remembers where you stopped, on the TV, the computer and the phone. It runs on your Mac, without a subscription, and no film leaves the catalogue unless you delete it.</p>
+      <p>Nerdflix gives the films on your drives posters, a search and a play button that remembers where you stopped, on the TV, the computer and the phone. It runs on your own computer, without a subscription, and no film leaves the catalogue unless you delete it.</p>
       <a class="button" href="#install">Install Nerdflix</a>
     </div>
   </div>
@@ -181,10 +181,23 @@
 <section class="install" id="install">
   <div class="wrap">
     <div>
-      <h2>Install it on your Mac</h2>
-      <p class="lead">Download one file, open it, drag Nerdflix into Applications and start it. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
-      <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg">Download Nerdflix.dmg</a>
-      <p class="needs">For Macs with an Apple chip (M1 or newer) and macOS 13 or newer, about 300 MB.</p>
+      <h2>Install it on Mac, Windows or Linux</h2>
+      <p class="lead">Download one file, open it and start Nerdflix. Everything it needs is inside. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
+      <ul class="downloads">
+        <li><a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg">Mac</a> Apple chip (M1 or newer), macOS 13 or newer</li>
+        <li><a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-Setup.exe">Windows</a> 64 bit, Windows 10 or newer</li>
+        <li><a class="button" href="#linux">Linux</a> 64 bit Intel, AMD or ARM, also a server without a screen</li>
+      </ul>
+      <details id="linux" open>
+        <summary>Linux: paste this into a terminal</summary>
+        <pre><code>curl -L https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-$(uname -m).tar.gz | tar xz
+Nerdflix/nerdflix</code></pre>
+        <p>It adds Nerdflix to your applications and the command <code>nerdflix</code>. On a server without a screen, open port 8080 of that computer in a browser.</p>
+      </details>
+      <details>
+        <summary>Windows protected your PC</summary>
+        <p>Windows says this because Nerdflix is not registered with Microsoft. Click “More info”, then “Run anyway”. When the firewall asks, allow access, or your TV and phone can’t reach Nerdflix.</p>
+      </details>
       <details>
         <summary>macOS says it can’t check Nerdflix</summary>
         <p>That happens once, because Nerdflix is not registered with Apple. Close the message, open System Settings, choose Privacy &amp; Security, scroll down and click “Open Anyway” next to Nerdflix.</p>
@@ -199,7 +212,7 @@ cd nerdflix
     </div>
     <figure>
       <img src="images/menu.webp" width="378" height="373" alt="Menu: Open Nerdflix, Update Library, Stop, Start at Login, Quit" loading="lazy">
-      <figcaption>Nerdflix sits in the menu bar. Quit it and the server is off.</figcaption>
+      <figcaption>Nerdflix sits in the menu bar. On Windows it sits next to the clock. Quit it and the server is off.</figcaption>
     </figure>
   </div>
 </section>

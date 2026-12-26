@@ -14,7 +14,7 @@
 	# sources under /media/<source id>/..., wherever those folders live.
 	@app path / /index.html /movies.html /series.html /settings.html /search-index.json /media/*
 	handle @app {
-		reverse_proxy localhost:5001
+		reverse_proxy 127.0.0.1:5001
 	}
 
 	# Enable range requests for video streaming
@@ -47,7 +47,7 @@
 	# NOTE: the media API (scripts/media_api.py, port 9090) is NOT proxied —
 	# the browser talks to it directly via window.TRANSCODE_SERVER_URL.
 	handle /api/* {
-		reverse_proxy localhost:5001
+		reverse_proxy 127.0.0.1:5001
 	}
 
 	# Only these files are public. Everything else in the project folder

@@ -9,17 +9,16 @@ This module is deliberately Flask-free — it raises plain exceptions and the
 API layer (`scripts/media_api.py`) translates them into HTTP responses.
 """
 
-import fcntl
 import hashlib
 import json
 import re
 import shutil
-import threading
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import yaml
+
+from scripts.files import lock, read_text, write_text
 
 # Repo root is the parent of scripts/, so relative roots from config.yaml
 # resolve the same way no matter which cwd a process was started from.
@@ -223,7 +222,7 @@ def read_all_settings(username: str) -> Dict[str, Any]:
         path = directory / _settings_filename(key)
         if path.is_file():
             try:
-                result[key] = json.loads(path.read_text(encoding="utf-8"))
+                result[key] = json.loads(read_text(path))
             except (json.JSONDecodeError, OSError):
                 pass
     return result
@@ -234,17 +233,9 @@ def read_setting(username: str, key: str) -> Any:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read_text(path))
     except (json.JSONDecodeError, OSError):
         return None
-
-
-@contextmanager
-def _settings_lock():
-    """One writer at a time, also across processes (media API and main.py)."""
-    with open(USER_ROOT / ".lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        yield
 
 
 def write_setting(username: str, key: str, data: Any) -> None:
@@ -253,16 +244,12 @@ def write_setting(username: str, key: str, data: Any) -> None:
     if data is None:
         path.unlink(missing_ok=True)
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Replace in one step, so a concurrent read never sees a half-written file
-    tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    write_text(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 def write_setting_entries(username: str, key: str, entries: Dict[str, Any]) -> None:
     """Set `entries` of a dict settings key, keeping the others. `None` deletes one."""
-    with _settings_lock():
+    with lock(USER_ROOT / ".lock"):  # media API and main.py both write
         data = read_setting(username, key)
         if not isinstance(data, dict):
             data = {}
@@ -341,7 +328,7 @@ def read_role_settings() -> Dict[str, Any]:
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text(encoding="utf-8")) or {}
+        return json.loads(read_text(path)) or {}
     except Exception:
         return {}
 

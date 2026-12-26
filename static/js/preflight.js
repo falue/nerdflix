@@ -131,7 +131,7 @@ const Preflight = {
         const backdrop = add(document.body, 'div', '', 'nf-modal-backdrop');
         const modal = add(backdrop, 'div', '', 'nf-modal split-dialog');
         add(modal, 'h3', 'Before splitting');
-        const folderName = path.split('/').pop();
+        const folderName = path.split(/[\\/]/).pop();
         const update = [];  // redraws of the tables
         const ready = [];   // checks that must pass to split
 
@@ -286,7 +286,7 @@ const Preflight = {
                         if (report.can_reveal && item.paths.length) {
                             const link = add(li, 'a', item.text, 'focusable');
                             link.href = '#';
-                            link.title = 'Show in Finder';
+                            link.title = 'Show in its folder';
                             link.addEventListener('click', (e) => {
                                 e.preventDefault();
                                 fetch('/api/reveal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths: item.paths }) });
