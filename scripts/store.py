@@ -3,7 +3,7 @@
 Nerdflix's own per-title data, kept outside the media folders:
 
     <cache_root>/library/<movies|series>/<title folder>/
-        state.json      tmdb_id, tmdb_kind (user override), added_at, fallback (no TMDB match)
+        state.json      tmdb_id, tmdb_kind (user override), added_at, fallback (no TMDB match), ...
         poster.jpg, fanart.jpg, <video>-thumb.jpg, <video>.<lang>.vtt
 
 Keyed by kind and title folder, not by source: a title keeps its data when its
@@ -32,6 +32,11 @@ from scripts import sources
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / 'user' / 'library_settings.json'
 # Per-title flags that used to live as dotfiles in the media folder
 LEGACY_STATE_FILES = {'.tmdbId': 'tmdb_id', '.added_at': 'added_at', '.fallback': 'fallback'}
+
+
+# A title's pictures: the names Kodi, Jellyfin and others give them, without extension
+PICTURES = {'poster.jpg': ('poster', 'folder', 'cover', 'movie', 'show'), 'fanart.jpg': ('fanart', 'backdrop', 'background')}
+PICTURE_FORMATS = {'.jpg', '.jpeg', '.png', '.webp'}
 
 
 class TitleStore:
@@ -158,6 +163,29 @@ class TitleStore:
             if (folder / name).exists():
                 return folder / name
         return None
+
+    @staticmethod
+    def own_picture(media_dir, name: str) -> Optional[Path]:
+        """The media folder's 'poster.jpg' or 'fanart.jpg', also under the other names of
+        PICTURES; "<video>-poster.jpg" comes first, as in Kodi."""
+        try:
+            files = sorted((p for p in Path(media_dir).iterdir() if not p.name.startswith('.')), reverse=True)
+        except OSError:
+            return None
+        pictures = {p.stem.lower(): p for p in files if p.suffix.lower() in PICTURE_FORMATS}
+        videos = sorted({p.stem.lower() for p in files if p.suffix.lower() not in PICTURE_FORMATS})
+        names = PICTURES[name]
+        return next((pictures[stem] for stem in (*(f'{video}-{n}' for video in videos for n in names), *names)
+                     if stem in pictures), None)
+
+    def picture(self, media_dir, name: str) -> Optional[Path]:
+        """The poster ('poster.jpg') or fanart ('fanart.jpg') to show: the media folder's, else
+        the store's; the other way round with the state key 'tmdb_pictures' (another TMDB
+        match was chosen, and the media folder's picture isn't Nerdflix's to replace)."""
+        own, stored = self.own_picture(media_dir, name), self.dir(media_dir) / name
+        if own and not (self.state(media_dir).get('tmdb_pictures') and stored.exists()):
+            return own
+        return stored if stored.exists() else None
 
     def path(self, media_dir, name: str) -> Path:
         """Where Nerdflix writes `name` (in the store)."""

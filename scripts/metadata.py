@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 
+import filecmp
 import os
 import json
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Tuple, Any
 from dataclasses import dataclass
 import re
 import requests
@@ -104,6 +105,14 @@ class SeriesMetadata:
 
 # Marks NFO files Nerdflix wrote (it never overwrites other tools' NFOs)
 NFO_MARKER = 'Written by Nerdflix'
+
+
+def read_nfo(path) -> Optional[ET.Element]:
+    """Root element of an NFO; None if it can't be read (many NFOs of downloads are plain text)."""
+    try:
+        return ET.parse(path).getroot()
+    except (OSError, SyntaxError, LookupError, ValueError):
+        return None
 
 
 def _tmdb_image(url: Optional[str], size: str = 'original') -> Optional[str]:
@@ -282,24 +291,20 @@ class MetadataManager:
                 if movie_details:
                     return self._parse_tmdb_movie(movie_details)
         
-        # Check for both movie.nfo and tvshow.nfo (prioritize tvshow.nfo)
-        nfo_path = media_dir / 'tvshow.nfo'
-        is_tv_show = True
-        
-        if not nfo_path.exists():
-            nfo_path = media_dir / 'movie.nfo'
-            is_tv_show = False
-            
-        if not nfo_path.exists():
+        nfo = self.title_nfo(media_dir)
+        if nfo is None:
             return None
+        root = nfo[1]
+        is_tv_show = root.tag == 'tvshow'
 
         try:
-            tree = ET.parse(nfo_path)
-            root = tree.getroot()
-
             # Kodi/Jellyfin: <uniqueid type="tmdb">; older Nerdflix NFOs: <tmdbid>
             tmdb_text = next((u.text for u in root.findall('uniqueid') if u.get('type') == 'tmdb'), None) or root.findtext('tmdbid')
             tmdb_id = int(tmdb_text.strip()) if tmdb_text and tmdb_text.strip().isdigit() else None
+            ids = {u.get('type'): u.text for u in root.findall('uniqueid') if u.text}
+            imdb_id = ids.get('imdb') or root.findtext('imdbid') or next((i.text for i in root.findall('id') if (i.text or '').startswith('tt')), None)
+            if not tmdb_id:
+                tmdb_id = self._find_tmdb_id(is_tv_show, imdb_id=imdb_id, tvdb_id=ids.get('tvdb') or root.findtext('tvdbid'))
 
             if tmdb_id:
                 if is_tv_show:
@@ -357,7 +362,6 @@ class MetadataManager:
             if poster_url == '/static/images/no_poster.jpg':
                 return None  # a placeholder written without a TMDB match: match again
             fanart_url = root.findtext('fanart/thumb') or root.findtext('fanart')
-            imdb_id = next((u.text for u in root.findall('uniqueid') if u.get('type') == 'imdb'), None) or root.findtext('imdbid')
 
             return MovieMetadata(
                 title=title,
@@ -384,6 +388,45 @@ class MetadataManager:
         except Exception:
             return None
     
+    @staticmethod
+    def title_nfo(media_dir) -> Optional[Tuple[Path, ET.Element]]:
+        """(path, root element) of a title folder's NFO: tvshow.nfo, else a movie's "<video>.nfo"
+        (Kodi, Jellyfin), else movie.nfo (Nerdflix writes this one)."""
+        media_dir = Path(media_dir)
+        others = [] if sources.kind_of(media_dir) == 'series' else sorted(
+            p for p in media_dir.glob('*.nfo') if p.name not in ('tvshow.nfo', 'movie.nfo'))
+        for path in (media_dir / 'tvshow.nfo', *others, media_dir / 'movie.nfo'):
+            root = read_nfo(path)
+            if root is not None and root.tag == ('tvshow' if path.name == 'tvshow.nfo' else 'movie'):
+                return path, root
+        return None
+
+    def _find_tmdb_id(self, is_tv_show: bool, **external: Optional[str]) -> Optional[int]:
+        """TMDB id for an IMDb or TheTVDB id (imdb_id=, tvdb_id=); None if unknown or offline."""
+        results = 'tv_results' if is_tv_show else 'movie_results'
+        for source, value in external.items():
+            value = (value or '').strip()
+            if not value or not self.tmdb:
+                continue
+            cache_key = f'find_{source}_{value}_{results}'
+            if self._is_recent_miss(cache_key):
+                continue
+            found = self.load_from_cache('tmdb', cache_key) or {}
+            if not found.get('id'):
+                try:
+                    response = requests.get(f'https://api.themoviedb.org/3/find/{value}', timeout=15,
+                                            params={'api_key': self.tmdb.api_key, 'external_source': source})
+                    response.raise_for_status()
+                except requests.RequestException:
+                    continue
+                found = {'id': next((r['id'] for r in response.json().get(results) or []), None)}
+                if not found['id']:
+                    self._save_miss(cache_key)
+                    continue
+                self.save_to_cache('tmdb', cache_key, found)
+            return found['id']
+        return None
+
     def load_from_cache(self, category: str, key: str, max_age: Optional[float] = None) -> Optional[Dict]:
         """Load data from cache; entries older than `max_age` seconds count as missing."""
         cache_file = self._get_cache_path(category, key)
@@ -1068,7 +1111,7 @@ class MetadataManager:
             return
         if isinstance(metadata, SeriesMetadata):
             self.write_nfo(Path(media_dir) / 'tvshow.nfo', self.generate_series_nfo(metadata))
-        else:
+        elif (self.title_nfo(media_dir) or (Path('movie.nfo'),))[0].name == 'movie.nfo':  # not next to another program's
             self.write_nfo(Path(media_dir) / 'movie.nfo', self.generate_movie_nfo(metadata))
 
     def write_nfo(self, path: Path, content: str) -> None:
@@ -1295,8 +1338,9 @@ class MetadataManager:
     def save_metadata(self, metadata, media_path: str, replace_images: bool = False) -> bool:
         """Download poster/fanart into the store; with kodi_compatible also write the
         NFO and images into the media folder. Placeholder metadata (no TMDB match)
-        is flagged so the next build retries the match. `replace_images` also
-        overwrites images already in the media folder (a new TMDB match)."""
+        is flagged so the next build retries the match. `replace_images` (another TMDB
+        match): new images instead of the ones there. Those in the media folder that
+        Nerdflix didn't put there stay, but are no longer shown."""
         media_dir = Path(media_path)
         store = get_store()
         try:
@@ -1306,9 +1350,17 @@ class MetadataManager:
             self.write_title_nfo(metadata, media_dir)
 
             for name, url in (('poster.jpg', metadata.poster_url), ('fanart.jpg', metadata.fanart_url)):
-                if url and not url.startswith('/static/images/'):
-                    if self.download_image(url, store.path(media_dir, name)):
+                if not url or url.startswith('/static/images/'):
+                    continue
+                own, stored = store.own_picture(media_dir, name), store.path(media_dir, name)
+                if not replace_images and (own or stored.exists()):
+                    continue
+                ours = own is None or (stored.exists() and filecmp.cmp(own, stored, shallow=False))
+                if self.download_image(url, stored):
+                    if ours:
                         store.publish(media_dir, name, replace=replace_images)
+                    else:
+                        store.update_state(media_dir, tmdb_pictures=True)
             return True
         except Exception as e:
             print(f"Error saving metadata: {e}")

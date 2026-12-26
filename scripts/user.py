@@ -9,11 +9,13 @@ This module is deliberately Flask-free — it raises plain exceptions and the
 API layer (`scripts/media_api.py`) translates them into HTTP responses.
 """
 
+import fcntl
 import hashlib
 import json
 import re
 import shutil
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -179,6 +181,14 @@ def list_users() -> List[str]:
     return users
 
 
+def first_user() -> Optional[str]:
+    """The user created first (their avatar is written once, then)."""
+    def created(name):
+        avatar = user_dir(name) / "avatar.svg"
+        return avatar.stat().st_mtime if avatar.exists() else 0
+    return min(list_users(), key=created, default=None)
+
+
 def create_user(username: str) -> str:
     """Create a user directory and its git adddddd. Returns the clean username."""
     clean = sanitize_username(username)
@@ -229,7 +239,12 @@ def read_setting(username: str, key: str) -> Any:
         return None
 
 
-_settings_lock = threading.Lock()
+@contextmanager
+def _settings_lock():
+    """One writer at a time, also across processes (media API and main.py)."""
+    with open(USER_ROOT / ".lock", "w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 def write_setting(username: str, key: str, data: Any) -> None:
@@ -247,7 +262,7 @@ def write_setting(username: str, key: str, data: Any) -> None:
 
 def write_setting_entries(username: str, key: str, entries: Dict[str, Any]) -> None:
     """Set `entries` of a dict settings key, keeping the others. `None` deletes one."""
-    with _settings_lock:
+    with _settings_lock():
         data = read_setting(username, key)
         if not isinstance(data, dict):
             data = {}

@@ -68,6 +68,7 @@ class MediaWatcher:
 
         self.cond = threading.Condition()
         self.timers = {}      # folder -> pending debounce Timer
+        self.progress_timer = None  # the same for watch progress in NFO files
         self.queue = {}       # folders ready to process (dict as ordered set)
         self.signatures = {}  # folder -> video signature at last processing
 
@@ -156,6 +157,9 @@ class MediaWatcher:
         if folder is None:
             return
         name = os.path.basename(path)
+        if not is_directory and name.lower().endswith('.nfo'):
+            self._schedule_progress()
+            return
         if not is_directory and Path(path) != folder:
             if name.startswith('.') or Path(name).suffix.lower().lstrip('.') not in self.watched_formats:
                 return
@@ -171,6 +175,15 @@ class MediaWatcher:
             timer.daemon = True
             self.timers[folder] = timer
             timer.start()
+
+    def _schedule_progress(self):
+        """Kodi or Jellyfin may have noted something as watched: read the changed NFO files."""
+        with self.cond:
+            if self.progress_timer:
+                self.progress_timer.cancel()
+            self.progress_timer = threading.Timer(self.debounce_delay, self.media_manager.take_over_progress)
+            self.progress_timer.daemon = True
+            self.progress_timer.start()
 
     def _enqueue(self, folder: Path):
         with self.cond:
@@ -286,6 +299,10 @@ class MediaManager:
         except Exception as e:
             print(f"Error updating library after source change: {e}")
             self._status('error', f'Error updating library: {e}')
+
+    def take_over_progress(self):
+        if self.generator.take_over_progress() and self.status_callback:
+            self.status_callback('idling', {'message': 'Watch progress updated from Kodi/Jellyfin', 'libraryUpdated': True})
 
     def update_folders(self, folders):
         ids = {f.name for f in folders}

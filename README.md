@@ -110,8 +110,19 @@ cache/library/movies/Movie Name 1 (Year)/
 ├── video or whatever name-thumb.jpg   # episode images (series)
 └── video or whatever name.de.vtt      # extracted / downloaded subtitles
 ```
-Files already in a media folder (your own poster, Kodi files, subtitles) are used first. The data is kept by type and title folder, not by source: a moved, renamed or re-added source finds its data again. Data of titles that are in no source any more (removed source, deleted title) is deleted after 30 days; titles of an unplugged drive are kept. Settings → Library & system → **Clear cache** deletes the whole cache folder (with a warning: chosen posters, TMDB id fixes, "Recent" dates and downloaded subtitles go too).
+Files already in a media folder (your own poster, Kodi files, subtitles) are used first, see [Coming from Kodi or Jellyfin](#coming-from-kodi-or-jellyfin). The data is kept by type and title folder, not by source: a moved, renamed or re-added source finds its data again. Data of titles that are in no source any more (removed source, deleted title) is deleted after 30 days; titles of an unplugged drive are kept. Settings → Library & system → **Clear cache** deletes the whole cache folder (with a warning: chosen posters, TMDB id fixes, "Recent" dates and downloaded subtitles go too).
 
+### Coming from Kodi or Jellyfin
+Add the same folders. Nerdflix reads what is saved in them:
+- **Pictures:** `poster`, `folder`, `cover`, `movie`, `show` (poster) and `fanart`, `backdrop`, `background` as `.jpg`, `.png` or `.webp`, also as `<video>-poster.jpg`, and `<video>-thumb.jpg` for episodes. They are never replaced; after choosing another TMDB match, TMDB's pictures are shown instead.
+- **Match:** `tvshow.nfo`, `<video>.nfo` or `movie.nfo`, by TMDB, IMDb or TheTVDB id. Plots, cast etc. then come from TMDB.
+- **Watch progress:** watched titles and resume positions in the NFO files go to the first user, also when the files change later. The newer state wins. Nerdflix does not write its own progress into them.
+
+What Kodi and Jellyfin only keep in their database has to be saved into the folders first:
+- **Kodi:** export the video library to separate files, with images.
+- **Jellyfin:** for each library, turn on the NFO saver and saving artwork into the media folders. For watch progress, choose the user under Dashboard → Libraries → NFO settings, "Save user watch data to NFO files for" (one user only; it may only write what is watched from then on).
+
+### Files for Kodi and Jellyfin
 With `metadata.kodi_compatible: true` (default) Nerdflix also writes the Kodi/Jellyfin files into the media folders, never replacing files that are already there:
 ```
 media/movies/Movie Name 1 (Year)/

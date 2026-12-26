@@ -3,7 +3,7 @@
 const Setup = {
     STEPS: [
         ['Welcome', 'Who is watching, and what should your library be called?'],
-        ['Your films and series', 'Choose the folders they are in: one folder per film or series inside. Nerdflix never changes your videos.'],
+        ['Your films and series', 'Choose the folders they are in: one folder per film or series inside. Nerdflix never changes your videos. Posters and watch progress that Kodi or Jellyfin saved there are taken over.'],
         ['Posters and plots', 'They come from TMDB, which needs a free key. Without one, films show up with their name only.'],
         ['Extras', 'Scores and subtitles. Both are free and optional.'],
         ['Your taste', 'How titles and languages are shown.'],

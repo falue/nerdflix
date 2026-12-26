@@ -39,6 +39,7 @@ from scripts import updater
 from scripts import offline
 from scripts import copies
 from scripts import takealong
+from scripts import nfo_progress
 
 def _apply_sar(coded_w: int, coded_h: int, sar: Optional[str]) -> tuple:
     """Return display dimensions, factoring in the sample aspect ratio.
@@ -510,7 +511,7 @@ class HTMLGenerator:
 
     def _poster_file(self, media_dir) -> Optional[Path]:
         custom = self.store.dir(media_dir) / self.CUSTOM_POSTER
-        return custom if custom.exists() else self.store.find(media_dir, 'poster.jpg')
+        return custom if custom.exists() else self.store.picture(media_dir, 'poster.jpg')
 
     def set_poster(self, item: Dict, image: Optional[bytes]) -> str:
         """Use `image` as the title's poster (all its copies), or the automatic one again
@@ -987,7 +988,7 @@ class HTMLGenerator:
                 if rematched:
                     (self.store.dir(media_dir) / self.CUSTOM_POSTER).unlink(missing_ok=True)
                 # Missing images, only those TMDB has (else every build asks again)
-                missing = any(getattr(metadata, f'{image}_url', None) and not self.store.find(media_dir, f'{image}.jpg')
+                missing = any(getattr(metadata, f'{image}_url', None) and not self.store.picture(media_dir, f'{image}.jpg')
                               for image in ('poster', 'fanart'))
                 if rematched or missing:
                     print(f"Downloading images for {item.title}...")
@@ -1113,7 +1114,7 @@ class HTMLGenerator:
         
         # Poster: the one chosen in the poster picker, the media folder's (user/Kodi), the store's
         poster = self._poster_file(item.path)
-        fanart = self.store.find(item.path, 'fanart.jpg')
+        fanart = self.store.picture(item.path, 'fanart.jpg')
         if poster:
             poster_url = self._image_url(poster)
         elif getattr(metadata, 'poster_url', None):
@@ -1494,6 +1495,7 @@ class HTMLGenerator:
         }
         self._attach_scores(media_data['media_items'])
         self._attach_segments(media_data['media_items'])
+        self.take_over_progress()
         self.store.tidy({self.store.dir(copy['dir']).relative_to(self.store.root).as_posix(): copy['source']
                          for item in media_data['media_items'] for copy in item['copies']})
         print(f"Library ready: {len(media_data['media_items'])} items{' (local)' if offline.active() else ''}")
@@ -1501,6 +1503,12 @@ class HTMLGenerator:
             self._extras_thread = threading.Thread(target=self._fetch_extras, daemon=True)
             self._extras_thread.start()
         return media_data
+
+    def take_over_progress(self) -> int:
+        """Watched titles and resume positions from Kodi's and Jellyfin's NFO files."""
+        if not self.library:
+            return 0
+        return nfo_progress.take_over(self.library['data']['media_items'], self.metadata_manager.title_nfo)
 
     def _fetch_extras(self) -> None:
         self._fetch_scores()
