@@ -150,5 +150,8 @@ Included in the `start.command` script:
 - **On-screen keyboard:** Switched on per device, in TV mode or not (settings page, General). Click a text field or press OK on it; works with a mouse and with the arrow keys of a remote. QWERTZ if the browser's language is German, else QWERTY. In the library search it dims letters that lead to nothing (they still work), highlights likely next ones and offers matching cast and crew names. Search ignores accents ("almodovar" finds Almodóvar).
 - **Screensaver:** A half-hour fireplace that loops forever, your captured stills or the artwork of your titles (settings page, Screensaver)
 
+## Homepage
+`homepage/` is the public website: plain HTML and CSS without a build step. Upload the folder to any web server. Its pictures show a demo library of public-domain and Blender films.
+
 ## Credits
 Fireplace (`static/video/`): ["Cozy Fireplace 4K No Loop. Realtime Burning Fireplace Sounds. Relaxing Fireplace with Burning Logs"](https://www.youtube.com/watch?v=ES7WS08e3_M) by Warm Guy - Realtime Fireplace 4K, licensed under [CC BY](https://creativecommons.org/licenses/by/3.0/). Changes: cut to half an hour, crossfaded into a loop, split into four parts and re-encoded.

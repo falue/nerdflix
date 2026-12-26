@@ -1,0 +1,120 @@
+@font-face { font-family: Inter; src: url(fonts/inter-latin-var.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Oswald; src: url(fonts/oswald-latin-var.woff2) format("woff2"); font-weight: 200 700; font-display: swap; }
+
+:root {
+  --bg: #0b0b0d;
+  --surface: #16161a;
+  --line: #2b2b31;
+  --text: #e9e7e2;
+  --muted: #a3a19b;
+  --accent: #f2b544;
+  --gap: clamp(5rem, 11vw, 9rem);
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font: 1.0625rem/1.6 Inter, system-ui, sans-serif; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+section { scroll-margin-top: 2rem; }
+
+.wrap { width: min(100% - 2.5rem, 75rem); margin-inline: auto; }
+h1, h2 { font-family: Oswald, Impact, sans-serif; font-weight: 600; text-wrap: balance; }
+h1 { font-size: clamp(2.6rem, 6.4vw, 5.25rem); line-height: 1.06; max-width: 15em; }
+h2 { font-size: clamp(2.1rem, 4.4vw, 3.5rem); line-height: 1.12; }
+h3 { font-size: 1.125rem; font-weight: 650; line-height: 1.35; }
+.lead { font-size: 1.1875rem; max-width: 36em; margin-top: 1rem; text-wrap: pretty; }
+
+.nav { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding-block: 1.25rem; }
+.nav img { width: 8.5rem; }
+.nav nav { display: flex; gap: clamp(1.1rem, 2.4vw, 2rem); font-size: 1rem; }
+.nav nav a { text-decoration: none; padding-block: .5rem; white-space: nowrap; }
+.nav nav a:hover { color: var(--accent); }
+
+.hero { padding-top: clamp(1.75rem, 4vw, 3.25rem); }
+.intro { display: flex; align-items: end; justify-content: space-between; gap: 1.5rem 3rem; margin-top: 1.5rem; }
+.intro p { font-size: 1.1875rem; max-width: 34em; text-wrap: pretty; }
+.button { flex: none; background: var(--accent); color: #17120a; font-weight: 650; text-decoration: none; padding: .85rem 1.5rem; border-radius: 99px; }
+.button:hover { background: #ffc960; }
+.library { width: min(100% - 2.5rem, 90rem); margin: clamp(2rem, 4vw, 3rem) auto 0; border: 1px solid var(--line); border-radius: 12px; }
+
+.crew { padding-top: var(--gap); }
+fieldset { border: 0; padding: 0; margin-top: 2rem; display: flex; flex-wrap: wrap; gap: .6rem; }
+legend { position: absolute; clip-path: inset(50%); }
+fieldset label { cursor: pointer; padding: .55rem 1.1rem; border: 1px solid var(--line); border-radius: 99px; }
+fieldset label:hover { border-color: var(--muted); }
+fieldset label:has(:checked) { background: var(--text); border-color: var(--text); color: var(--bg); }
+fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+fieldset input { position: absolute; opacity: 0; pointer-events: none; }
+.posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem clamp(1rem, 2.5vw, 2rem); }
+.posters img { width: 100%; border-radius: 6px; }
+.posters h3 { margin-top: 1rem; color: var(--muted); font-weight: 500; font-size: 1rem; }
+.posters p { display: none; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; min-height: 4.05em; }
+.crew:has([value=director]:checked) .director,
+.crew:has([value=camera]:checked) .camera,
+.crew:has([value=design]:checked) .design,
+.crew:has([value=costume]:checked) .costume,
+.crew:has([value=music]:checked) .music { display: block; }
+
+.offline { margin-top: calc(var(--gap) * .7); background: #0f130f url(images/nosferatu.webp) right center / cover no-repeat; }
+.offline .wrap { padding-block: clamp(5rem, 11vw, 9rem); }
+.offline .wrap > * { max-width: 27rem; }
+.offline dl { margin-top: 2rem; display: grid; gap: 1.5rem; }
+.offline dt { font-weight: 650; font-size: 1.1875rem; color: var(--accent); }
+
+.playback { padding-top: var(--gap); }
+.files { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(2rem, 6vw, 5rem); }
+.files .lead { margin-top: .4rem; }
+.formats { grid-column: 2; color: var(--muted); margin-top: .75rem; }
+.player { width: 100%; margin-top: 2.5rem; background: #000; }
+.tools { display: grid; grid-template-columns: 2fr 3fr; gap: clamp(2rem, 6vw, 5rem); align-items: end; margin-top: 4rem; }
+.tools img { width: 100%; border-radius: 12px; }
+.tools figcaption { margin-top: 1.25rem; min-height: 8.5rem; }
+.tools p { color: var(--muted); margin-top: .25rem; max-width: 32em; }
+
+.wheel { padding-top: calc(var(--gap) * .7); }
+.wheel img { width: min(100%, 110rem); margin-inline: auto; }
+.wheel .wrap { text-align: center; margin-top: clamp(-13rem, -13vw, -2rem); position: relative; }
+.wheel .lead { margin-inline: auto; max-width: 30em; }
+
+.devices { padding-top: var(--gap); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
+.switch { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
+.switch .lead { margin-top: .4rem; }
+.switch p:last-child { margin-top: 1rem; color: var(--muted); max-width: 38em; }
+.devices img { width: min(100%, 20rem); justify-self: center; border: 1px solid var(--line); border-radius: 28px; }
+
+.install { margin-top: var(--gap); background: var(--surface); }
+.install .wrap { padding-block: clamp(4rem, 8vw, 6.5rem); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
+.install .wrap > * { min-width: 0; }
+pre { background: var(--bg); border-radius: 10px; padding: 1.25rem 1.4rem; margin-block: 1.25rem; overflow-x: auto; font: 1rem/1.7 ui-monospace, Menlo, Consolas, monospace; }
+code { font: inherit; }
+.install p + p { margin-top: 1rem; }
+.install figure { justify-self: center; max-width: 18rem; }
+.install figure img { width: 100%; border-radius: 14px; }
+figcaption { color: var(--muted); }
+.install figcaption { margin-top: 1rem; }
+.tools h3 { color: var(--text); }
+
+footer { padding-block: 3rem; color: var(--muted); font-size: .9375rem; display: grid; gap: .75rem; }
+footer p { max-width: 52em; }
+
+@media (max-width: 760px) {
+  .wide { display: none; }
+  .intro { flex-direction: column; align-items: start; }
+  .library { width: 100%; height: 26rem; object-fit: cover; object-position: 26% top; border-radius: 0; border-inline: 0; }
+  .posters { grid-template-columns: 1fr 1fr; }
+  .offline { background: #0f130f url(images/nosferatu.webp) right top / max(100%, 40rem) auto no-repeat; }
+  .offline .wrap { padding-block: max(24rem, 58vw) 4rem; }
+  .files, .tools, .devices, .switch, .install .wrap { grid-template-columns: 1fr; }
+  .formats { grid-column: 1; }
+  .player { width: 100vw; max-width: none; margin-inline: calc(50% - 50vw); }
+  .tools figcaption { min-height: 0; }
+  .wheel { overflow: hidden; }
+  .wheel img { width: 190%; max-width: none; margin-left: -45%; }
+  .wheel .wrap { margin-top: -5rem; }
+  .devices img { width: 16rem; }
+  .posters p { min-height: 2.7em; }
+}
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

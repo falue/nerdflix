@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nerdflix: your films, filed under the people who made them</title>
+<meta name="description" content="A film library for your own files. It runs on your Mac, plays on your TV, computer and phone, and works without internet.">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav wrap">
+  <a href="#top" aria-label="Nerdflix"><img src="images/logo.png" width="335" height="74" alt="Nerdflix"></a>
+  <nav aria-label="Main">
+    <a class="wide" href="#crew">Crew</a>
+    <a class="wide" href="#offline">Offline</a>
+    <a class="wide" href="#playback">Playback</a>
+    <a class="wide" href="#switch">Kodi and Jellyfin</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/falue/nerdflix">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <h1>Your films, filed under the people who made them</h1>
+    <div class="intro">
+      <p>Nerdflix turns the film folders on your drives into a library for the TV, the computer and the phone. It runs on your own Mac and doesn’t need the internet to play.</p>
+      <a class="button" href="#install">Install Nerdflix</a>
+    </div>
+  </div>
+  <img class="library" src="images/library.webp" width="2200" height="1272" alt="The library: rows of film posters, each with its director and director of photography below">
+</section>
+
+<section class="wrap crew" id="crew">
+  <h2>The crew comes first</h2>
+  <p class="lead">Choose which departments stand under every poster. Click a name to see everything that person made in your library.</p>
+  <fieldset>
+    <legend>Show</legend>
+    <label><input type="radio" name="dept" value="director" checked>Director</label>
+    <label><input type="radio" name="dept" value="camera">Camera</label>
+    <label><input type="radio" name="dept" value="design">Production design</label>
+    <label><input type="radio" name="dept" value="costume">Costumes</label>
+    <label><input type="radio" name="dept" value="music">Music</label>
+  </fieldset>
+  <ul class="posters">
+    <li>
+      <img src="images/poster-1.webp" width="500" height="750" alt="" loading="lazy">
+      <h3>Metropolis</h3>
+      <p class="director">Fritz Lang</p>
+      <p class="camera">Karl Freund, Günther Rittau, Walter Ruttmann</p>
+      <p class="design">Otto Hunte, Erich Kettelhut, Karl Vollbrecht</p>
+      <p class="costume">Aenne Willkomm</p>
+      <p class="music">Gottfried Huppertz</p>
+    </li>
+    <li>
+      <img src="images/poster-2.webp" width="500" height="750" alt="" loading="lazy">
+      <h3>Nosferatu</h3>
+      <p class="director">F. W. Murnau</p>
+      <p class="camera">Fritz Arno Wagner, Günther Krampf</p>
+      <p class="design">Albin Grau</p>
+      <p class="costume">Albin Grau</p>
+      <p class="music">Hans Erdmann</p>
+    </li>
+    <li>
+      <img src="images/poster-3.webp" width="500" height="750" alt="" loading="lazy">
+      <h3>His Girl Friday</h3>
+      <p class="director">Howard Hawks</p>
+      <p class="camera">Joseph Walker</p>
+      <p class="design">Lionel Banks</p>
+      <p class="costume">Robert Kalloch</p>
+      <p class="music">Sidney Cutner, Felix Mills</p>
+    </li>
+    <li>
+      <img src="images/poster-4.webp" width="500" height="750" alt="" loading="lazy">
+      <h3>Charade</h3>
+      <p class="director">Stanley Donen</p>
+      <p class="camera">Charles Lang</p>
+      <p class="design">Jean d’Eaubonne</p>
+      <p class="costume">Hubert de Givenchy</p>
+      <p class="music">Henry Mancini</p>
+    </li>
+  </ul>
+</section>
+
+<section class="offline" id="offline">
+  <div class="wrap">
+    <h2>Works without internet</h2>
+    <dl>
+      <div>
+        <dt>When you add a film</dt>
+        <dd>Nerdflix downloads the poster, plot, crew and subtitles and keeps them on your disk.</dd>
+      </div>
+      <div>
+        <dt>From then on</dt>
+        <dd>Browsing, searching and playing work offline. Your films and what you watch stay at home.</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="wrap playback" id="playback">
+  <div class="files">
+    <h2>Plays the awkward files too</h2>
+    <p class="lead">H.265, an old AVI, an MKV with surround sound: what the browser can’t play is converted while you watch. The file itself stays as it is.</p>
+    <p class="formats">MKV, AVI, MP4, MOV, WMV, FLV, WebM, MPG, VOB, M2TS and more</p>
+  </div>
+  <img class="player" src="images/player.webp" width="1600" height="875" alt="Sintel playing in Nerdflix, with the player controls below" loading="lazy">
+
+  <div class="tools">
+    <figure>
+      <img src="images/offset.webp" width="622" height="742" alt="Playback settings with subtitle offset, audio offset, quality and aspect ratio" loading="lazy">
+      <figcaption><h3>Sound out of sync?</h3><p>Move the audio earlier or later in small steps, the subtitles too. Nerdflix remembers the audio setting for that film.</p></figcaption>
+    </figure>
+    <figure>
+      <img src="images/subtitles.webp" width="1032" height="614" alt="Search results for English subtitles" loading="lazy">
+      <figcaption><h3>Subtitles missing?</h3><p>Search OpenSubtitles from inside the player and pick a file. Subtitles inside the video file are listed too.</p></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="wheel" id="wheel">
+  <img src="images/wheel.webp" width="2000" height="894" alt="A wheel of posters: The Beast of Yucca Flats, Plan 9 from Outer Space, Manos, The Brain That Wouldn’t Die, Santa Claus Conquers the Martians, The Killer Shrews, Teenagers from Outer Space" loading="lazy">
+  <div class="wrap">
+    <h2>Wheel of the Worst</h2>
+    <p class="lead">Filter for the lowest ratings, press the dice and watch whatever wins. It works with good films as well.</p>
+  </div>
+</section>
+
+<section class="wrap devices" id="devices">
+  <div>
+    <h2>On the sofa, at the desk, in bed</h2>
+    <p class="lead">Nerdflix opens in the browser of any device at home. The TV mode works with the arrow keys of a remote.</p>
+    <p class="lead">Start a film on the TV and carry on with your phone from the same spot.</p>
+  </div>
+  <img src="images/phone.webp" width="780" height="1433" alt="The library on a phone" loading="lazy">
+</section>
+
+<section class="wrap switch" id="switch">
+  <h2>Coming from Kodi or Jellyfin</h2>
+  <div>
+    <p class="lead">Point Nerdflix at the same folders. It reads the posters and NFO files that are already there, and one import brings over what you have watched and where you stopped.</p>
+    <p>Want to keep both? Nerdflix can write its posters and NFO files into your film folders, where Kodi and Jellyfin find them.</p>
+  </div>
+</section>
+
+<section class="install" id="install">
+  <div class="wrap">
+    <div>
+      <h2>Install it on your Mac</h2>
+      <p class="lead">Open the Terminal and paste this:</p>
+      <pre><code>git clone https://github.com/falue/nerdflix.git
+cd nerdflix
+./install.sh</code></pre>
+      <p>Then open Nerdflix.app. A short setup asks for your name and your film folders. Posters and crew need a free key from TMDB, and the setup shows where to get it.</p>
+    </div>
+    <figure>
+      <img src="images/menu.webp" width="378" height="373" alt="Menu: Open Nerdflix, Update Library, Stop, Start at Login, Quit" loading="lazy">
+      <figcaption>Nerdflix sits in the menu bar. Quit it and the server is off.</figcaption>
+    </figure>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p><a href="https://github.com/falue/nerdflix">Nerdflix on GitHub</a></p>
+  <p>The pictures show a demo library of old public-domain films and the open films of the <a href="https://studio.blender.org/films/">Blender Studio</a>. Sintel, Agent 327 and the other Blender films: © Blender Foundation, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
+  <p>This product uses the TMDB API but is not endorsed or certified by <a href="https://www.themoviedb.org/">TMDB</a>.</p>
+</footer>
+
+</body>
+</html>
