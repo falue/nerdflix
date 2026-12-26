@@ -11,14 +11,16 @@
             <span class="found-count"></span>
             <button class="btn focusable" type="button" id="clear-search-btn" aria-label="Clear search" onclick="mediaLibrary.clearSearch()">&times;</button>
         </div>
-        <button class="btn focusable filters-toggle" type="button" aria-label="Filters" onclick="mediaLibrary.toggleFilters()">Filters<span class="filter-count"></span></button>
+        <button class="btn focusable filters-toggle" type="button" aria-label="Filters" onclick="mediaLibrary.toggleFilters()"><svg class="phone-only" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="not-phone">Filters</span><span class="filter-count"></span></button>
         <button class="btn focusable take-along-all" type="button" title="Copy every title of the watchlist onto the internal drive, to watch them without the other drives" onclick="mediaLibrary.takeAlongWatchlist()">Take along all</button>
         <button class="btn btn-primary btn-icon focusable dice-btn" type="button" aria-label="Roll the dice" title="Roll the dice" onclick="mediaLibrary.rollTheDice()">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
         </button>
     </div>
     
-    <div class="filters">
+    {# A row of dropdowns; on phones a dialog #}
+    <dialog class="filters" closedby="any">
+        <h3>Filters</h3>
         <select name="type" class="filter-select focusable" aria-label="Type">
             <option value="">All Types</option>
             <option value="movie" {% if filters.type == 'movie' %}selected{% endif %}>Movies</option>
@@ -71,10 +73,10 @@
         {% endif %}
 
         <button class="btn focusable" type="button" id="clear-filters-btn" onclick="mediaLibrary.clearFilters()">
-            <span>&times;</span>
-            <span>Clear Filters</span>
+            Clear Filters
         </button>
-    </div>
+        <button class="btn btn-primary focusable" type="button" id="filters-done-btn" onclick="this.closest('dialog').close()">Done</button>
+    </dialog>
 
     <div class="filters letters">
         {# "#": anything but a letter or digit, "0": digits #}

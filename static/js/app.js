@@ -48,7 +48,7 @@ function toggleSettings() {
         popover.classList.toggle('show');
         
         // If closing settings, return focus to main content
-        if (isClosing && window.SpatialNavigation) {
+        if (isClosing && window.SpatialNavigation && !matchMedia('(pointer: coarse)').matches) {
             // Force focus to first media item to escape settings section
             setTimeout(() => {
                 const firstMediaItem = document.querySelector('.media-item');
@@ -694,27 +694,6 @@ async function showUserSwitcher() {
     });
 }
 
-// ===== MOBILE NAVIGATION =====
-
-function setupMobileNavigation() {
-    const mobileNav = document.querySelector('.mobile-nav');
-    if (!mobileNav) return;
-    
-    const currentPath = window.location.pathname + window.location.search;
-    const options = mobileNav.querySelectorAll('option');
-    
-    options.forEach(option => {
-        if (option.value && currentPath.includes(option.value.split('?')[0])) {
-            if (currentPath === option.value || 
-                (option.value.includes('?') && currentPath.includes(option.value))) {
-                option.selected = true;
-                return;
-            }
-        }
-    });
-}
-
-
 // ===== INITIALIZATION =====
 
 function initializeApp() {
@@ -727,7 +706,6 @@ function initializeApp() {
     // Setup UI components
     detectCurrentMedia();
     setupClickOutsideHandler();
-    setupMobileNavigation();
     
     // Detect TV based on user settings
     const settings = getPlayerSettings();

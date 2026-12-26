@@ -206,23 +206,6 @@ body > header {
     border-color: var(--muted);
 }
 
-/* Mobile navigation dropdown */
-.mobile-nav {
-    display: none;
-    height: 42px;
-    padding: 0 14px;
-    border-radius: 999px;
-    border: 1px solid var(--line-2);
-    background: var(--surface);
-    color: var(--text);
-    cursor: pointer;
-}
-
-.mobile-nav option {
-    background: var(--surface);
-    color: var(--text);
-}
-
 /* ===== Status indicator ===== */
 .status-indicator.idling {
     opacity: .2;
@@ -389,6 +372,15 @@ body > header {
 @keyframes popoverSlideIn {
     from { opacity: 0; transform: translateY(-10px); }
     to { opacity: 1; transform: translateY(0); }
+}
+
+/* The header's links, on phones */
+.menu-nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--line-2);
 }
 
 /* ===== Keypress debug popover ===== */
@@ -591,6 +583,7 @@ body:has(#watchlist-link.active) .take-along-all {
 .search-field {
     position: relative;
     flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -643,6 +636,51 @@ body:has(#watchlist-link.active) .take-along-all {
     align-items: center;
     gap: 10px;
     margin-top: 16px;
+}
+
+/* The filters are a <dialog>, shown in the page unless opened as one (phones) */
+dialog.filters {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 16px 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+}
+
+dialog.filters:not([open]) > :is(h3, #filters-done-btn) {
+    display: none;
+}
+
+dialog.filters[open] {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    width: min(100vw - 32px, 420px);
+    height: fit-content;
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 20px;
+    border: 1px solid var(--line-2);
+    border-radius: 16px;
+    background: var(--surface);
+    outline: none;
+}
+
+dialog.filters[open] > :not([popover]) {
+    width: 100%;
+}
+
+dialog.filters[open] :is(.filter-select, .btn) {
+    height: 46px;
+    font-size: 16px;
+}
+
+dialog.filters::backdrop {
+    background: rgba(0, 0, 0, .7);
 }
 
 .filter-select {
@@ -893,8 +931,10 @@ body:not(.smart-tv) .filters.letters {
 }
 
 /* Leave room for the rail, except for the dice's picks in the middle */
-body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti))) main .container {
-    padding-right: 64px;
+@media (min-width: 769px) {
+    body:has(.filters.letters):not(:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti))) main .container {
+        padding-right: 64px;
+    }
 }
 
 /* ===== Library grid & cards ===== */
@@ -1876,6 +1916,10 @@ body.smart-tv > main {
     display: none;
 }
 
+.filter-count:empty {
+    display: none;
+}
+
 .filter-count:not(:empty) {
     padding: 0 8px;
     border-radius: 999px;
@@ -2291,7 +2335,7 @@ body.smart-tv:not(.tv-watch) .video-container {
 
 /* ===== Responsive ===== */
 @media (min-width: 769px) {
-    #clear-filters-btn span:first-of-type {
+    .phone-only {
         display: none;
     }
 }
@@ -2338,14 +2382,12 @@ body.smart-tv:not(.tv-watch) .video-container {
         height: 22px;
     }
 
-    .logo, .desktop-nav {
+    .logo, .header-content > nav {
         display: none;
     }
 
-    .mobile-nav {
-        display: block;
+    .header-tools {
         flex: 1;
-        min-width: 100px;
     }
 
     .settings-popover {
@@ -2354,14 +2396,11 @@ body.smart-tv:not(.tv-watch) .video-container {
         left: 8px;
         right: 8px;
         width: auto;
+        max-height: calc(100dvh - var(--header-h) - 24px);
     }
 
     .filters.letters {
         display: none !important;
-    }
-
-    body:has(.filters.letters) main .container {
-        padding-right: 16px;
     }
 
     .media-grid {
@@ -2382,15 +2421,29 @@ body.smart-tv:not(.tv-watch) .video-container {
         display: none;
     }
 
-    /* One row, swiped sideways */
-    .filters:not(.letters) {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
+    body:not(.smart-tv) dialog.filters:not([open]) {
+        display: none;
     }
 
-    .filters:not(.letters) > * {
+    .filters-toggle {
+        display: inline-flex;
         flex: none;
+        min-width: 46px;
+        padding: 0 12px;
+    }
+
+    .not-phone {
+        display: none;
+    }
+
+    /* Below the search */
+    .search-bar {
+        flex-wrap: wrap;
+    }
+
+    .take-along-all {
+        order: 1;
+        width: 100%;
     }
 
     .nextPrevNavigation {
@@ -2405,10 +2458,6 @@ body.smart-tv:not(.tv-watch) .video-container {
     .info-rows > div {
         grid-template-columns: 1fr;
         gap: 2px;
-    }
-
-    #clear-filters-btn span:nth-of-type(2) {
-        display: none;
     }
 }
 

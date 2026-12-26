@@ -38,14 +38,19 @@
         <div class="header-content">
             <a href="/index.html" class="logo_img" aria-label="Library home"></a>
             <span class="logo">Media Library</span>
+            {% set nav_links = [
+                ('library', '', 'Everything'),
+                ('movie', '?type=movie', 'Movies'),
+                ('series', '?type=series', 'Series'),
+                ('recent', '?recent=1', 'Recent'),
+                ('progress', '?watched=in_progress', 'In progress'),
+                ('watchlist', '?watchlist=1', 'Watchlist'),
+            ] %}
             <nav>
                 <ul class="desktop-nav">
-                    <li><a href="/index.html" id="library-link" class="focusable">Everything</a></li>
-                    <li><a href="/index.html?type=movie" id="movie-link" class="focusable">Movies</a></li>
-                    <li><a href="/index.html?type=series" id="series-link" class="focusable">Series</a></li>
-                    <li><a href="/index.html?recent=1" id="recent-link" class="focusable">Recent</a></li>
-                    <li><a href="/index.html?watched=in_progress" id="progress-link" class="focusable">In progress</a></li>
-                    <li><a href="/index.html?watchlist=1" id="watchlist-link" class="focusable">Watchlist</a></li>
+                    {% for id, query, label in nav_links %}
+                    <li><a href="/index.html{{query}}" id="{{id}}-link" class="focusable">{{label}}</a></li>
+                    {% endfor %}
                     {% block nav_search %}
                     <li id="nav-search-container">
                         <form id="search-form" onsubmit="performSearch(event)">
@@ -54,25 +59,21 @@
                     </li>
                     {% endblock %}
                 </ul>
-                <select class="mobile-nav" aria-label="Navigate" onchange="window.location.href=this.value">
-                    <option value="">Navigate...</option>
-                    <option value="/index.html">Everything</option>
-                    <option value="/index.html?type=movie">Movies</option>
-                    <option value="/index.html?type=series">Series</option>
-                    <option value="/index.html?recent=1">Recent</option>
-                    <option value="/index.html?watched=in_progress">In progress</option>
-                    <option value="/index.html?watchlist=1">Watchlist</option>
-                </select>
             </nav>
             <!-- Desktop: the index page's search bar and filters sit here (core.css, anchor positioning) -->
             <div class="header-tools"></div>
             <div class="settings-container">
                 <button class="settings-btn focusable" id="settings-btn" onclick="toggleSettings()" aria-label="Menu">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><g class="not-phone"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></g><path class="phone-only" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
                 <div class="settings-popover" id="settings-popover">
                     <div class="settings-content">
                         <h3>Menu</h3>
+                        <nav class="menu-nav phone-only">
+                            {% for id, query, label in nav_links %}
+                            <a href="/index.html{{query}}" class="focusable">{{label}}</a>
+                            {% endfor %}
+                        </nav>
                         <div class="settings-actions">
                             <!-- user switcher -->
                             <button onclick="showUserSwitcher()" class="settings-btn-action focusable" id="user-switcher-btn">User: ...</button>

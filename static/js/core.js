@@ -112,30 +112,6 @@ class MediaLibrary {
                 }
             });
         });
-        
-        // Handle mobile navigation dropdown
-        const mobileNav = document.querySelector('.mobile-nav');
-        if (mobileNav) {
-            mobileNav.addEventListener('change', (e) => {
-                const value = e.target.value;
-                if (value && value.includes('/index.html')) {
-                    // Check if we're already on the main index page
-                    const currentPath = window.location.pathname;
-                    const isOnMainIndex = currentPath === '/' || currentPath === '/index.html';
-                    
-                    if (isOnMainIndex && !window.statusClient?.libraryUpdated) {
-                        // We're on the main index, so apply filters locally
-                        e.preventDefault();
-                        this.handleNavigationClick(value);
-                    } else {
-                        // We're on another page, so navigate normally
-                        return; // Allow normal navigation
-                    }
-                } else if (value) {
-                    return; // Allow normal navigation
-                }
-            });
-        }
     }
     
     handleNavigationClick(href) {
@@ -144,16 +120,17 @@ class MediaLibrary {
         // A typed search stays; the watchlist and recent views are not searched
         if (q && !url.searchParams.has('watchlist') && !url.searchParams.has('recent')) url.searchParams.set('q', q);
         if (url.search !== location.search) history.pushState({}, '', url);
+        document.getElementById('settings-popover').classList.remove('show');  // the phone's links are in it
         this.applyUrlView();
     }
 
     // Highlights the nav link of the view in the URL
     markNavLink() {
         const params = new URLSearchParams(location.search);
-        const id = params.has('watchlist') ? 'watchlist-link' : params.has('recent') ? 'recent-link'
-            : params.has('type') ? `${params.get('type')}-link` : params.get('watched') === 'in_progress' ? 'progress-link'
-            : params.toString() ? '' : 'library-link';
-        document.querySelectorAll('nav a').forEach((link) => link.classList.toggle('active', link.id === id));
+        const query = params.has('watchlist') ? '?watchlist=1' : params.has('recent') ? '?recent=1'
+            : params.has('type') ? `?type=${params.get('type')}` : params.get('watched') === 'in_progress' ? '?watched=in_progress'
+            : params.toString() ? null : '';
+        document.querySelectorAll('nav a').forEach((link) => link.classList.toggle('active', link.getAttribute('href') === `/index.html${query}`));
     }
 
     setCurrentMediaFromPage() {
@@ -299,8 +276,12 @@ class MediaLibrary {
         this.filterBy((document.querySelector('.search-input')?.value || '').trim());
     }
 
-    // TV and desktop with the search in the header: the filters show on demand
+    // The filters show on demand on phones (as a dialog), on TV and on desktop with the search in the header
     toggleFilters() {
+        if (!window.TvMode.on && matchMedia('(max-width: 768px)').matches) {
+            document.querySelector('dialog.filters').showModal();
+            return;
+        }
         document.querySelector('.search-section').classList.toggle('filters-open');
     }
 
