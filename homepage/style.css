@@ -78,6 +78,19 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .files .lead { margin-top: .4rem; }
 .formats { grid-column: 2; color: var(--muted); margin-top: .75rem; }
 .player { width: 100%; margin-top: 2.5rem; background: #000; }
+.speech { display: grid; grid-template-columns: 2fr 3fr; gap: 2rem clamp(2rem, 6vw, 5rem); align-items: center; margin-top: 4rem; }
+.speech h3 { font: 600 1.75rem/1.2 Oswald, Impact, sans-serif; }
+.speech p { margin-top: .75rem; }
+.speech p + p { color: var(--muted); }
+/* 7.3 seconds of Sintel from 1:57.7 on, to scale: back is pressed at 2:04.5 */
+.timeline { position: relative; height: 16rem; font-size: 1rem; line-height: 1.35; }
+.timeline q { position: absolute; top: 7rem; height: 6.5rem; padding: .7rem .8rem; background: var(--surface); border-radius: 6px; quotes: none; overflow: hidden; }
+.jump { position: absolute; right: 6.8%; bottom: 9rem; padding: .3rem .6rem; border: 2px solid; border-bottom: 0; white-space: nowrap; }
+.jump::before { content: ""; position: absolute; left: -7px; bottom: 0; border: 6px solid transparent; border-top: 9px solid; border-bottom: 0; }
+.others { left: 24.7%; height: 6rem; color: var(--muted); border-style: dashed; }
+.ours { left: 55.5%; height: 3rem; color: var(--accent); font-weight: 650; }
+kbd { position: absolute; left: 93.2%; top: 14rem; translate: -50%; padding: .1rem .7rem; border: 1px solid var(--muted); border-radius: 6px; font: inherit; }
+
 .tools { display: grid; grid-template-columns: 2fr 3fr; gap: clamp(2rem, 6vw, 5rem); align-items: end; margin-top: 4rem; }
 .tools img { width: 100%; border-radius: 12px; }
 .tools figcaption { margin-top: 1.25rem; min-height: 8.5rem; }
@@ -126,10 +139,12 @@ footer p { max-width: 52em; }
   .posters { grid-template-columns: 1fr 1fr; }
   .offline { background: #0f130f url(images/nosferatu.webp) right top / max(100%, 40rem) auto no-repeat; }
   .offline .wrap { padding-block: max(24rem, 58vw) 4rem; }
-  .files, .tools, .spoilers, .devices, .switch, .install .wrap { grid-template-columns: 1fr; }
+  .files, .speech, .tools, .spoilers, .devices, .switch, .install .wrap { grid-template-columns: 1fr; }
   .formats { grid-column: 1; }
   .player { width: 100vw; max-width: none; margin-inline: calc(50% - 50vw); }
   .tools figcaption { min-height: 0; }
+  .timeline { font-size: .9375rem; }
+  .timeline q { padding: .5rem .6rem; }
   .wheel { overflow: hidden; }
   .wheel img { width: 190%; max-width: none; margin-left: -45%; }
   .wheel .wrap { margin-top: -5rem; }
