@@ -187,6 +187,12 @@ class MediaLibraryApp:
             """For the startup page: {ready: the library can be shown, message: what the build does}"""
             return jsonify({'ready': self.generator.library is not None, 'message': self.generator.build_message})
 
+        @self.app.route('/api/library/update', methods=['POST'])
+        def update_library():
+            """"Update Library" of the menu bar app (app/main.m)"""
+            threading.Thread(target=self.regenerate_all, daemon=True).start()
+            return jsonify({'ok': True})
+
         @self.app.route('/search-index.json')
         def search_index():
             library = self.generator.library

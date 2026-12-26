@@ -52,6 +52,9 @@ transcoded/
 _tools/
 P/
 
+# Built by app/install.sh
+Nerdflix.app/
+
 # Temporary files
 *.tmp
 *.temp

@@ -36,8 +36,13 @@ echo "📦 Installing Python requirements..."
 python3.13 -m pip install --break-system-packages -r requirements.txt
 
 # 4. Make scripts executable
-chmod +x start.command stop.command generate.sh 2>/dev/null || true
+chmod +x start.command stop.command generate.sh app/install.sh 2>/dev/null || true
+
+# 5. The menu bar app
+app/install.sh
 
 echo ""
 echo "✅ Install complete."
-echo "   Run ./start.command: it opens the setup in your browser (your films, API keys)."
+echo "   Open Nerdflix.app in this folder: its icon appears in the menu bar and the setup"
+echo "   opens in your browser (your films, API keys)."
+open -R Nerdflix.app

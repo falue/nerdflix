@@ -6,9 +6,11 @@ cd nerdflix
 ./install.sh
 ```
 
-Installs Homebrew (which pulls in Xcode Command Line Tools), `python@3.13`, `ffmpeg-full`, `caddy`, and the Python requirements.
+Installs Homebrew (which pulls in Xcode Command Line Tools), `python@3.13`, `ffmpeg-full`, `caddy`, the Python requirements, and builds **Nerdflix.app**.
 
-After it finishes, run `./start.command`. The first start opens a setup in the browser: your name, the folders with your films and series, and the API keys. Everything in it can be changed later in the settings page, which also has **Run setup again**.
+After it finishes, open **Nerdflix.app** in this folder. Its icon sits in the menu bar: open Nerdflix, update the library, start, stop, start at login. Quitting it stops the server. `./start.command` and `./stop.command` do the same in a terminal. After moving the folder, run `app/install.sh` again.
+
+The first start opens a setup in the browser: your name, the folders with your films and series, and the API keys. Everything in it can be changed later in the settings page, which also has **Run setup again**.
 
 To get a newer version later, press **Update** in the settings page (it shows the installed version); it restarts Nerdflix when there was something new. A copy downloaded as ZIP works too and becomes a git checkout on its first update.
 

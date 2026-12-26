@@ -44,7 +44,7 @@ def update():
         raise RuntimeError(f'GitHub not reachable: {e}') from e
     if not checkout:
         # Take GitHub's files, but keep config.yaml as it is
-        subjects, requirements = [], True
+        subjects, requirements, app = [], True, True
         _git('reset', '-q', 'FETCH_HEAD')
         _git('checkout', '--', '.', ':!config.yaml')
     elif not _git('rev-list', 'HEAD..FETCH_HEAD'):
@@ -52,11 +52,14 @@ def update():
     else:
         subjects = _git('log', '--format=%s', 'HEAD..FETCH_HEAD').splitlines()
         requirements = _git('diff', '--name-only', 'HEAD', 'FETCH_HEAD', '--', 'requirements.txt')
+        app = _git('diff', '--name-only', 'HEAD', 'FETCH_HEAD', '--', 'app')
         _git('merge', '-q', '--ff-only', '--autostash', 'FETCH_HEAD')
     if requirements:
         pip = [sys.executable, '-m', 'pip', 'install', '-q', '-r', 'requirements.txt']
         if subprocess.run([*pip, '--break-system-packages'], cwd=ROOT).returncode:
             subprocess.run(pip, cwd=ROOT, check=True)
+    if app:
+        subprocess.run(['app/install.sh'], cwd=ROOT)  # the menu bar app; a running one goes on until it is quit
     return True, subjects
 
 

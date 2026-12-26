@@ -24,6 +24,7 @@ Fresh macOS, no CLI tools required:
 See `INSTALL.md` for details.
 
 ## Start/Stop
+Open **Nerdflix.app** (built by `install.sh`, or with `app/install.sh`): an icon in the menu bar with Open Nerdflix, Update Library, Start/Stop, Start at Login and Quit (which also stops the server). Opening it starts the server and shows Nerdflix in the browser. Or in a terminal:
 ```bash
 ./start.command      # Starts all services, opens http://localhost:8080
 ./stop.command       # Stops all services and clears caches
