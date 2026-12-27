@@ -160,7 +160,7 @@ To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actio
 The Mac app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`). On Windows and Linux everything is in one folder.
 
 ## Homepage
-`homepage/` is [nerdflixtv.com](https://nerdflixtv.com): plain HTML and CSS without a build step. Upload its contents to the top folder of the web server; the folder `fireplace/` there holds the four videos that `scripts/fireplace.py` downloads. Its pictures show a demo library of public-domain and Blender films.
+`homepage/` is [nerdflixtv.com](https://nerdflixtv.com): plain HTML and CSS without a build step. Upload its contents to the top folder of the web server. Its folder `fireplace/` holds the four videos that `scripts/fireplace.py` downloads; they are too big for the repository and git-ignored. Its pictures show a demo library of public-domain and Blender films.
 
 ## Credits
 Fireplace (`static/video/`): ["Cozy Fireplace 4K No Loop. Realtime Burning Fireplace Sounds. Relaxing Fireplace with Burning Logs"](https://www.youtube.com/watch?v=ES7WS08e3_M) by Warm Guy - Realtime Fireplace 4K, licensed under [CC BY](https://creativecommons.org/licenses/by/3.0/). Changes: cut to half an hour, crossfaded into a loop, split into four parts and re-encoded.

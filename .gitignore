@@ -54,6 +54,7 @@ P/
 
 # Fetched when the fireplace is used (scripts/fireplace.py)
 static/video/fireplace-[1-4].webm*
+homepage/fireplace/
 
 # Built by app/install.sh
 Nerdflix.app/
