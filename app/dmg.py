@@ -1,5 +1,5 @@
 # The window of Nerdflix.dmg (settings of dmgbuild, see build.sh)
-format = 'ULFO'
+format = 'ULMO'
 files = ['dist/image/Nerdflix.app']
 symlinks = {'Applications': '/Applications'}
 icon = 'app/icon.icns'
