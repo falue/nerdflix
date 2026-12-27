@@ -44,6 +44,7 @@
     const settings = getPlayerSettings();
     const type = settings.screensaverType;
     const slides = type === 'art' ? await loadArt() : type === 'stills' ? await loadStills() : [];
+    const fire = slides.length ? null : await loadFire();
     if (root) return; // opened again while waiting
     document.querySelectorAll('video').forEach((video) => video.pause());
 
@@ -59,7 +60,7 @@
     const fullscreenImg = root.querySelector('[data-action="fullscreen"] img');
     // actions: data-action -> function; keys: () => {key: function}; optional: stop (teardown),
     // closeOnExit (leaving fullscreen closes: the browser keeps Esc for itself there)
-    const content = slides.length ? showSlides(settings, slides, type === 'stills') : showFireplace();
+    const content = slides.length ? showSlides(settings, slides, type === 'stills') : showFireplace(fire);
     const actions = { close, fullscreen: toggleFullscreen, ...content.actions };
     let idleTimer = null;
     let wasFullscreen = false;
@@ -117,16 +118,21 @@
     };
   }
 
-  function showFireplace() {
-    // One half-hour loop in parts (GitHub refuses files over 100 MB), played in a ring
-    const parts = [1, 2, 3, 4].map((n) => `/static/video/fireplace-${n}.webm`);
+  // One half-hour loop in parts, or only its beginning until the server has them
+  // (scripts/fireplace.py)
+  async function loadFire() {
+    return (await (await fetch('/api/fireplace')).json()).map((name) => `/static/video/${name}`);
+  }
+
+  // parts are played in a ring
+  function showFireplace(parts) {
     root.querySelector('.stills-top').insertAdjacentHTML('afterbegin',
       `<button type="button" class="stills-nav-btn" data-action="sound" aria-label="Sound on / off"><img src="${ICONS}/speaker-xmark.svg" alt=""></button>`);
     // One plays on top while the other already loads the next part
     const videos = [0, 1].map((i) => {
       const video = document.createElement('video');
       video.className = 'fireplace';
-      video.src = parts[i];
+      video.src = parts[i % parts.length];
       video.preload = 'auto';
       video.muted = true; // browsers block autoplay with sound
       video.playsInline = true;
@@ -141,13 +147,17 @@
       video.play().catch((e) => console.warn('Fireplace failed to play:', e));
     }
 
-    function playNext() {
+    async function playNext() {
       videos.reverse();
       const [current, next] = videos;
       part = (part + 1) % parts.length;
       play(current);
       current.style.zIndex = 0;
       next.style.zIndex = -1;
+      if (parts.length === 1) {
+        parts = await loadFire().catch(() => parts);
+        part = parts.length - 1; // the whole loop follows from its first part on
+      }
       next.src = parts[(part + 1) % parts.length];
     }
 

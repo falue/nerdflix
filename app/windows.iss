@@ -42,6 +42,7 @@ Filename: "{app}\python\python.exe"; Parameters: "scripts\service.py stop --tray
 ; user (settings, watch progress, stills) and cache stay
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\scripts"
+Type: filesandordirs; Name: "{app}\static"
 Type: filesandordirs; Name: "{app}\packages"
 Type: filesandordirs; Name: "{app}\logs"
 

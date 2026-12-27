@@ -57,6 +57,7 @@ from scripts import sources
 from scripts import preflight
 from scripts import api_keys
 from scripts import desktop
+from scripts import fireplace
 from scripts import service
 from scripts import updater
 from scripts import importer
@@ -411,6 +412,10 @@ class MediaLibraryApp:
                 'status': 'success',
                 'message': 'System is healthy'
             })
+
+        @self.app.route('/api/fireplace')
+        def fireplace_videos():
+            return jsonify(fireplace.videos())
 
         @self.app.route('/api/network-info')
         def network_info():

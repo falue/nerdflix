@@ -139,6 +139,8 @@ for _ in range(100):  # reading while writing
 check('watch progress', True)
 print('network:', get(f'{PAGES}/api/network-info').json(), '· drive:', [s.get('place') for s in shown] if isinstance(shown, list) else '')
 
+check('the short fireplace', get(f'{PAGES}/static/video/fireplace-start.webm').content[:4] == b'\x1a\x45\xdf\xa3')
+
 # Changes in the folders
 new = FILMS / 'Movies' / 'New One (2005)' / 'new.mkv'
 new.parent.mkdir()

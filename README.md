@@ -148,7 +148,7 @@ Included:
 - **Media API server:** On-the-fly HLS transcoding for non-MP4 / non-H.264 / non-AAC content. Uses VideoToolbox HW encoding on Mac, serves native WebVTT subtitle tracks from embedded streams. Also handles stills and user profiles/settings. Runs on port 6375.
 - **Pages:** Rendered from `templates/` on request - edit the templates, then "Update library" or restart
 - **On-screen keyboard:** Switched on per device, in TV mode or not (settings page, General). Click a text field or press OK on it; works with a mouse and with the arrow keys of a remote. QWERTZ if the browser's language is German, else QWERTY. In the library search it dims letters that lead to nothing (they still work), highlights likely next ones and offers matching cast and crew names. Search ignores accents ("almodovar" finds Almodóvar).
-- **Screensaver:** A half-hour fireplace that loops forever, your captured stills or the artwork of your titles (settings page, Screensaver)
+- **Screensaver:** A half-hour fireplace that loops forever (Nerdflix comes with its beginning only and downloads the rest when it is first used; offline the beginning loops), your captured stills or the artwork of your titles (settings page, Screensaver)
 
 ## Making the downloads
 `app/build.sh` packs the last commit for the system it runs on. On a Mac that is `dist/Nerdflix.dmg`. GitHub makes them for all systems after each push, installs them on fresh machines and tries them (`.github/workflows/downloads.yml`, `app/test.sh`).
