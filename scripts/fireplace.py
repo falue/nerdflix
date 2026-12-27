@@ -12,7 +12,7 @@ import requests
 
 FOLDER = Path(__file__).resolve().parent.parent / 'static' / 'video'
 START = 'fireplace-start.webm'
-SOURCE = 'https://fluescher.ch/nerdflix/fireplace/'
+SOURCE = 'https://nerdflixtv.com/fireplace/'
 PARTS = {'fireplace-1.webm': 37020962, 'fireplace-2.webm': 50694023,  # bytes
          'fireplace-3.webm': 50782736, 'fireplace-4.webm': 55675638}
 _downloading = threading.Lock()

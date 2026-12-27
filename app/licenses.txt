@@ -1,4 +1,4 @@
-Nerdflix: MIT License, https://github.com/falue/nerdflix
+Nerdflix: MIT License, https://nerdflixtv.com, source https://github.com/falue/nerdflix
 
 The download also contains these programs, unchanged:
 

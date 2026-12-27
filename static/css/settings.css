@@ -90,6 +90,10 @@
     color: var(--muted);
 }
 
+.settings-section > p a {
+    text-decoration: underline;
+}
+
 .setting-row {
     display: flex;
     flex-wrap: wrap;
