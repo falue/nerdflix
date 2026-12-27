@@ -1,11 +1,12 @@
 """
 The fireplace of the screensaver: half an hour in four parts. Nerdflix comes with half of the
-first part only, which burns until the whole ones are here: they are fetched in the background
-when the fireplace is used.
+first part only, which burns until the first whole one is here: they are fetched in the
+background when the fireplace is used.
 """
 
 import os
 import threading
+from itertools import takewhile
 from pathlib import Path
 
 import requests
@@ -20,18 +21,19 @@ _downloading = threading.Lock()
 
 def videos() -> list:
     """What to play now, in a ring"""
-    missing = [name for name in PARTS if not (FOLDER / name).exists()]
-    if not missing:
-        return list(PARTS)
-    threading.Thread(target=_download, args=(missing,), daemon=True).start()
-    return [START]
+    ready = list(takewhile(lambda name: (FOLDER / name).exists(), PARTS))
+    if len(ready) < len(PARTS):
+        threading.Thread(target=_download, daemon=True).start()
+    return ready or [START]
 
 
-def _download(names: list):
+def _download():
     if not _downloading.acquire(blocking=False):
         return
     try:
-        for name in names:
+        for name in PARTS:
+            if (FOLDER / name).exists():
+                continue
             unfinished = FOLDER / f'{name}.part'
             with requests.get(SOURCE + name, stream=True, timeout=30) as response, open(unfinished, 'wb') as file:
                 response.raise_for_status()

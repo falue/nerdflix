@@ -118,8 +118,8 @@
     };
   }
 
-  // One half-hour loop in parts, or only its beginning until the server has them
-  // (scripts/fireplace.py)
+  // One half-hour loop in parts: those the server has, or only the beginning of the
+  // first one (scripts/fireplace.py)
   async function loadFire() {
     return (await (await fetch('/api/fireplace')).json()).map((name) => `/static/video/${name}`);
   }
@@ -129,36 +129,45 @@
     root.querySelector('.stills-top').insertAdjacentHTML('afterbegin',
       `<button type="button" class="stills-nav-btn" data-action="sound" aria-label="Sound on / off"><img src="${ICONS}/speaker-xmark.svg" alt=""></button>`);
     // One plays on top while the other already loads the next part
-    const videos = [0, 1].map((i) => {
+    const videos = [0, 1].map(() => {
       const video = document.createElement('video');
       video.className = 'fireplace';
-      video.src = parts[i % parts.length];
       video.preload = 'auto';
       video.muted = true; // browsers block autoplay with sound
       video.playsInline = true;
+      video.addEventListener('timeupdate', () => {
+        if (!nextChosen && video === videos[0] && video.duration - video.currentTime < 20) chooseNext();
+      });
       video.addEventListener('ended', playNext);
       return video;
     });
     root.prepend(videos[1], videos[0]);
-    let part = 0;
+    let playing = parts[0];
+    let nextChosen = false;
+    videos[0].src = playing;
     play(videos[0]);
 
     function play(video) {
       video.play().catch((e) => console.warn('Fireplace failed to play:', e));
     }
 
-    async function playNext() {
-      videos.reverse();
+    // Shortly before the end, as the server may have more parts by then
+    async function chooseNext() {
+      nextChosen = true;
       const [current, next] = videos;
-      part = (part + 1) % parts.length;
-      play(current);
-      current.style.zIndex = 0;
-      next.style.zIndex = -1;
-      if (parts.length === 1) {
-        parts = await loadFire().catch(() => parts);
-        part = parts.length - 1; // the whole loop follows from its first part on
-      }
-      next.src = parts[(part + 1) % parts.length];
+      parts = await loadFire().catch(() => parts);
+      const index = parts.indexOf(playing);
+      playing = parts[(index + 1) % parts.length];
+      // Not in the list anymore: it was the beginning, the first part goes on where that ends
+      next.src = index < 0 ? `${playing}#t=${current.duration}` : playing;
+    }
+
+    function playNext() {
+      videos.reverse();
+      nextChosen = false;
+      play(videos[0]);
+      videos[0].style.zIndex = 0;
+      videos[1].style.zIndex = -1;
     }
 
     // Only allowed right after a click or key, so not when the idle timer opened it
