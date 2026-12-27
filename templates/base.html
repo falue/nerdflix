@@ -82,7 +82,6 @@
                             <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
                             <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
                             <button onclick="Screensaver.open()" class="settings-btn-action focusable">Screensaver</button>
-                            <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">Settings…</button>
 
                             <!-- debug actions -->
                             <hr>
@@ -97,7 +96,8 @@
                             </div>
 
                             <hr>
-                            <!-- library and server actions -->
+                            <!-- settings, library and server actions -->
+                            <button onclick="window.location.href='/settings.html'" class="settings-btn-action focusable">Settings…</button>
                             <button onclick="regenerateAll()" class="settings-btn-action focusable">Update library</button>
                             <button onclick="rebootSystem()" class="settings-btn-action focusable">Reboot System</button>
                             <button onclick="shutdownSystem()" class="settings-btn-action focusable">Shutdown System</button>
