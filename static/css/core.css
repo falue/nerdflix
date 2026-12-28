@@ -650,7 +650,7 @@ body:has(#watchlist-link.active) .take-along-all {
     pointer-events: none;
 }
 
-/* Naming conventions (macros.html): in the empty library and as a dialog */
+/* Naming conventions, a dialog (base.html) */
 .naming-help {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -717,15 +717,6 @@ body:has(#watchlist-link.active) .take-along-all {
     display: block;
     font-size: 13px;
     color: var(--text);
-}
-
-.empty-library .naming-help {
-    width: min(100%, 960px);
-    margin-top: 32px;
-}
-
-.empty-library .naming-help pre {
-    background: var(--surface);
 }
 
 .nf-modal.naming-dialog {  /* wins over .nf-modal below */

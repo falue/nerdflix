@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from 'macros.html' import naming_help %}
 
 {% block nav_search %}{% endblock %}  {# has its own search #}
 
@@ -128,7 +127,7 @@
         <p>Nothing here yet. Add the folders with your films and series, or connect their drive.</p>
         {% endfor %}
         <a href="/settings.html?setup=2" class="btn btn-primary focusable">Add {% if empty_sources %}another{% else %}a{% endif %} folder</a>
-        {{ naming_help() }}
+        <button type="button" class="btn focusable" onclick="document.getElementById('naming-dialog').showModal()">Naming conventions</button>
     </div>
     {% endif %}
     <div id="nothingFound" class="nothingFound muted">

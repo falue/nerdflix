@@ -129,9 +129,49 @@
         </div>
     </main>
 
-    {% from 'macros.html' import naming_help %}
+    {# How titles have to be named: the rules of scripts/crawler.py #}
     <dialog class="nf-modal naming-dialog" id="naming-dialog" closedby="any">
-        {{ naming_help() }}
+        <div class="naming-help">
+            <h3>Naming conventions</h3>
+            <div>
+                <h4>Films</h4>
+                <pre>Die Hard (1988)/
+   Die Hard.mkv</pre>
+                <p>A folder for each film, with its name and year. The video can have any name.</p>
+                <p>A film in two parts: Die Hard CD1.avi, Die Hard CD2.avi</p>
+                <ul>
+                    <li><code>Dune/</code> No year: can become another film of that name.</li>
+                    <li><code>Alien films/ Alien (1979).mkv, Aliens (1986).mkv</code> Several films in a folder become one.</li>
+                    <li><code>Action/ Die Hard (1988)/</code> Everything in Action becomes one film.</li>
+                    <li><code>Die Hard (1988).mkv</code> Without a folder it is not shown.</li>
+                </ul>
+            </div>
+            <div>
+                <h4>Series</h4>
+                <pre>The Simpsons (1989)/
+   Season 1/
+      The Simpsons S01E01.mkv
+      The Simpsons S01E02.mkv</pre>
+                <p>A folder for each series. With S01E01 in the file names it works without season folders too. 1x01 and 1.01 are fine as well.</p>
+                <ul>
+                    <li><code>The Simpsons 201.mkv</code> Not read as season 2, episode 1.</li>
+                    <li><code>Homer's Odyssey.mkv, Bart the General.mkv</code> No numbers: sorted by name, or taken for a film.</li>
+                </ul>
+            </div>
+            <div>
+                <h4>Extras</h4>
+                <pre>Die Hard (1988)/
+   Die Hard.mkv
+   Extras/
+      Making of.mkv</pre>
+                <p>In a folder named Extras, or with a word like trailer, interview or deleted scenes in the file name.</p>
+                <ul>
+                    <li><code>Die Hard (1988)/ Documentary.mkv</code> Without such a word, a longer video plays as part of the film.</li>
+                </ul>
+            </div>
+            <p>Films and series can share a folder: the episode numbers or season folders tell them apart.</p>
+            <p>Not shown: disc images (ISO), DVD folders (VIDEO_TS) and packed files (RAR, ZIP).</p>
+        </div>
         <button type="button" class="btn focusable" onclick="this.closest('dialog').close()">Close</button>
     </dialog>
 
