@@ -62,10 +62,10 @@ def milliseconds(times):
 
 
 class Onsets(unittest.TestCase):
-    """The rule: speech after half a second without (25 frames of 20 ms)."""
+    """The rule, with half a second without speech (25 frames of 20 ms)."""
 
-    def find(self, pattern, quiet=False):
-        return speech.onsets(speech.without_clicks([c == '#' for c in pattern], needed=6), quiet)
+    def find(self, pattern, quiet=False, pause=0.5, needed=6):
+        return speech.onsets(speech.without_clicks([c == '#' for c in pattern], needed), quiet, pause)
 
     def test_pause(self):
         self.assertEqual(self.find('#' * 20 + '.' * 25 + '#' * 20), [45])
@@ -78,6 +78,11 @@ class Onsets(unittest.TestCase):
     def test_click_is_no_speech_and_no_end_of_a_pause(self):
         self.assertEqual(self.find('.' * 30 + '##' + '.' * 30), [])
         self.assertEqual(self.find('.' * 15 + '##' + '.' * 15 + '#' * 20), [32])
+
+    def test_shortest_speech(self):
+        for length in (10, 15, 30, 31, 45):
+            for needed in (10, 30):
+                self.assertEqual(self.find('.' * 30 + '#' * length + '.' * 30, pause=0.06, needed=needed), [30] if length >= needed else [])
 
     def test_nothing(self):
         self.assertEqual(self.find(''), [])
@@ -133,7 +138,7 @@ class Api(unittest.TestCase):
         self.assertEqual(self.get(start=DURATION + 10, end=DURATION + 20).json, [])
 
     def test_pieces_give_the_same_as_the_whole(self):
-        """Pauses across the edges of the ranges are not lost."""
+        """It does not matter in which ranges the player asks."""
         same = total = 0
         for start in range(600, int(DURATION) - 60, 1200):
             whole = speech.starts(FILM, start, start + 60)
@@ -141,7 +146,7 @@ class Api(unittest.TestCase):
             same += sum(any(abs(t - p) < 0.1 for p in pieces) for t in whole)
             total += max(len(whole), len(pieces))
         print(f'\n   in 10 s pieces: {same} of {total} starts the same as in 60 s ones')
-        self.assertGreater(same, 0.8 * total)
+        self.assertGreater(same, 0.95 * total)
 
 
 class Accuracy(unittest.TestCase):
@@ -299,7 +304,7 @@ class Player(unittest.TestCase):
 
     def expected(self, starts, before, seconds):
         if seconds > 0:
-            target = min((t for t in starts if before + 0.1 < t <= before + seconds), default=None)
+            target = min((t for t in starts if before + 1 <= t <= before + seconds), default=None)
         else:
             target = max((t for t in starts if before + seconds <= t < before + seconds / 3), default=None)
         return before + seconds if target is None else target - 0.05

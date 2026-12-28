@@ -187,6 +187,13 @@ To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actio
 
 The Mac app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`). On Windows and Linux everything is in one folder.
 
+## Tuning the jump to speech
+For developers: a page that shows where the short seek lands in five minutes of any film, with the speech, the subtitles and the values of the detection to play with. In a venv with `requirements.txt` installed:
+```
+python tests/speech_timeline.py
+```
+The values that work best belong into `starts()` in `scripts/speech.py`. `tests/speech_test.py <film>` tests the rest.
+
 ## Homepage
 `homepage/` is [nerdflixtv.com](https://nerdflixtv.com): plain HTML and CSS without a build step, and a small script that offers the download for the visitor's system. Upload its contents to the top folder of the web server. Its folder `fireplace/` holds the four videos that `scripts/fireplace.py` downloads; they are too big for the repository and git-ignored. The pictures show a demo library of public-domain and Blender films, and a few famously bad ones on the wheel.
 
