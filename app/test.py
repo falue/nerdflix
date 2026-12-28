@@ -155,6 +155,14 @@ check('a folder with several films', split.get('leftovers') == ['sub/note.txt'],
 put(f'{PAGES}/api/split-folder', {'path': str(several), 'leftovers': {'sub/note.txt': 'trash'}}, 'POST')
 check('it is split', (FILMS / 'Movies' / 'Alpha (1961)' / 'Alpha (1961).mkv').exists() and not several.exists())
 
+# A folder with films and series
+film(FILMS / 'Both' / 'Gamma (1963)' / 'gamma.mkv', '-c:v', 'libx264', '-c:a', 'aac', seconds=5)
+film(FILMS / 'Both' / 'Delta (2003)' / 'Season 1' / 'one.mkv', '-c:v', 'libx264', '-c:a', 'aac', seconds=5)
+put(f'{PAGES}/api/sources', [{'path': str(FILMS / 'Movies'), 'kind': 'movies'}, {'path': str(FILMS / 'Series'), 'kind': 'series'},
+                             {'path': str(FILMS / 'Both'), 'kind': 'mixed'}])
+check('films and series in one folder', until(lambda: get(f'{PAGES}/media/movies/{quote("Gamma (1963)")}/index.html').ok
+                                              and get(f'{PAGES}/media/series/{quote("Delta (2003)")}/s1e1.html').ok))
+
 # Restarting and stopping
 before = {p.pid for p in service._processes()}
 put(f'{PAGES}/api/reboot', {}, 'POST')

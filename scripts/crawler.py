@@ -19,6 +19,7 @@ from dataclasses import dataclass, asdict
 from datetime import datetime
 
 from scripts import sources
+from scripts.metadata import is_our_nfo
 from scripts.store import get_store
 
 @dataclass
@@ -53,7 +54,7 @@ class MediaItem:
 EXTRAS = re.compile(r'(?:^|[^a-z0-9])(?:samples?|extras?|featurettes?|bonus|trailers?|teasers?|interviews?|bloopers?|outtakes?'
                     r'|deleted[\W_]*scenes?|behind[\W_]*the[\W_]*scenes|making[\W_]*of|animatics?|promos?|tv[\W_]*spots?)(?:$|[^a-z0-9])', re.I)
 EXTRA_SIZE = 0.1  # a movie's video under this share of its largest one is an extra (samples, featurettes)
-SEASON_DIR = re.compile(r'(?:^|[^a-z0-9])(?:season|series|staffel|s)[\s._-]*(\d{1,2})(?:$|[^0-9])', re.I)
+SEASON_DIR = re.compile(r'(?:^|[^a-z0-9\'’])(?:season|series|staffel|s)[\s._-]*(\d{1,2})(?:$|[^0-9])', re.I)
 EPISODE_NUMBER = re.compile(r'(?:^|[^a-z0-9])(?:episode|ep)[\s._-]*(\d{1,3})(?:$|[^0-9])', re.I)
 SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
 # Disc structures (a movie in many pieces next to menus): not read yet, the files inside are skipped
@@ -278,7 +279,8 @@ class MediaCrawler:
 
     def classify(self, directory: Path, video_files: List[VideoFile], kind: Optional[str] = None) -> Tuple[str, Optional[int], bool, List[Tuple[str, Optional[int]]]]:
         """Sets each video's extra/season/episode; returns (title, year, is_series, TMDB search titles).
-        kind: 'movies' or 'series', by default the kind of the folder's source.
+        kind: one of sources.SOURCE_KINDS, by default that of the folder's source; in a mixed one,
+        looks_like_series decides.
         Title and year come from the folder name, the year from the main video if the folder has none.
         Movies: the largest video is the movie; samples, featurettes etc. (by name or size) are extras.
         Series: episodes are found by S01E01 / 1x01 / 1.01 / "Season 1 Episode 2" in the file name, or by a
@@ -292,7 +294,11 @@ class MediaCrawler:
             v.extra = v is not largest and not PARTS.search(v.filename) and bool(
                 EXTRAS.search(str(relative[id(v)].with_suffix(''))) or v.size < EXTRA_SIZE * largest.size)
         mains = [v for v in video_files if not v.extra]
-        is_series = (kind or sources.kind_of(directory)) == 'series' or any(parsed[id(v)][2] for v in mains)
+        source_kind = kind or sources.locate(directory)[0].kind
+        is_series = source_kind == 'series' or any(parsed[id(v)][2] for v in mains) or (
+            source_kind == sources.MIXED and self.looks_like_series(directory, mains))
+        if not kind:
+            sources.set_title_kind(directory, 'series' if is_series else 'movies')
 
         if is_series:
             self._number_episodes(video_files, parsed, relative)
@@ -318,6 +324,21 @@ class MediaCrawler:
         candidates = [(title, year), (file_title, file_year or year), *variants] + ([(title, None)] if is_series else [])
         search_titles = list(dict.fromkeys(t for t in candidates if t[0]))
         return title, year, is_series, search_titles
+
+    def looks_like_series(self, directory: Path, mains: List[VideoFile]) -> bool:
+        """For titles in a mixed source without S01E01 or 1x01: another program's tvshow.nfo, a season
+        folder, or several videos, not each with a year of its own, that are all numbered ("Show 1.01",
+        "Episode 3", "01 - Pilot") or whose title folder names a season."""
+        nfo = directory / 'tvshow.nfo'
+        if nfo.exists() and not is_our_nfo(nfo.read_text(encoding='utf-8', errors='replace')):
+            return True
+        if any(SEASON_DIR.search(folder) for v in mains for folder in Path(v.path).relative_to(directory).parts[:-1]):
+            return True
+        stems = [Path(v.path).stem for v in mains]
+        if len(stems) < 2 or all(self.parse_name(stem)[1] for stem in stems):
+            return False
+        return bool(SEASON_DIR.search(directory.name)) or all(
+            SEASON_DOT_EPISODE.search(stem) or EPISODE_NUMBER.search(stem) or TRACK_NUMBER.match(f'{stem} ') for stem in stems)
 
     def split_plan(self, directory: Path, video_files: List[VideoFile]) -> Optional[Dict[str, List[Path]]]:
         """Several films in one movie folder ("Indiana Jones Series" with "01 Raiders of the Lost Ark

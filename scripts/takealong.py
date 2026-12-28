@@ -35,7 +35,7 @@ def candidates(kind: str) -> List[sources.Source]:
     """Where Take along can copy `kind` to without a setting: the sources on Nerdflix's own
     drive. The internal folder only counts when it has titles or is the only one."""
     home = _device(sources.BASE_DIR)
-    custom = [s for s in sources.all_sources() if s.kind == kind and not sources.is_internal(s.id)
+    custom = [s for s in sources.all_sources() if kind in s.kinds and not sources.is_internal(s.id)
               and sources.is_available(s) and _device(s.path) == home]
     internal = sources.internal(kind)
     if not custom or any(p.is_dir() and not p.name.startswith('.') for p in Path(internal.path).glob('*')):
@@ -45,7 +45,7 @@ def candidates(kind: str) -> List[sources.Source]:
 
 def destination(kind: str, settings: Dict) -> Optional[sources.Source]:
     """The source chosen in the settings, else the only candidate; None: several, to be asked."""
-    chosen = next((s for s in sources.all_sources() if s.id == settings[f'take_along_{kind}'] and s.kind == kind), None)
+    chosen = next((s for s in sources.all_sources() if s.id == settings[f'take_along_{kind}'] and kind in s.kinds), None)
     if chosen:
         return chosen
     found = candidates(kind)
@@ -104,7 +104,8 @@ class TakeAlong:
             if card is None:
                 continue
             try:
-                target = destination('series' if kind == 'series' else 'movies', self.settings)
+                folder_kind = 'series' if kind == 'series' else 'movies'
+                target = destination(folder_kind, self.settings)
                 if target is None:
                     raise OSError('choose where to copy to in the settings')
                 drive = sources.place(target.path).split('/')[0]
@@ -115,8 +116,11 @@ class TakeAlong:
                     self.status('idling', {'message': f"{card['title']} is on {drive} already"})
                     continue
                 new = not folder.exists()
+                if not new and sources.is_mixed(folder) and sources.kind_of(folder) != folder_kind:
+                    raise OSError(f'{folder} is another title')
                 self._copy(card['title'], target, drive, folder, files)
                 if new:
+                    sources.set_title_kind(folder, folder_kind)
                     get_store().update_state(folder, taken_along=sources.virtual(folder))
             except Exception as e:  # unreachable drive, full disk, ...: the next job still runs
                 self.status('error', {'message': f"Taking along {card['title']} failed: {e}", 'showNotification': True})

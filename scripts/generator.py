@@ -1786,7 +1786,7 @@ class HTMLGenerator:
             query='',
             # Where titles can be put, while there are none
             empty_sources=[] if items else [{'id': s.id, 'kind': s.kind, 'path': s.real, 'available': sources.is_available(s)}
-                                            for s in sources.existing_sources() if s.kind == context.get('page_type', s.kind)],
+                                            for s in sources.existing_sources() if context.get('page_type', s.kinds[0]) in s.kinds],
             page_title={'movie': 'Movies', 'series': 'TV Series'}.get(page_type, 'Media Library'),
             version=version,
             **context,

@@ -650,6 +650,79 @@ body:has(#watchlist-link.active) .take-along-all {
     pointer-events: none;
 }
 
+/* How to name films and series (macros.html): in the empty library and as a dialog */
+.naming-help {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 24px 32px;
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: left;
+    color: var(--text-3);
+}
+
+.naming-help > p {
+    grid-column: 1 / -1;
+}
+
+.naming-help > p + p {
+    margin-top: -16px;
+}
+
+.naming-help h4 {
+    font-size: 15px;
+    color: var(--text);
+}
+
+.naming-help pre {
+    margin: 8px 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--bg);
+    font-size: 13px;
+    overflow-x: auto;
+}
+
+.empty-library .naming-help {
+    width: min(100%, 960px);
+    margin-top: 32px;
+}
+
+.empty-library .naming-help pre {
+    background: var(--surface);
+}
+
+.naming-dialog {
+    width: min(900px, 90vw);
+    margin: auto;
+    transform: none;
+    color: inherit;
+}
+
+.naming-dialog::backdrop {
+    background: rgba(0, 0, 0, .7);
+}
+
+.naming-dialog .btn {
+    display: block;
+    margin: 24px 0 0 auto;
+}
+
+.link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.link-button:is(:hover, :focus) {
+    color: var(--text-strong);
+}
+
 .no-key {
     padding-top: 16px;
     font-size: 14px;

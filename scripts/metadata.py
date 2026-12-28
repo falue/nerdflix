@@ -398,9 +398,13 @@ class MetadataManager:
         """(path, root element) of a title folder's NFOs, the one that counts first: tvshow.nfo,
         a movie's "<video>.nfo" (Kodi, Jellyfin), movie.nfo (Nerdflix makes this one)."""
         media_dir = Path(media_dir)
-        others = [] if sources.kind_of(media_dir) == 'series' else sorted(
+        series = sources.kind_of(media_dir) == 'series'
+        others = [] if series else sorted(
             p for p in media_dir.glob('*.nfo') if p.name not in ('tvshow.nfo', 'movie.nfo'))
-        found = [(path, read_nfo(path)) for path in (media_dir / 'tvshow.nfo', *others, media_dir / 'movie.nfo')]
+        paths = [media_dir / 'tvshow.nfo', *others, media_dir / 'movie.nfo']
+        if sources.is_mixed(media_dir):  # not one from when the source had another type
+            paths = paths[:1] if series else paths[1:]
+        found = [(path, read_nfo(path)) for path in paths]
         return [(path, root) for path, root in found
                 if root is not None and root.tag == ('tvshow' if path.name == 'tvshow.nfo' else 'movie')]
 

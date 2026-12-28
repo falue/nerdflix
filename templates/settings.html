@@ -405,7 +405,7 @@
                 <div data-setup="2" class="setting-row setting-row-stack">
                     <div class="setting-text">
                         <span class="setting-label">Media sources</span>
-                        <small class="setting-help">Folders with one subfolder per movie or series. Unreachable ones (unplugged drive, offline NAS) are hidden until they are back.</small>
+                        <small class="setting-help">Folders with one subfolder per movie or series. <button type="button" class="link-button focusable" onclick="document.getElementById('naming-dialog').showModal()">How to name them</button>. Unreachable ones (unplugged drive, offline NAS) are hidden until they are back.</small>
                     </div>
                     <div id="sources-list" class="sources-list"></div>
                     <p id="libraryStatus" class="library-status" hidden></p>
@@ -415,6 +415,7 @@
                             <option value="" disabled selected>Type…</option>
                             <option value="movies">Movies</option>
                             <option value="series">Series</option>
+                            <option value="mixed">Movies &amp; series</option>
                         </select>
                         <button type="button" id="addSourceBtn" class="btn btn-primary focusable" disabled>Check &amp; add</button>
                         <button type="button" id="internalSourcesBtn" class="btn focusable" onclick="useInternalSources()" title="Creates {{ internal_root }}/movies and {{ internal_root }}/series" hidden>Use the Nerdflix folder</button>
@@ -1439,7 +1440,8 @@
                 status.style.color = src.available ? '#4caf50' : '#888';
                 const label = document.createElement('span');
                 label.style.flex = '1';
-                label.textContent = `${src.name} (${src.kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
+                const kind = document.querySelector(`#newSourceKind option[value="${src.kind}"]`).textContent;
+                label.textContent = `${src.name} (${kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
                 const check = document.createElement('button');
                 check.className = 'btn btn-secondary focusable';
                 check.textContent = 'Check';

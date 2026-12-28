@@ -337,7 +337,7 @@ class MediaLibraryApp:
             {checked, total} per video, then the report. Optional: entry=<subfolder> (repeated)
             to check only those, health=1 for the health check."""
             kind = request.args.get('kind')
-            if kind not in sources.KINDS:
+            if kind not in sources.SOURCE_KINDS:
                 abort(400)
             events = preflight.check(request.args['path'], kind, self.crawler,
                                      entries=set(request.args.getlist('entry')) or None,
@@ -544,7 +544,7 @@ class MediaLibraryApp:
             existing = [s for s in sources.all_sources() if not sources.is_internal(s.id) or os.path.lexists(s.path)]
             return jsonify({kind: {'chosen': self.generator.store.settings[f'take_along_{kind}'],
                                    'auto': take_along_folders(candidates(kind)),
-                                   'folders': take_along_folders(s for s in existing if s.kind == kind)}
+                                   'folders': take_along_folders(s for s in existing if kind in s.kinds)}
                             for kind in sources.KINDS})
 
         @self.app.route('/api/take-along', methods=['POST'])

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Media sources: folders that hold movies or series (one title per subfolder).
+Media sources: folders that hold movies, series or both (one title per subfolder).
 
 Defined in user/sources.json; without it the two folders next to the script,
 ./media/movies and ./media/series (downloaded app: in ~/Movies/Nerdflix or ~/Videos/Nerdflix). More can live anywhere (home folder, USB
@@ -30,6 +30,8 @@ from scripts.files import read_text, write_text
 BASE_DIR = Path(__file__).resolve().parent.parent
 SOURCES_FILE = BASE_DIR / 'user' / 'sources.json'
 KINDS = ('movies', 'series')
+MIXED = 'mixed'  # a source with both: the scan finds out what each title is (MediaCrawler.classify)
+SOURCE_KINDS = (*KINDS, MIXED)
 # The downloaded Nerdflix (app/build.sh) lives in a hidden folder: no place for films
 VIDEOS = Path.home() / ('Movies' if sys.platform == 'darwin' else 'Videos')
 INTERNAL_ROOT = str(VIDEOS / 'Nerdflix') if (BASE_DIR / 'version.json').exists() else './media'
@@ -47,7 +49,12 @@ class Source:
     id: str
     name: str
     path: Path   # as configured; relative paths are relative to the project folder
-    kind: str    # 'movies' or 'series'
+    kind: str    # one of SOURCE_KINDS
+
+    @property
+    def kinds(self) -> Tuple[str, ...]:
+        """What its titles can be."""
+        return KINDS if self.kind == MIXED else (self.kind,)
 
     @property
     def real(self) -> str:
@@ -114,8 +121,8 @@ def save(entries: List[dict]) -> List[Source]:
     for entry in entries:
         path = str(entry.get('path') or '').strip()
         kind = entry.get('kind')
-        if not path or kind not in KINDS:
-            raise ValueError(f'each source needs a path and a kind ({" or ".join(KINDS)})')
+        if not path or kind not in SOURCE_KINDS:
+            raise ValueError(f'each source needs a path and a kind ({" or ".join(SOURCE_KINDS)})')
         folder = Path(os.path.expanduser(path))
         # A default folder keeps its default id (its URLs and store data use it)
         default = next((d for d in DEFAULT_SOURCES if _is_default(d['id'], path)), None)
@@ -222,7 +229,27 @@ def place(path: str) -> str:
     return '/'.join([drive, *(['…'] if len(inside) > 1 else []), *inside[-1:]])
 
 
+_title_kinds = {}  # (source id, title folder) in mixed sources -> 'movies' or 'series'
+
+
+def set_title_kind(media_dir, kind: str) -> None:
+    """What a title in a mixed source is; before anything else uses the title."""
+    source, rel = locate(media_dir)
+    if source.kind == MIXED:
+        _title_kinds[source.id, rel.parts[:1]] = kind
+
+
+def title_kind(source: Source, rel: Path) -> str:
+    """'movies' or 'series' for a path in a source (see locate)."""
+    return _title_kinds.get((source.id, rel.parts[:1]), 'movies') if source.kind == MIXED else source.kind
+
+
 def kind_of(media_dir) -> Optional[str]:
-    """'movies' or 'series' for a title folder (or anything inside a source)."""
+    """'movies' or 'series' for a title folder (or anything inside one)."""
     found = locate(media_dir)
-    return found[0].kind if found else None
+    return title_kind(*found) if found else None
+
+
+def is_mixed(media_dir) -> bool:
+    found = locate(media_dir)
+    return bool(found) and found[0].kind == MIXED

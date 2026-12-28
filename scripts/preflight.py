@@ -3,7 +3,7 @@
 Preflight: what the library scan (scripts/crawler.py) will make of a folder
 before it is added as a media source. Read-only.
 
-    python -m scripts.preflight movies /Volumes/Drive/Movies [more folders] [--no-probe] [--health]
+    python -m scripts.preflight movies|series|mixed /Volumes/Drive/Movies [more folders] [--no-probe] [--health]
 
 Every video is opened with ffprobe to find damaged files (about a minute per
 1000 videos on a USB drive); --no-probe skips that. --health also reads every
@@ -38,6 +38,8 @@ GROUPS = {
     'copying': ('warn', 'Still being copied or downloaded', 'Added once the copy is finished; not checked yet.'),
     'collection': ('warn', 'Several movies in one folder', 'Shown as one title that plays them one after another. '
                    'To list them separately, give each movie its own folder named "Title (Year)" ("Split into folders" does that).'),
+    'unclear': ('warn', 'Several films, or a series?', 'Shown as one film that plays them one after another. For a series, '
+                'name the files like "Show S01E01". Several films each need their own folder named "Title (Year)".'),
     'as_series': ('warn', 'Will be added as a series', 'The file names have episode numbers (S01E01, 1x01). '
                   'If it is a movie, remove them from the file names.'),
     'no_episodes': ('warn', 'No episode numbers in the file names', 'Episodes are numbered in file name order. '
@@ -50,10 +52,12 @@ GROUPS = {
     'codecs': ('info', 'Video codecs (anything but h264 is converted while playing)', None),
 }
 
+NAMING = {'not_added', 'collection', 'unclear', 'as_series', 'no_episodes'}  # the page offers the naming help
+
 
 def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=None, health: bool = False):
     """Yields {checked, total} after each video opened with ffprobe, then the report:
-    {path, kind, titles, videos, health, groups: [{level, label, solution, items: [{text, paths}]}]};
+    {path, kind, titles, videos, health, groups: [{level, label, solution, naming, items: [{text, paths}]}]};
     `paths`: the folders or files an item is about. `entries`: only these subfolder names;
     `health`: also read and sample every video (see _video_health)."""
     root = Path(os.path.expanduser(str(folder)))
@@ -61,7 +65,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
 
     def report(key, text, *paths, **more):
         found[key].append({'text': text, 'paths': [str(p) for p in paths], **more})
-    titles, videos, names = 0, [], defaultdict(list)  # names: normalized title -> [(folder, year)]
+    titles, videos, names = 0, [], defaultdict(list)  # names: (series?, normalized title) -> [(folder, year)]
 
     for entry in sorted(root.iterdir()):
         name = entry.name
@@ -81,14 +85,14 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
         titles += 1
         videos += [Path(v.path) for v in video_files]
         title, year, is_series, _ = crawler.classify(entry, video_files, kind)
-        names[re.sub(r'[^a-z0-9]', '', title.lower())].append((name, year))
-        if kind == 'movies':
+        names[is_series, re.sub(r'[^a-z0-9]', '', title.lower())].append((name, year))
+        if kind == 'movies' or not is_series:
             mains = [v for v in video_files if not v.extra]
             if is_series:
                 report('as_series', name, entry)
             elif len(mains) > 1 and not all(PARTS.search(v.filename) for v in mains):
                 # split: the folders "Split into folders" makes (MediaCrawler.split_folder)
-                report('collection', f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})', entry,
+                report('collection' if kind == 'movies' else 'unclear', f'{name}  ({len(mains)}: {", ".join(v.filename for v in mains)})', entry,
                        split=list(crawler.split_plan(entry, video_files) or []))
         elif not any(crawler.parse_filename(v.filename)[2] or SEASON_DOT_EPISODE.search(Path(v.filename).stem)
                      or EPISODE_NUMBER.search(v.filename) for v in video_files):
@@ -106,7 +110,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
             continue
         if sources.is_inside(real, source.real) or sources.is_inside(source.real, real):
             report('in_library', f'The whole folder overlaps the source "{source.name}" ({source.path})', root, source.path)
-        elif source.kind == kind and sources.is_available(source):
+        elif (source.kind == kind or sources.MIXED in (source.kind, kind)) and sources.is_available(source):
             for name in sorted(folder_names & {p.name for p in Path(source.path).iterdir() if p.is_dir()}):
                 report('in_library', f'{name}  (also in "{source.name}")', root / name, Path(source.path) / name)
 
@@ -137,7 +141,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
 
     yield {
         'path': str(root), 'kind': kind, 'titles': titles, 'videos': len(videos), 'health': probe and health,
-        'groups': [{'level': level, 'label': label, 'solution': solution, 'items': found[key]}
+        'groups': [{'level': level, 'label': label, 'solution': solution, 'naming': key in NAMING, 'items': found[key]}
                    for key, (level, label, solution) in GROUPS.items() if found[key]],
     }
 
@@ -197,7 +201,7 @@ def _video_codec(path: Path):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Check folders before adding them as media sources.')
-    parser.add_argument('kind', choices=sources.KINDS)
+    parser.add_argument('kind', choices=sources.SOURCE_KINDS)
     parser.add_argument('folders', nargs='+')
     parser.add_argument('--no-probe', action='store_true', help='do not open every video with ffprobe')
     parser.add_argument('--health', action='store_true', help='also read every video and decode a few pictures')

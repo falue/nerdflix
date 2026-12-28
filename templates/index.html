@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from 'macros.html' import naming_help %}
 
 {% block nav_search %}{% endblock %}  {# has its own search #}
 
@@ -118,7 +119,7 @@
     </div>
     {% else %}
     <div class="empty-library muted">
-        {% for kind, titles in [('movies', 'films'), ('series', 'series')] if empty_sources|selectattr('kind', 'equalto', kind)|first %}
+        {% for kind, titles in [('movies', 'films'), ('series', 'series'), ('mixed', 'films and series')] if empty_sources|selectattr('kind', 'equalto', kind)|first %}
         <p>Put {{titles}} in</p>
         {% for source in empty_sources if source.kind == kind %}
         <button type="button" class="btn focusable" title="Open this folder" onclick='openSource({{source.id|tojson}})'{% if not source.available %} disabled{% endif %}>{{source.path}}{% if not source.available %} (not connected){% endif %}</button>
@@ -126,8 +127,8 @@
         {% else %}
         <p>Nothing here yet. Add the folders with your films and series, or connect their drive.</p>
         {% endfor %}
-        {% if empty_sources %}<p>Each title in a folder of its own.</p>{% endif %}
         <a href="/settings.html?setup=2" class="btn btn-primary focusable">Add {% if empty_sources %}another{% else %}a{% endif %} folder</a>
+        {{ naming_help() }}
     </div>
     {% endif %}
     <div id="nothingFound" class="nothingFound muted">

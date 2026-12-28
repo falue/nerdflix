@@ -92,12 +92,12 @@ class TitleStore:
         found = sources.locate(media_dir)
         if found is None:
             raise ValueError(f'not in a media source: {media_dir}')
-        return self.root / found[0].kind / found[1]
+        return self.root / sources.title_kind(*found) / found[1]
 
     def migrate_layout(self):
         """Old layout <source id>/<title folder> into <kind>/<title folder>. Folders of
         sources removed before are left (their kind is unknown)."""
-        kinds = {source.id: source.kind for source in sources.all_sources()}
+        kinds = {source.id: source.kind for source in sources.all_sources() if source.kind != sources.MIXED}
         for old in list(self.root.glob('*/')):
             if old.name not in sources.KINDS and old.name in kinds:
                 for folder in old.iterdir():
