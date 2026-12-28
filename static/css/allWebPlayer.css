@@ -84,15 +84,20 @@ video.allWebPlayer.has-aspect-ratio {
     pointer-events: none;
 }
 .allWebPlayer-container.loading:before {
-    animation: spin 1s ease-in-out infinite;
+    animation: spin 1s ease-in-out infinite, spinnerAppear .3s 1s backwards;
     /* https://angel-rs.github.io/css-color-filter-generator/ */
     filter: blur(10px) brightness(0) saturate(100%) invert(29%) sepia(29%) saturate(1740%) hue-rotate(320deg) brightness(118%) contrast(87%);
 }
 .allWebPlayer-container.loading:after {
     z-index: 11;
-    animation: spinBackwards 1666ms ease-in-out infinite;
+    animation: spinBackwards 1666ms ease-in-out infinite, spinnerAppear .3s 1s backwards;
     /* https://angel-rs.github.io/css-color-filter-generator/ */
     filter: blur(10px) brightness(0) saturate(100%) invert(47%) sepia(62%) saturate(2721%) hue-rotate(184deg) brightness(100%) contrast(91%);
+}
+
+/* Only after a second: not for a short wait */
+@keyframes spinnerAppear {
+    from { opacity: 0; }
 }
 
 @keyframes spin {
