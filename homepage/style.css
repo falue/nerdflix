@@ -141,6 +141,7 @@ kbd { bottom: -1rem; padding: .1rem .7rem; background: var(--bg); border: 1px so
 
 .devices { padding-top: var(--gap); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
 .switch { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
+.switch h2 { order: 1; }  /* on the right */
 .switch .lead { margin-top: .4rem; }
 .switch p:last-child { margin-top: 1rem; color: var(--muted); max-width: 38em; }
 .devices img { width: min(100%, 20rem); justify-self: center; border: 1px solid var(--line); border-radius: 28px; }
@@ -185,6 +186,7 @@ footer p { max-width: 52em; }
   .scene { background-position: right top; background-size: max(100%, 40rem) auto; }
   .offline { background-image: linear-gradient(#0f0f0f00 14rem, #0f0f0f 28rem), url(images/metropolis.webp); background-position: top; background-size: auto, max(100%, 40rem) auto; }
   .scene .wrap { padding-block: max(24rem, 58vw) 4rem; }
+  .switch h2 { order: 0; }
   .files, .speech, .tools, .devices, .switch, .install .wrap, .systems { grid-template-columns: 1fr; }
   .systems .needs { min-height: 0; }
   .formats { grid-column: 1; }
