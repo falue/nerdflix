@@ -118,8 +118,16 @@
     </div>
     {% else %}
     <div class="empty-library muted">
+        {% for kind, titles in [('movies', 'films'), ('series', 'series')] if empty_sources|selectattr('kind', 'equalto', kind)|first %}
+        <p>Put {{titles}} in</p>
+        {% for source in empty_sources if source.kind == kind %}
+        <button type="button" class="btn focusable" title="Open this folder" onclick='openSource({{source.id|tojson}})'{% if not source.available %} disabled{% endif %}>{{source.path}}{% if not source.available %} (not connected){% endif %}</button>
+        {% endfor %}
+        {% else %}
         <p>Nothing here yet. Add the folders with your films and series, or connect their drive.</p>
-        <a href="/settings.html?setup=2" class="btn btn-primary focusable">Add a folder</a>
+        {% endfor %}
+        {% if empty_sources %}<p>Each title in a folder of its own.</p>{% endif %}
+        <a href="/settings.html?setup=2" class="btn btn-primary focusable">Add {% if empty_sources %}another{% else %}a{% endif %} folder</a>
     </div>
     {% endif %}
     <div id="nothingFound" class="nothingFound muted">

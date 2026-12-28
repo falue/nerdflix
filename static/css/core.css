@@ -637,6 +637,19 @@ body:has(#watchlist-link.active) .take-along-all {
     text-align: center;
 }
 
+.empty-library .btn {
+    max-width: 100%;
+    height: auto;
+    min-height: 46px;
+    padding-block: 10px;
+    overflow-wrap: anywhere;
+}
+
+.empty-library .btn:disabled {
+    opacity: .45;
+    pointer-events: none;
+}
+
 .no-key {
     padding-top: 16px;
     font-size: 14px;

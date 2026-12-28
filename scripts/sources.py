@@ -80,6 +80,11 @@ def all_sources() -> List[Source]:
         return list(_cache['sources'])
 
 
+def existing_sources() -> List[Source]:
+    """All sources, the internal folders only once they exist."""
+    return [s for s in all_sources() if not is_internal(s.id) or os.path.lexists(s.path)]
+
+
 def internal(kind: str) -> Source:
     """The default folder of `kind` (DEFAULT_SOURCES)."""
     return next(s for s in all_sources() if s.id == kind)

@@ -768,6 +768,13 @@ if (document.readyState === 'loading') {
     _startApp();
 }
 
+// Library without titles: opens a folder to put them in
+async function openSource(id) {
+    const res = await fetch(`/api/sources/${encodeURIComponent(id)}/open`, { method: 'POST' });
+    if (res.status === 403) showNotification('This folder is on the computer Nerdflix runs on, open it there');
+    else if (!res.ok) showNotification('This folder is not there', 'error');
+}
+
 // Show notification function
 function showNotification(message, type = 'info') {
     const notification = document.createElement('div');

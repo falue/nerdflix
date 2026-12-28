@@ -14,7 +14,7 @@ PROMPT = 'Add a media source to Nerdflix'
 
 
 def open_file(path: Path):
-    """In the program for this kind of file."""
+    """In the program for this kind of file; folders in the Finder, the Explorer or the file manager."""
     if WINDOWS:
         os.startfile(path)
     else:

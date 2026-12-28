@@ -213,18 +213,29 @@ class MediaLibraryApp:
 
         @self.app.route('/api/sources', methods=['GET'])
         def get_sources():
-            """The internal folders only once they exist."""
             return jsonify([
                 {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind,
                  'available': sources.is_available(src), 'internal': sources.is_internal(src.id)}
-                for src in sources.all_sources() if not sources.is_internal(src.id) or os.path.lexists(src.path)
+                for src in sources.existing_sources()
             ])
 
         @self.app.route('/api/sources/internal', methods=['POST'])
         def create_internal_sources():
             sources.create_internal()
             self.watcher.refresh_sources()
+            threading.Thread(target=self.regenerate_all, daemon=True).start()
             return get_sources()
+
+        @self.app.route('/api/sources/<source_id>/open', methods=['POST'])
+        def open_source(source_id):
+            """Opens the folder in the Finder, the Explorer or the file manager of this computer."""
+            if not (desktop.AVAILABLE and self._browser_here()):
+                abort(403)
+            source = next((s for s in sources.existing_sources() if s.id == source_id and sources.is_available(s)), None)
+            if source is None:
+                abort(404)
+            desktop.open_file(Path(source.real))
+            return jsonify({'ok': True})
 
         @self.app.route('/api/library-settings', methods=['GET'])
         def get_library_settings():
