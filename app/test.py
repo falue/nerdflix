@@ -163,8 +163,8 @@ put(f'{PAGES}/api/sources', [{'path': str(FILMS / 'Movies'), 'kind': 'movies'}, 
 check('films and series in one folder', until(lambda: get(f'{PAGES}/media/movies/{quote("Gamma (1963)")}/index.html').ok
                                               and get(f'{PAGES}/media/series/{quote("Delta (2003)")}/s1e1.html').ok))
 
-put(f'{PAGES}/api/sources/ignore', {'folder': f'{ids["movies"]}/Old One (1950)'}, 'POST')
-check('an ignored folder', 'Old One' not in titles() and 'Fünf' in titles())
+put(f'{PAGES}/api/sources/ignore', {'folder': f'{ids["movies"]}/New One (2005)'}, 'POST')
+check('an ignored folder', 'New One' not in titles() and 'Old One' in titles())
 
 # Restarting and stopping
 before = {p.pid for p in service._processes()}
@@ -172,7 +172,7 @@ put(f'{PAGES}/api/reboot', {}, 'POST')
 check('restart', until(lambda: not before & {p.pid for p in service._processes()} and get(f'{PAGES}/api/build-status').json()['ready']),
       f'{before} {service._processes()}')
 check('progress is kept', get(f'{MEDIA}/user/Änna/settings/media_progress').json() == progress)
-check('films are kept', 'Old One' in titles())
+check('films are kept, the ignored folder stays out', 'Old One' in titles() and 'New One' not in titles())
 get(segments(avi, 'three')[0])
 put(f'{PAGES}/api/shutdown', {}, 'POST')
 check('shutdown', until(lambda: not service._processes() and not service.answers(6373)), service._processes())
