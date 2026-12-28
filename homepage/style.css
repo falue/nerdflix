@@ -55,14 +55,14 @@ fieldset label:has(:checked) { background: var(--text); border-color: var(--text
 fieldset label:has(:checked)::before { content: "✓"; margin-right: .5em; font-weight: 700; }
 fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 fieldset input { position: absolute; opacity: 0; pointer-events: none; }
-.posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem clamp(1rem, 2.5vw, 2rem); }
+.posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2rem clamp(1rem, 2.2vw, 1.75rem); }
 /* The captions of the library in Nerdflix, in its proportions (13 px below a poster 200 px wide) */
-.posters li { font-size: clamp(.8125rem, 1.45vw, 1.125rem); }
+.posters li { font-size: clamp(.8125rem, 1.1vw, .9375rem); }
 .posters img { width: 100%; border-radius: .46em; }
 .posters h3 { margin-top: 1.55em; font-size: 1.154em; font-weight: 600; line-height: 1.3; color: #f2f0ea; }
 .posters p { display: none; margin-top: .23em; line-height: 1.4; color: #b7b5ae; }
 .posters .year { display: block; line-height: 1.6; color: #8d8b85; }
-.posters .year + p { margin-top: .54em; }
+.posters .year + :not(.year) { margin-top: .54em; }
 .posters p::before { margin-right: .6em; color: #8d8b85; }
 .director::before { content: "Director"; }
 .producer::before { content: "Producer"; }
