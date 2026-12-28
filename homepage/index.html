@@ -34,10 +34,7 @@
     <h1>They’re your movies. Organize and watch them how you want.</h1>
     <div class="intro">
       <p>Your files stay your files. Nothing is rented, and nothing is gone next month. This is your library, and you can do with it whatever you want. Nerdflix runs on your own computer, offline as well, without a subscription, for free, always.</p>
-      <div class="get">
-        <a class="button" href="#install">Install Nerdflix</a>
-        <a href="#install" hidden>Other systems</a>
-      </div>
+      <a class="button" href="#install">Install Nerdflix</a>
     </div>
   </div>
   <img class="library" src="images/library.webp" width="2200" height="1272" alt="The library: rows of film posters, each with its director and director of photography below">
@@ -266,11 +263,10 @@ if (system) {
     [ours.textContent, others.textContent] = [others.textContent, ours.textContent];
   }
   if (!(system === 'Mac' && chip === 'x86')) { // an Intel Mac needs the Terminal, see its column
-    const [button, others] = document.querySelectorAll('.get a');
+    const button = document.querySelector('.intro .button');
     button.href = download.href;
     button.textContent = download.textContent;
     button.addEventListener('click', () => column.scrollIntoView()); // what to do with the file
-    others.hidden = false;
   }
 }
 </script>
