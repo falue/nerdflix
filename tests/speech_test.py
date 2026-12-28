@@ -65,7 +65,7 @@ class Onsets(unittest.TestCase):
     """The rule: speech after half a second without (25 frames of 20 ms)."""
 
     def find(self, pattern, quiet=False):
-        return speech.onsets(speech.without_clicks([c == '#' for c in pattern]), quiet)
+        return speech.onsets(speech.without_clicks([c == '#' for c in pattern], needed=6), quiet)
 
     def test_pause(self):
         self.assertEqual(self.find('#' * 20 + '.' * 25 + '#' * 20), [45])

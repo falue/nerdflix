@@ -31,7 +31,7 @@ def decode(filepath: Path, start: float, end: float, stream: int) -> bytes:
     return result.stdout
 
 
-def without_clicks(voiced: list, window=10, needed=6) -> list:
+def without_clicks(voiced: list, needed: int, window=10) -> list:
     """Speech is a voiced frame with `needed` of `window` frames voiced from there on or up to there."""
     return [is_voiced and max(sum(voiced[i:i + window]), sum(voiced[max(0, i - window + 1):i + 1])) >= needed
             for i, is_voiced in enumerate(voiced)]
@@ -53,11 +53,11 @@ def onsets(frames: list, quiet: bool, pause=0.5) -> list:
     return found
 
 
-def detect(pcm: bytes, aggressiveness=2) -> list:
+def detect(pcm: bytes, aggressiveness=2, needed=6) -> list:
     """For each frame, whether it is speech."""
     vad = webrtcvad.Vad(aggressiveness)
     return without_clicks([vad.is_speech(pcm[i:i + FRAME_BYTES], SAMPLE_RATE)
-                           for i in range(0, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES)])
+                           for i in range(0, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES)], needed)
 
 
 def starts(filepath: Path, start: float, end: float, stream: int = 0, before=6.0, after=0.2) -> list:

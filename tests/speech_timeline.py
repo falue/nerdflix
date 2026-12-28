@@ -5,7 +5,9 @@ and from any point the jump by the sound, by the subtitles and without either. O
 
     venv/bin/python tests/speech_timeline.py <film> [start in minutes]
 
-With `pip install pysilero-vad` a second, more accurate detector marks the speech in the waveform.
+The detection can be tuned on the page; the values belong into scripts/speech.py.
+With `pip install pysilero-vad` a second, more accurate detector marks the speech in the waveform,
+and can be tried in place of the first.
 """
 
 import functools
@@ -17,7 +19,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from flask import Flask, jsonify, send_file
+from flask import Flask, jsonify, request, send_file
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -30,6 +32,7 @@ except ImportError:
 
 PORT = 7380
 SECONDS = 300
+BEFORE = 6  # seconds the player's analysis listens before each ten (speech.starts)
 FILM = Path(sys.argv[1]).expanduser().resolve()
 PROBE = media_api.run_ffprobe(FILM)
 START = float(sys.argv[2]) * 60 if len(sys.argv) > 2 else float(PROBE['format']['duration']) / 3
@@ -77,19 +80,45 @@ def subtitle(track):
     return {'language': language(streams[index]), 'lines': lines}
 
 
+@functools.cache
+def sound(track):
+    return speech.decode(FILM, START, START + SECONDS, track)
+
+
+@functools.cache
+def reference(track):
+    """How likely each frame is speech, says the second detector"""
+    chunks = list(SileroVoiceActivityDetector().process_chunks(sound(track)))
+    return [chunks[min(len(chunks) - 1, int(i * speech.FRAME_SECONDS * speech.SAMPLE_RATE / 512))]
+            for i in range(len(sound(track)) // speech.FRAME_BYTES)]
+
+
 @app.route('/data/<int:track>')
 @functools.cache
 def data(track):
-    pcm = speech.decode(FILM, START, START + SECONDS, track)
-    samples = memoryview(pcm).cast('h')
-    reference = None
-    if SileroVoiceActivityDetector:
-        reference = blocks([p > 0.5 for p in SileroVoiceActivityDetector().process_chunks(pcm)], 512 / speech.SAMPLE_RATE)
+    samples = memoryview(sound(track)).cast('h')
     return jsonify(
-        wave=[max(map(abs, samples[i:i + 800])) for i in range(0, len(samples) - 799, 800)],
-        speech=blocks(speech.detect(pcm), speech.FRAME_SECONDS),
-        starts=[t - START for s in range(0, SECONDS, 10) for t in speech.starts(FILM, START + s, START + s + 10, track)],
-        subtitle=subtitle(track), reference=reference)
+        wave=[max(map(abs, samples[i:i + 800])) for i in range(0, len(samples) - 799, 800)], subtitle=subtitle(track),
+        reference=blocks([p > 0.5 for p in reference(track)], speech.FRAME_SECONDS) if SileroVoiceActivityDetector else None)
+
+
+@app.route('/tuned/<int:track>')
+def tuned(track):
+    """Speech and where it starts, with the values of the page"""
+    pause, needed = request.args.get('pause', type=float), request.args.get('needed', type=int)
+    if request.args['detector'] == 'silero':
+        frames = speech.without_clicks([p > request.args.get('threshold', type=float) for p in reference(track)], needed)
+        found = speech.onsets(frames, quiet=False, pause=pause)
+    else:
+        aggressiveness = request.args.get('aggressiveness', type=int)
+        frames = speech.detect(sound(track), aggressiveness, needed)
+        found, ten = [], round(10 / speech.FRAME_SECONDS)
+        for start in range(0, len(frames), ten):  # in pieces, as the player
+            first = max(0, start - round(BEFORE / speech.FRAME_SECONDS))
+            piece = sound(track)[first * speech.FRAME_BYTES:(start + ten + 10) * speech.FRAME_BYTES]
+            found += [first + i for i in speech.onsets(speech.detect(piece, aggressiveness, needed), quiet=False, pause=pause)
+                      if start <= first + i < start + ten]
+    return jsonify(speech=blocks(frames, speech.FRAME_SECONDS), starts=[i * speech.FRAME_SECONDS for i in found])
 
 
 @app.route('/clip/<int:track>.mp4')

@@ -10,6 +10,7 @@
   main { padding: 16px 24px 16px 8px; min-width: 0; }
   h1 { font-size: 15px; margin: 0 0 8px; overflow-wrap: anywhere; }
   video { width: 100%; background: #000; display: block; }
+  aside > :last-child { margin-bottom: 0; }
   p, .controls { margin: 12px 0; color: var(--muted); }
   .controls { display: flex; gap: 16px; align-items: center; }
   select, input { font: inherit; }
@@ -20,6 +21,13 @@
   td button:hover { background: #383838; }
   td button.none { color: var(--muted); }
   label { cursor: pointer; white-space: nowrap; }
+  fieldset { border: 1px solid var(--line); border-radius: 4px; margin: 12px 0; padding: 8px 12px; display: grid; gap: 8px; }
+  legend { color: var(--muted); padding: 0 4px; }
+  fieldset label { display: grid; grid-template-columns: 110px 1fr 48px; align-items: center; gap: 8px; }
+  fieldset label:has([type=checkbox]) { display: block; }
+  fieldset label[hidden] { display: none; }
+  fieldset output { text-align: right; font-variant-numeric: tabular-nums; }
+  input { accent-color: var(--sound); }
   i.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
   .row { display: grid; grid-template-columns: 74px 1fr; margin-bottom: 14px; background: #191919; border-radius: 4px; padding: 6px 8px 0 0; }
   .names { font-size: 11px; color: var(--muted); text-align: right; padding-right: 8px; }
@@ -52,6 +60,16 @@
     <thead><tr><th>Keys ← → jump</th><th>Back</th><th>Forward</th></tr></thead>
     <tbody id="targets"></tbody>
   </table>
+  <fieldset id="tuning">
+    <legend>Tuning of the sound</legend>
+    <label>Detector <select name="detector"><option value="webrtc">WebRTC (now)</option><option value="silero">Silero</option></select><output></output></label>
+    <label class="webrtc" title="Higher: less noise and music taken for speech, but quiet voices are missed">Strictness <input type="range" name="aggressiveness" min="0" max="3" value="2"><output></output></label>
+    <label class="silero" title="Higher: less noise and music taken for speech, but quiet voices are missed">Strictness <input type="range" name="threshold" min="0.05" max="0.95" step="0.05" value="0.5"><output></output></label>
+    <label title="Without speech this long, the next speech is a place to jump to. Shorter: more places">Pause before <input type="range" name="pause" min="0.06" max="1" step="0.02" value="0.5"><output></output></label>
+    <label title="Speech needed within 0.2 s to count. Higher: fewer clicks and bangs">Shortest speech <input type="range" name="needed" min="1" max="10" value="6"><output></output></label>
+    <label><input type="checkbox" name="fallback"> Nothing in the sound: by the subtitles</label>
+    <button type="button" id="reset">As in the player now</button>
+  </fieldset>
   <p id="hint">Move the mouse over the timeline: the dots show where a seek from there lands. Click to go there. In the table, a click plays from where the jump lands. Space: play or pause.</p>
   <table>
     <thead><tr><th>Forward, from every point</th><th>Jumps</th><th id="right-title"></th></tr></thead>
@@ -68,7 +86,8 @@
   const METHODS = [['sound', 'By the sound'], ['subtitles', 'By the subtitles'], ['plain', 'Neither']];
   const $ = (selector) => document.querySelector(selector);
   const video = $('video'), main = $('main'), distance = $('#distance');
-  let film, starts = {}, reference, hovered = null, method = 'sound';
+  const tuning = $('#tuning').elements;
+  let film, track = 0, asked = 0, starts = {}, reference, hovered = null, method = 'sound';
   const make = (parent, className, style = {}, text = '') => {
     const element = parent.appendChild(document.createElement('div'));
     element.className = className;
@@ -79,10 +98,14 @@
   const percent = (seconds) => `${seconds / ROW * 100}%`;
   const clock = (t) => { t += film.start; return [t / 3600, t / 60 % 60, t % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); };
 
-  // The player's own rule; [where it lands, whether that is a start of speech]
+  // The player's own rule; [where it lands, by what: sound | subtitles | plain]
   function target(by, from, delta) {
-    const found = by === 'plain' ? null : AllWebPlayer.nearestStart(starts[by], from, delta);
-    return [Math.min(film.seconds, Math.max(0, found ?? from + delta)), found !== null];
+    const order = { sound: tuning.fallback.checked ? ['sound', 'subtitles'] : ['sound'], subtitles: ['subtitles'], plain: [] }[by];
+    for (const name of order) {
+      const found = AllWebPlayer.nearestStart(starts[name], from, delta);
+      if (found !== null) return [Math.max(0, found), name];
+    }
+    return [Math.min(film.seconds, Math.max(0, from + delta)), 'plain'];
   }
 
   // `element(plot, left, width)` for the part of a span in each row
@@ -122,9 +145,26 @@
       plot.onmouseleave = () => { hovered = null; draw(); };
       plot.onclick = (event) => { video.currentTime = at(event); };
     }
+    data.subtitle.lines.forEach(([a, b, text]) => spans(a, b, (plot, left, width) => { make(plot.lanes.subtitles, 'line', { left, width }, text).title = text; }));
+  }
+
+  // Speech in the sound with the values of the page
+  async function tune() {
+    const values = Object.fromEntries([...tuning].filter((input) => input.name).map((input) => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
+    localStorage.setItem('speech-tuning', JSON.stringify(values));
+    document.querySelectorAll('#tuning .webrtc, #tuning .silero').forEach((label) => { label.hidden = !label.classList.contains(values.detector); });
+    for (const [name, text] of [['aggressiveness', values.aggressiveness], ['threshold', values.threshold], ['pause', `${values.pause} s`], ['needed', `${(values.needed * 0.02).toFixed(2)} s`]]) {
+      tuning[name].nextElementSibling.textContent = text;
+    }
+    const request = asked += 1;
+    const data = await (await fetch(`/tuned/${track}?${new URLSearchParams(values)}`)).json();
+    if (request !== asked) return;  // changed again
+    starts.sound = data.starts;
+    main.querySelectorAll('.block, .start').forEach((element) => element.remove());
     data.speech.forEach(([a, b]) => spans(a, b, (plot, left, width) => make(plot.lanes.sound, 'block', { left, width, background: 'var(--sound)' })));
     data.starts.forEach((t) => spans(t, t + 0.01, (plot, left) => make(plot.lanes.sound, 'start', { left })));
-    data.subtitle.lines.forEach(([a, b, text]) => spans(a, b, (plot, left, width) => { make(plot.lanes.subtitles, 'line', { left, width }, text).title = text; }));
+    draw();
+    summarize();
   }
 
   // The position with its jumps
@@ -136,41 +176,43 @@
     if (hovered !== null) mark(video.currentTime, 'position playing');
     mark(from, 'position');
     METHODS.forEach(([name], i) => [-1, 1].forEach((direction, column) => {
-      const [to, found] = target(name, from, direction * distance.value);
-      const background = `var(--${found ? name : 'plain'})`;
+      const [to, by] = target(name, from, direction * distance.value);
+      const background = `var(--${by})`;
       spans(Math.min(from, to), Math.max(from, to), (plot, left, width) => make(plot.lanes[name], 'jump', { left, width, background }));
       spans(to, to + 0.01, (plot, left) => make(plot.lanes[name], 'head', { left, background }));
       const button = $('#targets').rows[i].cells[column + 1].firstChild;
-      button.textContent = `${to < from ? '−' : '+'}${Math.abs(to - from).toFixed(1)} s${found || name === 'plain' ? '' : ' (no speech)'}`;
-      button.classList.toggle('none', !found);
+      button.textContent = `${to < from ? '−' : '+'}${Math.abs(to - from).toFixed(1)} s${by === name ? '' : by === 'plain' ? ' (no speech)' : ' (subtitles)'}`;
+      button.classList.toggle('none', by === 'plain');
       button.to = to;
     }));
   }
 
-  // Seeks forward from everywhere: how often they jump, and how often to where the second detector hears speech begin
+  // Seeks forward from everywhere: how often they jump, and how often to where the second detector
+  // hears speech begin (after a gap of 0.15 s, and up to 0.6 s after the landing: subtitles show a little early)
   function summarize() {
     const delta = Number(distance.value), points = Array.from({ length: (film.seconds - 15) * 4 }, (_, i) => i / 4);
-    const speech = (from, to) => reference.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0) / (to - from);
+    const begins = (t) => reference.some(([a], i) => a > t - 0.3 && a < t + 0.6 && a - (reference[i - 1]?.[1] ?? -1) >= 0.15);
     const share = (part, all) => (all.length ? `${Math.round(part.length / all.length * 100)}%` : '–');
     METHODS.slice(0, 2).forEach(([name], i) => {
-      const jumps = points.map((t) => target(name, t, delta)).filter(([, found]) => found);
+      const jumps = points.map((t) => target(name, t, delta)).filter(([, by]) => by !== 'plain');
       const cells = $('#summary').rows[i].cells;
       cells[1].textContent = share(jumps, points);
-      cells[2].textContent = reference ? share(jumps.filter(([t]) => speech(t, t + 1) > 0.25 && speech(t - 0.3, t) < 0.1), jumps) : '';
+      cells[2].textContent = reference ? share(jumps.filter(([t]) => begins(t)), jumps) : '';
     });
   }
 
-  async function load(track) {
+  async function load(index) {
+    track = index;
     main.textContent = 'Listening… (about 15 seconds)';
     video.src = `/clip/${track}.mp4`;
     const data = await (await fetch(`/data/${track}`)).json();
     reference = data.reference;
-    starts = { sound: data.starts, subtitles: data.subtitle.lines.map(([start]) => start) };
+    starts = { sound: [], subtitles: data.subtitle.lines.map(([start]) => start) };
     $('#right-title').textContent = reference ? 'Speech begins there' : '';
     $('#legend').textContent = `${reference ? 'Waveform: light where a second, more accurate detector hears speech. ' : ''}Sound: what the new detector takes for speech, a line where it jumps to. Subtitles: ${data.subtitle.language}. A grey dot: no speech found within reach, a normal seek.`;
     build(data);
-    draw();
-    summarize();
+    if (!reference) tuning.detector.options[1].disabled = true;
+    await tune();
   }
 
   const play = (to) => { video.currentTime = to; video.play(); };
@@ -184,10 +226,21 @@
     summary.insertCell().innerHTML = `<i class="key" style="background:var(--${name})"></i>${title}`;
     summary.insertCell(); summary.insertCell();
   });
+  const saved = JSON.parse(localStorage.getItem('speech-tuning') || '{}');
+  for (const [name, value] of Object.entries(saved)) tuning[name][typeof value === 'boolean' ? 'checked' : 'value'] = value;
+  $('#tuning').oninput = tune;
+  $('#reset').onclick = () => {
+    for (const input of tuning) {
+      if (input.type === 'checkbox') input.checked = false;
+      else if (input.options) input.selectedIndex = 0;
+      else if (input.type === 'range') input.value = input.defaultValue;
+    }
+    tune();
+  };
   distance.oninput = () => { if (distance.value > 0) { draw(); summarize(); } };
   addEventListener('keydown', (event) => {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!direction && event.key !== ' ') return;
+    if (!direction && event.key !== ' ' || event.target.type === 'range' && direction || event.target.matches?.('select')) return;
     event.preventDefault();
     event.stopPropagation();
     if (direction) [video.currentTime] = target(method, video.currentTime, direction * distance.value);
