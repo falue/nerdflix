@@ -699,11 +699,6 @@ async function showUserSwitcher() {
     const users = await UserSettings.listUsers();
     const current = UserSettings.getUsername();
 
-    if (!users.length) {
-        openModal('Switch User', '<p style="color:#aaa;">No users found. Add one in Settings.</p>');
-        return;
-    }
-
     const listHtml = users.map(u =>
         `<li class="${u === current ? 'is-active' : ''}" data-user="${u}">
             <img src="/user/${u}/avatar.svg" alt="avatar" class="user-avatar">
@@ -711,9 +706,27 @@ async function showUserSwitcher() {
         </li>`
     ).join('');
 
-    openModal('Switch User', `<ul class="nf-modal-list">${listHtml}</ul>`);
+    const modal = openModal('Switch User', `
+        <ul class="nf-modal-list">${listHtml}</ul>
+        <form class="add-user">
+            <input name="username" maxlength="64" class="focusable" autocomplete="off" spellcheck="false" placeholder="Add user…" aria-label="Add user">
+            <p class="muted" role="status"></p>
+        </form>`);
 
-    document.querySelector('.nf-modal-list').addEventListener('click', async (e) => {
+    const form = modal.querySelector('form');
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = form.username.value.trim();
+        if (!name) return;
+        try {
+            const { username } = await UserSettings.createUser(name);
+            await UserSettings.switchUser(username);
+        } catch (error) {
+            form.querySelector('p').textContent = error.message;
+        }
+    });
+
+    modal.querySelector('.nf-modal-list').addEventListener('click', async (e) => {
         const li = e.target.closest('li[data-user]');
         if (!li) return;
         const username = li.dataset.user;

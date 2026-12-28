@@ -2790,6 +2790,19 @@ input[type="checkbox"].switch:focus-visible {
     content: ' ✓';
 }
 
+.add-user {
+    margin-top: .5rem;
+}
+
+.add-user input {
+    width: 100%;
+}
+
+.add-user p:not(:empty) {
+    max-width: 300px;
+    margin-top: .7rem;
+}
+
 /* Where Take along copies to (askTakeAlongFolder in app.js) */
 .take-along-folders {
     display: grid;
@@ -2807,7 +2820,8 @@ input[type="checkbox"].switch:focus-visible {
 
 .subtitle-search input,
 .subtitle-search select,
-.tmdb-search input {
+.tmdb-search input,
+.add-user input {
     background: var(--surface-2);
     border: 1px solid var(--line-2);
     padding: .5rem .7rem;

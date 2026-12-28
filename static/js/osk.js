@@ -95,7 +95,7 @@ const Osk = {
     render() {
         const letters = this.symbols ? this.SYMBOLS : this.LETTERS[navigator.language.startsWith('de') ? 'qwertz' : 'qwerty'];
         const chars = (row) => [...row].map((char) => ({ char }));
-        const enter = this.input.matches('.search-input') ? 'Results' : this.input.form ? 'Search' : 'Done';
+        const enter = this.input.matches('.search-input') ? 'Results' : this.input.form && this.input.type === 'search' ? 'Search' : 'Done';
         const gap = { gap: true };  // the letters start below the 1
         const rows = [
             [{ action: 'close', text: 'Esc', label: 'Close keyboard' }, ...chars('1234567890'), { action: 'back', text: '⌫', label: 'Delete' }],
