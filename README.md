@@ -146,7 +146,7 @@ What you change in Nerdflix (match, poster, the first user's progress) then also
 |------|---------|------|
 | 6373 | Caddy (`Caddyfile`) | The address you open. Serves `static/` and the pictures, passes pages, media files and `/api/*` on to port 6374 |
 | 6374 | `main.py` | Library, pages, control API, status WebSocket, file watcher |
-| 6375 | `scripts/media_api.py` | Converting (HLS), subtitles, stills, users and their settings. The browser calls it directly |
+| 6375 | `scripts/media_api.py` | Converting (HLS), subtitles, where speech starts, stills, users and their settings. The browser calls it directly |
 
 **Library:** `scripts/crawler.py` reads the folders, `scripts/metadata.py` gets the data, `scripts/generator.py` keeps the library in memory and renders the pages from `templates/` on request. There are no static HTML files. After changing a template, use **Update library** or restart.
 
