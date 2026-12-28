@@ -325,7 +325,7 @@ const Preflight = {
                     });
                 }
                 if (problems.some((group) => group.naming)) {
-                    const help = add(buttons, 'button', 'How to name them', 'btn focusable');
+                    const help = add(buttons, 'button', 'Naming conventions', 'btn focusable');
                     help.addEventListener('click', () => document.getElementById('naming-dialog').showModal());
                 }
                 const close = add(buttons, 'button', adding ? 'Abort' : 'Close', 'btn focusable');

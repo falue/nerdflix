@@ -650,7 +650,7 @@ body:has(#watchlist-link.active) .take-along-all {
     pointer-events: none;
 }
 
-/* How to name films and series (macros.html): in the empty library and as a dialog */
+/* Naming conventions (macros.html): in the empty library and as a dialog */
 .naming-help {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -661,8 +661,18 @@ body:has(#watchlist-link.active) .take-along-all {
     color: var(--text-3);
 }
 
-.naming-help > p {
+.naming-help > :is(h3, p) {
     grid-column: 1 / -1;
+}
+
+.naming-help h3 {
+    margin: 0 0 -8px;
+    font-family: var(--display);
+    font-weight: 400;
+    font-size: 20px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: #fff;
 }
 
 .naming-help > p + p {
@@ -683,6 +693,32 @@ body:has(#watchlist-link.active) .take-along-all {
     overflow-x: auto;
 }
 
+/* What does not work */
+.naming-help ul {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+    list-style: none;
+}
+
+.naming-help li {
+    position: relative;
+    padding-left: 20px;
+}
+
+.naming-help li::before {
+    content: '✗';
+    position: absolute;
+    left: 0;
+    color: #e57373;
+}
+
+.naming-help code {
+    display: block;
+    font-size: 13px;
+    color: var(--text);
+}
+
 .empty-library .naming-help {
     width: min(100%, 960px);
     margin-top: 32px;
@@ -694,6 +730,7 @@ body:has(#watchlist-link.active) .take-along-all {
 
 .naming-dialog {
     width: min(900px, 90vw);
+    max-height: 94dvh;
     margin: auto;
     transform: none;
     color: inherit;
