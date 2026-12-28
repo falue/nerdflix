@@ -71,7 +71,7 @@
     <label class="silero" title="Higher: less noise and music taken for speech, but quiet voices are missed">Strictness <input type="range" name="threshold" min="0.05" max="0.95" step="0.05" value="0.5"><output></output></label>
     <label title="Without speech this long, the next speech is a place to jump to. Shorter: more places">Pause before <input type="range" name="pause" min="0.06" max="1" step="0.02" value="0.12"><output></output></label>
     <label title="Shorter speech does not count. Higher: fewer clicks, bangs and short words">Shortest speech <input type="range" name="needed" min="1" max="50" value="10"><output></output></label>
-    <label title="Speech that starts sooner than this ahead is skipped">Nearest jump <input type="range" name="nearest" min="0" max="3" step="0.1" value="1"><output></output></label>
+    <label title="Speech that starts closer than this is skipped, in both directions">Nearest jump <input type="range" name="nearest" min="0" max="3" step="0.1" value="1"><output></output></label>
     <label><input type="checkbox" name="fallback"> Nothing in the sound: by the subtitles</label>
     <button type="button" id="reset">As in the player now</button>
   </fieldset>

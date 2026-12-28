@@ -306,7 +306,7 @@ class Player(unittest.TestCase):
         if seconds > 0:
             target = min((t for t in starts if before + 1 <= t <= before + seconds), default=None)
         else:
-            target = max((t for t in starts if before + seconds <= t < before + seconds / 3), default=None)
+            target = max((t for t in starts if before + seconds <= t <= before - 1), default=None)
         return before + seconds if target is None else target - 0.05
 
     def seeks(self, offset=0):
