@@ -42,7 +42,7 @@ from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
-from scripts import desktop, sources, speech, user
+from scripts import desktop, keyframes, sources, speech, user
 
 app = Flask(__name__)
 
@@ -937,10 +937,12 @@ def cleanup_stale_stills() -> None:
             pass
 
 
-def load_keyframes(filepath: Path) -> list[list[float]]:
-    """[pts, dts] of a file's video keyframes, in pts order (one packet scan, cached on disk)."""
+def load_keyframes(filepath: Path) -> list[float]:
+    """Times (pts) of a file's video keyframes, from its index or else a scan of the whole file (cached on disk)."""
+    if (indexed := keyframes.from_index(filepath)) is not None:
+        return indexed
     st = filepath.stat()
-    key = f"{st.st_size}:{st.st_mtime_ns}:dts"
+    key = f"{st.st_size}:{st.st_mtime_ns}:pts"
     cache_file = KEYFRAME_CACHE_DIR / f"{hashlib.md5(str(filepath).encode()).hexdigest()}.json"
     try:
         cached = json.loads(cache_file.read_text())
@@ -951,21 +953,26 @@ def load_keyframes(filepath: Path) -> list[list[float]]:
 
     result = subprocess.run(
         [FFPROBE_BIN, "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "packet=pts_time,dts_time,flags", "-of", "csv=p=0", str(filepath)],
+         "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(filepath)],
         capture_output=True, text=True,
     )
-    keyframes = []
-    for line in result.stdout.splitlines():
-        pts, dts, flags = line.split(",")[:3]
-        if "K" in flags:
-            try:
-                keyframes.append([float(pts), float(dts)])
-            except ValueError:
-                pass
-    keyframes.sort()
+    packets = (line.split(",") for line in result.stdout.splitlines())
+    times = sorted(float(p[0]) for p in packets if "K" in p[1] and p[0] != "N/A")
     KEYFRAME_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cache_file.write_text(json.dumps({"key": key, "keyframes": keyframes}))
-    return keyframes
+    cache_file.write_text(json.dumps({"key": key, "keyframes": times}))
+    return times
+
+
+def keyframe_dts(filepath: Path, video_index: int, pts: float, before: float) -> float:
+    """Decoding time of the keyframe at `pts`; `before`: an earlier keyframe to read from."""
+    # No -select_streams: with it ffprobe can take 10+ s to seek in an MKV
+    result = subprocess.run(
+        [FFPROBE_BIN, "-v", "error", "-read_intervals", f"{before:.6f}%{pts + 3:.6f}",
+         "-show_entries", "packet=stream_index,pts_time,dts_time", "-of", "csv=p=0", str(filepath)],
+        capture_output=True, text=True,
+    )
+    packets = (line.split(",") for line in result.stdout.splitlines())
+    return next((float(p[2]) for p in packets if p[0] == str(video_index) and "N/A" not in p[1:3] and abs(float(p[1]) - pts) < 0.0005), pts)
 
 
 def segment_bounds(duration: float, keyframes: Optional[list[float]]) -> list[float]:
@@ -1046,9 +1053,9 @@ class HlsStream:
         self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
         self.pad_audio = audio_ends_early(filepath, probe, self.audio_stream, audio_offset)
         self.audio_args = build_audio_args(self.audio_stream, frozenset() if self.pad_audio or audio_offset else copy_audio_codecs)
-        keyframes = load_keyframes(filepath) if can_copy_video(probe, quality, salvage, copy_video_codecs) else None
-        self.bounds = segment_bounds(playable_duration(filepath, probe), keyframes and [pts for pts, _ in keyframes])
-        self.keyframe_dts = None if keyframes is None else {pts: dts for pts, dts in keyframes}  # copy mode only
+        self.copy_video = can_copy_video(probe, quality, salvage, copy_video_codecs)
+        self.bounds = segment_bounds(playable_duration(filepath, probe), load_keyframes(filepath) if self.copy_video else None)
+        self.cuts: dict[int, float] = {}  # copy mode: see _cut
         # Padding outruns the video copy, which would put all silence into the run's first
         # segments: from this segment on (none has sound left) every segment is its own run
         self.silent_from = self.segment_count
@@ -1211,16 +1218,19 @@ class HlsStream:
     def _cut(self, n: int) -> float:
         """File time where segment n starts. Copy mode: just before its keyframe's DTS,
         where the segment muxer cuts inside a run, so separate runs join without overlap."""
-        if n in (0, self.segment_count) or self.keyframe_dts is None:
+        if n in (0, self.segment_count) or not self.copy_video:
             return self.bounds[n]
-        return self.keyframe_dts[self.bounds[n]] - 1e-6
+        if n not in self.cuts:
+            video_index = get_first_stream(self.probe, "video")["index"]
+            self.cuts[n] = keyframe_dts(self.filepath, video_index, self.bounds[n], self.bounds[n - 1]) - 1e-6
+        return self.cuts[n]
 
     def _ffmpeg_cmd(self, n: int, end: int, out_dir: Path) -> list[str]:
         """ffmpeg run producing segments n .. end-1."""
         start = self.bounds[n]
         pre = self._cut(n)
         output_args = []
-        if self.keyframe_dts is not None:
+        if self.copy_video:
             # Output -ss drops every packet before the cut: the leading non-keyframes
             # and the audio the previous segment already holds.
             if pre > 0:
