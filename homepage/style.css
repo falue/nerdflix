@@ -153,10 +153,7 @@ kbd { bottom: -1rem; padding: .1rem .7rem; background: var(--bg); border: 1px so
 .systems h3 { font: 600 1.75rem/1.2 Oswald, Impact, sans-serif; }
 .systems .needs { color: var(--muted); margin-top: .35rem; min-height: 3.2em; }
 .systems .button { display: block; text-align: center; padding-inline: .5rem; margin-block: 1.25rem 1.75rem; }
-.systems ol { padding-left: 1.25rem; }
-.systems li + li { margin-top: .75rem; }
-.systems li::marker { color: var(--muted); }
-.systems ol ~ p { margin-top: 1.25rem; color: var(--muted); }
+.systems .button ~ p { margin-top: .75rem; }
 pre { background: var(--bg); border-radius: 10px; padding: 1rem 1.1rem; margin-top: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 code { font: .875rem/1.7 ui-monospace, Menlo, Consolas, monospace; }
 .install figure { max-width: 16rem; }
