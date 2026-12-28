@@ -47,12 +47,19 @@
   <fieldset>
     <legend>Show</legend>
     <label><input type="checkbox" value="director" checked>Director</label>
-    <label><input type="checkbox" value="camera">Camera</label>
-    <label><input type="checkbox" value="design">Production design</label>
-    <label><input type="checkbox" value="costume">Costumes</label>
+    <label><input type="checkbox" value="dop">Director of Photography</label>
+    <label><input type="checkbox" value="art-direction">Art Direction</label>
+    <label><input type="checkbox" value="costume-design">Costume Design</label>
     <label><input type="checkbox" value="music">Music</label>
-    <label><input type="checkbox" value="sfx">SFX</label>
-    <button type="button" disabled title="More departments in Nerdflix" aria-label="More departments in Nerdflix">...</button>
+    <label><input type="checkbox" value="special-effects">Special Effects</label>
+    <label class="more" title="All departments"><input type="checkbox" aria-label="All departments">...</label>
+    <label class="extra"><input type="checkbox" value="producer">Producer</label>
+    <label class="extra"><input type="checkbox" value="writer">Writer</label>
+    <label class="extra"><input type="checkbox" value="editor">Editor</label>
+    <label class="extra"><input type="checkbox" value="production-design">Production Design</label>
+    <label class="extra"><input type="checkbox" value="makeup">Makeup</label>
+    <label class="extra"><input type="checkbox" value="sound">Sound</label>
+    <label class="extra"><input type="checkbox" value="stunts">Stunts</label>
   </fieldset>
   <ul class="posters">
     <li>
@@ -60,44 +67,65 @@
       <h3>Metropolis</h3>
       <p class="year">1927 · 2:28h</p>
       <p class="director">Fritz Lang</p>
-      <p class="camera">Karl Freund, Günther Rittau …</p>
-      <p class="design">Otto Hunte, Erich Kettelhut …</p>
-      <p class="costume">Aenne Willkomm</p>
-      <p class="music">Gottfried Huppertz</p>
-      <p class="sfx">Ernst Kunstmann, Konstantin Irmen-Tschet</p>
+      <p class="producer">Erich Pommer</p>
+      <p class="writer">Fritz Lang, Thea von Harbou</p>
+      <p class="dop">Günther Rittau, Walter Ruttmann …</p>
+      <p class="editor">Fritz Lang</p>
+      <p class="art-direction">Otto Hunte, Erich Kettelhut …</p>
+      <p class="costume-design">Aenne Willkomm</p>
+      <p class="music">Gottfried Huppertz, Otto Harzner</p>
+      <p class="special-effects">Ernst Kunstmann, Konstantin Irmen-Tschet</p>
     </li>
     <li>
       <img src="images/poster-2.webp" width="500" height="750" alt="" loading="lazy">
       <h3>The Stranger</h3>
       <p class="year">1946 · 1:35h</p>
       <p class="director">Orson Welles</p>
-      <p class="camera">Russell Metty</p>
-      <p class="design">Albert S. D’Agostino</p>
-      <p class="costume">Michael Woulfe</p>
+      <p class="producer">Sam Spiegel, John Huston</p>
+      <p class="writer">Anthony Veiller</p>
+      <p class="dop">Russell Metty</p>
+      <p class="editor">Ernest J. Nims</p>
+      <p class="production-design">Perry Ferguson</p>
+      <p class="art-direction">Albert S. D’Agostino</p>
+      <p class="costume-design">Michael Woulfe</p>
+      <p class="makeup">Robert Cowan</p>
+      <p class="sound">Corson Jowett</p>
       <p class="music">Bronislau Kaper</p>
-      <p class="sfx">Harry Redmond Jr.</p>
+      <p class="special-effects">Harry Redmond Jr.</p>
+      <p class="stunts">David Sharpe</p>
     </li>
     <li>
       <img src="images/poster-3.webp" width="500" height="750" alt="" loading="lazy">
       <h3>Santa Claus Conquers the Martians</h3>
       <p class="year">1964 · 1:21h</p>
       <p class="director">Nicholas Webster</p>
-      <p class="camera">David L. Quaid</p>
-      <p class="design">Maurice Gordon</p>
-      <p class="costume">Ramsey Mostoller</p>
+      <p class="producer">Paul L. Jacobson, Joseph E. Levine</p>
+      <p class="writer">Glenville Mareth</p>
+      <p class="dop">David L. Quaid</p>
+      <p class="editor">William Henry</p>
+      <p class="art-direction">Maurice Gordon</p>
+      <p class="costume-design">Ramsey Mostoller</p>
+      <p class="makeup">George Fiala</p>
+      <p class="sound">Dennis Maitland</p>
       <p class="music">Milton Delugg</p>
-      <p class="sfx">Duke Brady</p>
+      <p class="special-effects">Duke Brady</p>
     </li>
     <li>
       <img src="images/poster-4.webp" width="500" height="750" alt="" loading="lazy">
       <h3>Charade</h3>
       <p class="year">1963 · 1:53h</p>
       <p class="director">Stanley Donen</p>
-      <p class="camera">Charles Lang</p>
-      <p class="design">Jean d’Eaubonne</p>
-      <p class="costume">Hubert de Givenchy</p>
+      <p class="producer">Stanley Donen</p>
+      <p class="writer">Peter Stone, Marc Behm</p>
+      <p class="dop">Charles Lang</p>
+      <p class="editor">Jim Clark</p>
+      <p class="art-direction">Jean d’Eaubonne</p>
+      <p class="costume-design">Hubert de Givenchy</p>
+      <p class="makeup">Alberto De Rossi, John O’Gorman</p>
+      <p class="sound">Bob Jones, Jacques Carrère …</p>
       <p class="music">Henry Mancini</p>
-      <p class="sfx">Garth Inns</p>
+      <p class="special-effects">Garth Inns</p>
+      <p class="stunts">Paul Stader</p>
     </li>
   </ul>
 </section>
@@ -108,7 +136,7 @@
     <dl>
       <div>
         <dt>When online</dt>
-        <dd>Downloads posters, plots, crew, subtitles, Rotten Tomatoes ratings and much more for new films and keeps them on your disk.</dd>
+        <dd>For new arrivals, Nerdflix downloads posters, plots, crew, subtitles, Rotten Tomatoes ratings and much more, and keeps them on your disk.</dd>
       </div>
       <div>
         <dt>When offline</dt>
@@ -116,7 +144,7 @@
       </div>
       <div>
         <dt>When travelling</dt>
-        <dd>“Take along” copies films, or the next five episodes, from the big drive to your laptop. The drive stays at home.</dd>
+        <dd>“Take along” copies films, or the next five episodes, from your big drive to your laptop. The drive stays at home.</dd>
       </div>
     </dl>
   </div>
@@ -169,7 +197,7 @@
 
 <section class="wrap spoilers" id="spoilers">
   <h2><span>No spoilers</span> <span>no spoilers</span> <span>no spoilers</span></h2>
-  <p class="lead" tabindex="0">Taglines, plots and episode descriptions stay blurred until you point at them. Just like this text.</p>
+  <p class="lead" tabindex="0">Taglines, plots and episode descriptions stay blurred until you point at them. Just like this text, hidden spoilers allow you to enjoy a work of art without being primed on how to feel about it.</p>
 </section>
 
 <section class="wrap devices" id="devices">
