@@ -55,9 +55,10 @@ fieldset label:has(:checked) { background: var(--text); border-color: var(--text
 fieldset label:has(:checked)::before { content: "✓"; margin-right: .5em; font-weight: 700; }
 fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 fieldset input { position: absolute; opacity: 0; pointer-events: none; }
-.posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2rem clamp(1rem, 2.2vw, 1.75rem); }
-/* The captions of the library in Nerdflix, in its proportions (13 px below a poster 200 px wide) */
-.posters li { font-size: clamp(.8125rem, 1.1vw, .9375rem); }
+.posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2rem 1.5rem; }
+.posters .wide, .posters .wider { display: none; }
+/* The captions of the library in Nerdflix, in its proportions (13 px below a poster 180 px wide) */
+.posters li { font-size: .875rem; }
 .posters img { width: 100%; border-radius: .46em; }
 .posters h3 { margin-top: 1.55em; font-size: 1.154em; font-weight: 600; line-height: 1.3; color: #f2f0ea; }
 .posters p { display: none; margin-top: .23em; line-height: 1.4; color: #b7b5ae; }
@@ -165,6 +166,17 @@ figcaption { color: var(--muted); }
 
 footer { padding-block: 3rem; color: var(--muted); font-size: .9375rem; display: grid; gap: .75rem; }
 footer p { max-width: 52em; }
+
+/* More films on wider screens, in a row wider than the text */
+@media (min-width: 1700px) {
+  .posters { grid-template-columns: repeat(8, 1fr); margin-inline: calc(50% - min(50vw - 3rem, 55rem)); }
+  .posters .wide { display: block; }
+}
+@media (min-width: 2200px) {
+  .posters { grid-template-columns: repeat(10, 1fr); margin-inline: calc(50% - min(50vw - 3rem, 68rem)); }
+  .posters .wider { display: block; }
+}
+@media (max-width: 1000px) { .posters { grid-template-columns: repeat(3, 1fr); } }
 
 @media (max-width: 760px) {
   .wide { display: none; }
