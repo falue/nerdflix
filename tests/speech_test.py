@@ -358,6 +358,15 @@ class Player(unittest.TestCase):
         self.until('v.dataset.playbackMode !== "direct" && v.readyState >= 2')
         self.seeks(offset=0.5)
 
+    def test_paused_seeks_before_the_end_of_a_segment(self):
+        self.track_with(direct=False)
+        ends = self.js("""fetch(performance.getEntriesByType('resource').map((r) => r.name).findLast((name) => name.includes('/hls/')))
+            .then((r) => r.text()).then((t) => { let end = 0; return [...t.matchAll(/EXTINF:([\\d.]+)/g)].map((m) => end += Number(m[1])); })""")
+        for i, before in enumerate((0.02, 0.08, 0.12, 0.16, 0.2, 0.24, 0.3)):
+            position = ends[len(ends) // 2 + i * 9] - before
+            self.js(f'AllWebPlayer.seek(v, {position})')
+            self.until(f'!v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - {position}) <= 0.11', seconds=10)
+
     def test_effect_on_loading(self):
         """From a seek until the film can play on, while it is re-encoded: with and without the analysis."""
         self.track_with(direct=False)
@@ -367,7 +376,7 @@ class Player(unittest.TestCase):
         for i in range(12):
             on = i % 2 == 0
             took[on].append(self.js(f"""(async () => {{ settings.seekToSpeech = {json.dumps(on)}; const t = performance.now();
-                const target = {DURATION * (0.1 + i * 0.06) // 4 * 4 + 1};  // not at the end of a segment: hls.js can get stuck there
+                const target = {DURATION * (0.1 + i * 0.06)};
                 AllWebPlayer.seek(v, target);
                 while (v.seeking || v.readyState < 3 || Math.abs(v.currentTime - target) > 1) await new Promise((resolve) => setTimeout(resolve, 5));
                 return performance.now() - t; }})()""") / 1000)

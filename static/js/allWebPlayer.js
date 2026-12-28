@@ -661,6 +661,7 @@
         levelLoadingMaxRetry: 4,
         fragLoadingMaxRetry: 8,
         fragLoadingRetryDelay: 300,
+        maxFragLookUpTolerance: 0,  // else a seek to just before the end of a segment only loads the next one
       });
       state.hlsInstance = hls;
       state.currentPlaybackUrl = sourceUrl;
@@ -700,6 +701,7 @@
 
       hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
         state.lastBufferedStart = state.segmentStarts[data.frag.sn];
+        skipTinyGap(video);
         checkForHole(video);
       });
 
@@ -1669,6 +1671,18 @@
     return state.hlsInstance
       ? state.segmentStarts.find((start) => start > state.damagedAt + 0.1)
       : state.damagedAt + 10;
+  }
+
+  // hls.js takes a position this close before a loaded part as loaded, but only moves on
+  // to that part while playing: a paused seek would wait forever
+  function skipTinyGap(video) {
+    const maxGap = playerStates.get(video).hlsInstance?.config.maxBufferHole ?? 0;
+    const { buffered, currentTime } = video;
+    const ranges = Array.from({ length: buffered.length }, (_, i) => [buffered.start(i), buffered.end(i)]);
+    const next = ranges.find(([start]) => start > currentTime && start <= currentTime + maxGap);
+    if (next && !ranges.some(([start, end]) => start <= currentTime && currentTime < end)) {
+      video.currentTime = next[0];
+    }
   }
 
   // Later segments are loaded but playback is stuck here: the file has a hole.
@@ -3238,6 +3252,7 @@
     });
     video.addEventListener('seeking', () => {
       state.lastBufferedStart = null;
+      skipTinyGap(video);
       updateSpeechCache(video);
     });
     video.addEventListener('seeked', () => {
