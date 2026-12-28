@@ -130,7 +130,7 @@
     subtitleFile: '',
     preferredAudioLanguages: [],
     controls: DEFAULT_CONTROLS_LAYOUT.slice(),
-    controlsHideDelay: 2500,
+    controlsHideDelay: 1500,
     onTimeUpdate: null,
     onEnded: null,
     onSelectSubtitleTrack: null,

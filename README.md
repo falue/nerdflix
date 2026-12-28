@@ -33,7 +33,6 @@ A short setup asks for your name, your folders, the API keys and what to import 
 ```bash
 ./start.command   # starts everything and opens http://localhost:6373
 ./stop.command    # stops everything
-./generate.sh     # builds the library once, without starting the server
 ```
 
 ## Adding films and series
@@ -113,7 +112,7 @@ To watch with the big drive left at home, copy titles to the drive Nerdflix is o
 - **Search** finds titles, cast and crew and ignores accents ("almodovar" finds Almodóvar). Film series with at least two films in the library get a row of their own in release order ("star": Star Wars I–IX).
 - **Sorting** leaves out a leading The, A or An. Titles in another script are sorted by their English one (기생충 under P, as Parasite).
 - **On-screen keyboard** (Settings → General, per device): works with a mouse and the arrow keys of a remote. In the library search it dims letters that lead to nothing and suggests names.
-- **Screensaver:** a half-hour fireplace that loops, your captured stills or the artwork of your titles. Nerdflix comes with the beginning of the fireplace and downloads the rest when it is first used.
+- **Screensaver** (off until you switch it on): a half-hour fireplace that loops, your captured stills or the artwork of your titles. Nerdflix comes with the beginning of the fireplace and downloads the rest when it is first used.
 
 ## Kodi and Jellyfin
 ### Import

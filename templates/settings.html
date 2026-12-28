@@ -110,7 +110,7 @@
                         <label for="controlsHideDelay">Hide player controls after</label>
                         <small class="setting-help">In fullscreen, after the last mouse or key input.</small>
                     </div>
-                    <div class="setting-control"><input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="2500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
+                    <div class="setting-control"><input type="number" id="controlsHideDelay" min="0" max="60000" step="100" value="1500" class="setting-input focusable" onchange="savePlayerSettings()"><span class="setting-unit">ms</span></div>
                 </div>
                 <div data-setup="6" class="setting-row">
                     <div class="setting-text">
@@ -418,7 +418,7 @@
                             <option value="mixed">Movies &amp; series</option>
                         </select>
                         <button type="button" id="addSourceBtn" class="btn btn-primary focusable" disabled>Check &amp; add</button>
-                        <button type="button" id="internalSourcesBtn" class="btn focusable" onclick="useInternalSources()" title="Creates {{ internal_root }}/movies and {{ internal_root }}/series" hidden>Use the Nerdflix folder</button>
+                        <button type="button" class="btn focusable internal-sources" onclick="useInternalSources()" title="Creates {{ internal_root }}/movies and {{ internal_root }}/series" hidden>Use the Nerdflix folder</button>
                     </div>
                     <div id="folderBrowserList" class="folder-browser-list" hidden></div>
                 </div>
@@ -452,6 +452,7 @@
 
             <div class="setup-buttons">
                 <button type="button" class="btn focusable" id="setupBack" onclick="Setup.back()">Back</button>
+                <button type="button" data-setup="2" class="btn focusable internal-sources" onclick="useInternalSources()" title="Creates {{ internal_root }}/movies and {{ internal_root }}/series" hidden>Use the Nerdflix folder</button>
                 <button type="button" class="btn btn-primary focusable" id="setupNext" onclick="Setup.next()">Next</button>
             </div>
         </div>
@@ -871,7 +872,7 @@
                 shortSeek: parseInt(document.getElementById('shortSeek').value) || 5,
                 seekToSpeech: !!document.getElementById('seekToSpeech').checked,
                 longSeek: parseInt(document.getElementById('longSeek').value) || 30,
-                controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 2500,
+                controlsHideDelay: Number.isFinite(controlsHideDelayRaw) && controlsHideDelayRaw >= 0 ? controlsHideDelayRaw : 1500,
                 skipIntroButton: !!document.getElementById('skipIntroButton').checked,
                 autoSkipIntros: !!document.getElementById('autoSkipIntros').checked,
                 creditsAction: document.getElementById('creditsAction').value,
@@ -1431,7 +1432,8 @@
             loadTakeAlong();
             const list = document.getElementById('sources-list');
             list.innerHTML = '';
-            document.getElementById('internalSourcesBtn').hidden = mediaSources.some((src) => src.internal);
+            const hasInternal = mediaSources.some((src) => src.internal);
+            document.querySelectorAll('.internal-sources').forEach((button) => { button.hidden = hasInternal; });
             mediaSources.forEach((src, i) => {
                 const row = document.createElement('div');
                 row.className = 'media-path-item';
@@ -1500,6 +1502,7 @@
         // Adding a source: folder → type → check & add
         let newSourcePath = '';
         let preflightRun = null;  // AbortController of the running check (one at a time)
+        let addingSource = null;  // promise of the running checkAndAddSource, for the setup's Next
 
         function selectSourceFolder(path) {
             preflightRun?.abort();
@@ -1535,17 +1538,23 @@
             }
         }
 
-        // Checks the folder, then asks before adding it
+        // Checks the folder, then asks before adding it; resolves whether it was added
         async function checkAndAddSource() {
             const path = newSourcePath;
             const kind = document.getElementById('newSourceKind').value;
             const report = await runPreflight(document.getElementById('addSourceBtn'), { path, kind });
-            if (!report || !await Preflight.show(report, { title: 'Before adding this folder', adding: true })) return;
+            if (!report || !await Preflight.show(report, { title: 'Before adding this folder', adding: true })) return false;
             showLibraryStatus('Adding the folder…');
-            if (await saveSources([...mediaSources, { path, kind }])) {
-                selectSourceFolder('');
-                document.getElementById('folderBrowserList').hidden = true;
-            }
+            if (!await saveSources([...mediaSources, { path, kind }])) return false;
+            selectSourceFolder('');
+            document.getElementById('folderBrowserList').hidden = true;
+            return true;
+        }
+
+        // Also while one is being added already
+        function addSource() {
+            addingSource ??= checkAndAddSource().finally(() => { addingSource = null; });
+            return addingSource;
         }
 
         // Folders on the server (path '' = starting points: drives, home)
@@ -1603,7 +1612,10 @@
             document.getElementById('newSourceKind').addEventListener('change', () => {
                 document.getElementById('addSourceBtn').disabled = false;
             });
-            document.getElementById('addSourceBtn').addEventListener('click', checkAndAddSource);
+            document.getElementById('addSourceBtn').addEventListener('click', () => {
+                if (preflightRun) preflightRun.abort();
+                else addSource();
+            });
         }
         
         // ===== SYSTEM FUNCTIONS =====

@@ -62,7 +62,7 @@ class TitleStore:
             self.settings = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
         except (FileNotFoundError, ValueError):
             self.settings = {}
-        self.settings.setdefault('kodi_compatible', bool((config.get('metadata') or {}).get('kodi_compatible', True)))
+        self.settings.setdefault('kodi_compatible', bool((config.get('metadata') or {}).get('kodi_compatible')))
         self.settings.setdefault('original_titles', True)  # titles in their original language, else in tmdb.language
         self.settings.setdefault('show_translations', True)  # the translated title below an original one
         # Source ids Take along copies to; '': automatic (takealong.destination)

@@ -9,14 +9,14 @@ function getPlayerSettings() {
         shortSeek: 5,
         seekToSpeech: true,
         longSeek: 30,
-        controlsHideDelay: 2500,
+        controlsHideDelay: 1500,
         skipIntroButton: true,
         autoSkipIntros: false,      // except on the first episode of a season
         creditsAction: 'none',      // none | controls | next | auto (next episode after a countdown)
         creditsCountdown: 10,       // s, for creditsAction 'auto'
         creditsDelay: 3,            // s after the credits start before creditsAction
         stillsAutoAdvanceDelay: 4500,
-        enableScreensaver: true,
+        enableScreensaver: false,
         screensaverDelay: 30,
         screensaverType: 'fireplace', // fireplace | stills (if there are any) | art
         kenBurns: false,

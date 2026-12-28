@@ -88,7 +88,10 @@ const Setup = {
             savePlayerSettings();  // also the library name, typed before there was a user
         }
         if (this.step === 2 && newSourcePath) {
-            showNotification('The chosen folder is not added yet: pick its type, then "Check & add"', 'error');
+            const kind = document.getElementById('newSourceKind');
+            if (kind.value) return addSource();
+            showNotification('What is in the chosen folder? Pick its type', 'error');
+            kind.focus();
             return false;
         }
         if (this.step === 4 && !this.imported && document.getElementById('jellyfinName').value) return importFrom('jellyfin');

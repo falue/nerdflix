@@ -610,12 +610,20 @@ body:not(.setup) :is(.setup-head, .setup-buttons),
 
 .setup-buttons {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 10px;
     margin-top: 28px;
 }
 
-#setupNext {
-    margin-left: auto;
+#setupBack {
+    margin-right: auto;
+}
+
+/* In the setup it is next to Next instead */
+.setup .source-add .internal-sources,
+.setup-buttons > [data-setup]:not(.setup-shown) {
+    display: none;
 }
 
 /* ===== Small screens ===== */

@@ -123,6 +123,6 @@ metadata:
   # <video>-thumb.jpg, subtitles) into the media folders. Nerdflix itself keeps
   # its copies in <cache_root>/library either way. Default only: the switch in
   # the settings page (user/library_settings.json) wins.
-  kodi_compatible: true
+  kodi_compatible: false
   preferred_subtitle_languages:
     - de
