@@ -109,7 +109,7 @@ To watch with the big drive left at home, copy titles to the drive Nerdflix is o
 **Take along copies to** in the settings says where they go, for movies and series. **Auto** takes your folder on the drive of Nerdflix, or the Nerdflix folder if there is none; with several it asks the first time and keeps the answer.
 
 ## Watching
-- **Converting:** MP4 with H.264 and AAC plays directly. Anything else (MKV, AVI, HEVC, AC3 …) is converted while you watch, on a Mac with the help of its video hardware.
+- **Converting:** MP4 with H.264 and AAC plays directly. In other files, H.264 is passed through untouched, and so is HEVC (H.265, also 4K and HDR) if the browser plays it. Everything else is converted while you watch, by the processor.
 - **Subtitles:** those next to the video or inside it are found by themselves. **Get new subtitles…** in the player searches OpenSubtitles. To download missing ones for films automatically, set `metadata.download_subtitles` in `config.yaml` to `true`: original language, English, then `preferred_subtitle_languages`.
 - **Picture salvage** smooths the pixel blocks of badly encoded videos, **Audio offset** plays the sound earlier or later and is remembered per file. Both are in the player's settings.
 - **Search** finds titles, cast and crew and ignores accents ("almodovar" finds Almodóvar). Film series with at least two films in the library get a row of their own in release order ("star": Star Wars I–IX).

@@ -380,11 +380,23 @@
       .join(',');
   })();
 
-  function buildProbeUrl(videoPath, state) {
-    const params = getSelectedStreamParams(state);
+  // Same for video beyond H.264. Only through hls.js: the browser's own HLS player
+  // takes no HEVC in MPEG-TS. Emptied when the browser cannot play it after all.
+  let hlsPassthroughVideo = (window.ManagedMediaSource || window.MediaSource)
+    ?.isTypeSupported('video/mp4; codecs="hvc1.2.4.L153.B0"') ? 'hevc' : '';  // 10 bit, 4K
+
+  function setPassthroughParams(params) {
     if (HLS_PASSTHROUGH_AUDIO) {
       params.set('ac', HLS_PASSTHROUGH_AUDIO);
     }
+    if (hlsPassthroughVideo) {
+      params.set('vc', hlsPassthroughVideo);
+    }
+  }
+
+  function buildProbeUrl(videoPath, state) {
+    const params = getSelectedStreamParams(state);
+    setPassthroughParams(params);
     const query = params.toString();
     return `${TRANSCODE_BASE}/probe/${videoPath}${query ? `?${query}` : ''}`;
   }
@@ -405,9 +417,7 @@
     if (quality !== 'auto') {
       params.set('q', quality);
     }
-    if (HLS_PASSTHROUGH_AUDIO) {
-      params.set('ac', HLS_PASSTHROUGH_AUDIO);
-    }
+    setPassthroughParams(params);
     params.set('viewer', VIEWER_ID);
     hlsStarted = true;
     const query = params.toString();
@@ -744,6 +754,9 @@
           }
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          if (convertUnplayableVideo(video, !video.paused)) {
+            return;
+          }
           hlsMediaErrorCount += 1;
           if (hlsMediaErrorCount === 1) {
             try {
@@ -1730,9 +1743,25 @@
     setError(video, 'Video is damaged. Skip over damaged part?', { label: 'Skip', run: skip });
   }
 
+  // The browser said it plays HEVC but has not shown a single frame: have it converted from now on
+  function convertUnplayableVideo(video, play) {
+    const { video_copied: copied, video_codec: codec } = playerStates.get(video).debugInfo?.delivery || {};
+    if (!copied || !codec || codec !== hlsPassthroughVideo || video.getVideoPlaybackQuality().totalVideoFrames) {
+      return false;
+    }
+    hlsPassthroughVideo = '';
+    refreshPlaybackState(video, false, video.currentTime)
+      .then(() => play && video.play().catch(() => {}))
+      .catch((error) => showServerOrMediaError(video, 'Media file could not be played', error));
+    return true;
+  }
+
   // The browser could not decode the video: try the same spot once more (its
   // decoder can fail on a good file too), then treat it as damaged
   function handleDecodeError(video, wasPlaying) {
+    if (convertUnplayableVideo(video, wasPlaying)) {
+      return;
+    }
     const state = playerStates.get(video);
     const time = video.currentTime;
     const skipping = state.skippedTo !== null && Math.abs(time - state.skippedTo) < 3;

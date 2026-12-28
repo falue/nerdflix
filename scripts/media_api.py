@@ -112,6 +112,13 @@ HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
 # Audio codecs every HLS client plays from MPEG-TS; clients announce more via ?ac=
 HLS_COPY_AUDIO_CODECS = frozenset({"aac", "mp3"})
 CLIENT_COPY_AUDIO_CODECS = frozenset({"ac3", "eac3"})
+# Same for video, via ?vc=; each codec with the pixel formats that can be passed through
+HLS_COPY_VIDEO_CODECS = frozenset({"h264"})
+CLIENT_COPY_VIDEO_CODECS = frozenset({"hevc"})
+COPY_VIDEO_PIX_FMTS = {
+    "h264": {"yuv420p", "yuvj420p"},
+    "hevc": {"yuv420p", "yuvj420p", "yuv420p10le"},
+}
 AAC_BITRATE_PER_CHANNEL = 96000
 
 HLS_CACHE_DIR = Path(tempfile.gettempdir()) / "transcode_hls"  # scripts/service.py finds the encoders by this name
@@ -536,18 +543,21 @@ def resolve_delivery_bitrates(probe: dict, video_stream: Optional[dict], audio_s
     return bitrate, maxrate, bufsize
 
 
-def can_copy_video(probe: dict, quality: str, salvage: str = "") -> bool:
-    """True when HLS can pass the video through untouched: progressive 8-bit
-    H.264 with square pixels, a file timeline starting at 0 (keyframe times
-    are used as seek targets), and the user picked neither a re-encoding quality nor
-    picture salvage."""
+def can_copy_video(probe: dict, quality: str, salvage: str, copy_codecs: frozenset) -> bool:
+    """True when HLS can pass the video through untouched: progressive, in a codec and
+    pixel format the client plays, with square pixels, a file timeline starting at 0
+    (keyframe times are used as seek targets), and the user picked neither a re-encoding
+    quality nor picture salvage."""
     video_stream = get_first_stream(probe, "video") or {}
+    codec = normalize_codec_name(video_stream.get("codec_name"))
     start_time = parse_optional_float((probe.get("format") or {}).get("start_time")) or 0.0
     return (
         not salvage
         and normalize_hls_quality(quality) in {"auto", "source"}
-        and normalize_codec_name(video_stream.get("codec_name")) == "h264"
-        and video_stream.get("pix_fmt") in {"yuv420p", "yuvj420p"}
+        and codec in copy_codecs
+        and video_stream.get("pix_fmt") in COPY_VIDEO_PIX_FMTS[codec]
+        # Dolby Vision profile 5 has wrong colors without a Dolby Vision decoder
+        and all(data.get("dv_profile") != 5 for data in video_stream.get("side_data_list", []))
         and video_stream.get("field_order") not in INTERLACED_FIELD_ORDERS
         and parse_sar(video_stream.get("sample_aspect_ratio")) is None
         and start_time < 0.05
@@ -583,10 +593,10 @@ def build_video_filter(video_stream: Optional[dict], salvage: str = "") -> str:
     return ",".join([*filters, DESAR_FILTER, SALVAGE_SCALE, chain["finish"]])
 
 
-def parse_copy_audio_codecs(value: Optional[str]) -> frozenset:
-    """Audio codecs HLS may pass through: the universal ones plus those the client announced."""
-    announced = {c.strip() for c in (value or "").lower().split(",")}
-    return HLS_COPY_AUDIO_CODECS | (CLIENT_COPY_AUDIO_CODECS & announced)
+def parse_copy_codecs() -> tuple[frozenset, frozenset]:
+    """Video and audio codecs HLS may pass through: the universal ones plus those the client announced."""
+    video, audio = (set(request.args.get(name, "").lower().split(",")) for name in ("vc", "ac"))
+    return HLS_COPY_VIDEO_CODECS | (CLIENT_COPY_VIDEO_CODECS & video), HLS_COPY_AUDIO_CODECS | (CLIENT_COPY_AUDIO_CODECS & audio)
 
 
 def build_audio_args(audio_stream: Optional[dict], copy_codecs: frozenset) -> list[str]:
@@ -610,11 +620,11 @@ def audio_ends_early(filepath: Path, probe: dict, audio_stream: Optional[dict], 
         stream_end(filepath, probe, audio_stream) + audio_offset < playable_duration(filepath, probe) - TRACK_END_TOLERANCE_SECONDS)
 
 
-def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_audio_codecs: frozenset, salvage: str, audio_offset: float) -> dict:
+def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_index: int, subtitle_stream_index: Optional[int], subtitle_file: Optional[Path], copy_video_codecs: frozenset, copy_audio_codecs: frozenset, salvage: str, audio_offset: float) -> dict:
     video_stream = get_first_stream(probe, "video")
     audio_streams = get_audio_streams(probe)
     selected_audio_stream = audio_streams[audio_stream_index] if 0 <= audio_stream_index < len(audio_streams) else get_first_stream(probe, "audio")
-    copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY, salvage)
+    copy_video = mode != "direct" and can_copy_video(probe, DEFAULT_HLS_QUALITY, salvage, copy_video_codecs)
     if mode != "direct" and (audio_offset or audio_ends_early(filepath, probe, selected_audio_stream, audio_offset)):
         copy_audio_codecs = frozenset()  # shifting and padding need a re-encode
     audio_args = build_audio_args(selected_audio_stream, copy_audio_codecs)
@@ -653,7 +663,7 @@ def build_delivery_debug(filepath: Path, probe: dict, mode: str, audio_stream_in
         delivery_reason = "Video and audio are passed through untouched; only the container is converted for HLS."
     elif copy_video:
         delivery_label = "Video copied, live audio transcode"
-        delivery_reason = "The H.264 video is passed through untouched; only the container and audio are converted for HLS."
+        delivery_reason = "The video is passed through untouched; only the container and audio are converted for HLS."
     else:
         if ext not in {".mp4", ".m4v"} or not is_mp4_container(probe):
             delivery_label = "Full live transcode for container compatibility"
@@ -1015,7 +1025,7 @@ class HlsRun:
 
 
 class HlsStream:
-    """One rendition (file, audio track, quality, picture salvage, audio offset, copyable audio codecs) on a fixed segment grid.
+    """One rendition (file, audio track, quality, picture salvage, audio offset, copyable codecs) on a fixed segment grid.
 
     Every viewer (player instance) has its own ffmpeg run, (re)started at the
     segment it asks for, so viewers at different positions don't restart each
@@ -1024,7 +1034,7 @@ class HlsStream:
     once it is far ahead of the viewers using it.
     """
 
-    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_audio_codecs: frozenset):
+    def __init__(self, stream_id: str, filepath: Path, probe: dict, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_video_codecs: frozenset, copy_audio_codecs: frozenset):
         self.id = stream_id
         self.filepath = filepath
         self.probe = probe
@@ -1036,7 +1046,7 @@ class HlsStream:
         self.audio_stream = audio_streams[audio_index] if audio_index < len(audio_streams) else None
         self.pad_audio = audio_ends_early(filepath, probe, self.audio_stream, audio_offset)
         self.audio_args = build_audio_args(self.audio_stream, frozenset() if self.pad_audio or audio_offset else copy_audio_codecs)
-        keyframes = load_keyframes(filepath) if can_copy_video(probe, quality, salvage) else None
+        keyframes = load_keyframes(filepath) if can_copy_video(probe, quality, salvage, copy_video_codecs) else None
         self.bounds = segment_bounds(playable_duration(filepath, probe), keyframes and [pts for pts, _ in keyframes])
         self.keyframe_dts = None if keyframes is None else {pts: dts for pts, dts in keyframes}  # copy mode only
         # Padding outruns the video copy, which would put all silence into the run's first
@@ -1281,8 +1291,8 @@ class HlsStream:
         return cmd
 
 
-def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_audio_codecs: frozenset) -> HlsStream:
-    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{salvage}|{audio_offset}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
+def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str, audio_offset: float, copy_video_codecs: frozenset, copy_audio_codecs: frozenset) -> HlsStream:
+    stream_id = hashlib.md5(f"{filepath}|{audio_index}|{quality}|{salvage}|{audio_offset}|{sorted(copy_video_codecs)}|{sorted(copy_audio_codecs)}".encode()).hexdigest()[:16]
     with _HLS_LOCK:
         stream = _HLS_STREAMS.get(stream_id)
         if stream is None:
@@ -1290,7 +1300,7 @@ def get_hls_stream(filepath: Path, audio_index: int, quality: str, salvage: str,
                 oldest = min(_HLS_STREAMS.values(), key=lambda s: s.last_access)
                 del _HLS_STREAMS[oldest.id]
                 oldest.close()
-            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, salvage, audio_offset, copy_audio_codecs)
+            stream = HlsStream(stream_id, filepath, run_ffprobe(filepath), audio_index, quality, salvage, audio_offset, copy_video_codecs, copy_audio_codecs)
             _HLS_STREAMS[stream_id] = stream
         stream.last_access = time.time()
         return stream
@@ -1454,7 +1464,7 @@ def probe_endpoint(relative_path: str):
         audio_offset = parse_audio_offset(request.args.get("ao"))
         probe = run_ffprobe(filepath)
         mode = get_effective_playback_mode(filepath, probe, audio_stream_index, subtitle_stream_index, subtitle_file, salvage, audio_offset)
-        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, parse_copy_audio_codecs(request.args.get("ac")), salvage, audio_offset)
+        debug = build_delivery_debug(filepath, probe, mode, audio_stream_index, subtitle_stream_index, subtitle_file, *parse_copy_codecs(), salvage, audio_offset)
     except ValueError:
         abort(400, "Invalid stream selection")
     except Exception as e:
@@ -1597,7 +1607,7 @@ def hls_playlist(relative_path: str):
 
     try:
         stream = get_hls_stream(filepath, audio_stream_index, normalize_hls_quality(request.args.get("q")),
-                                normalize_salvage(request.args.get("salvage")), audio_offset, parse_copy_audio_codecs(request.args.get("ac")))
+                                normalize_salvage(request.args.get("salvage")), audio_offset, *parse_copy_codecs())
     except (RuntimeError, KeyError, ValueError) as exc:  # ffprobe failed or no duration
         abort(415, f"Cannot stream this file: {exc}")
 
