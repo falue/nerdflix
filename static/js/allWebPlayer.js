@@ -366,32 +366,25 @@
     return tracks;
   }
 
-  // Audio codecs beyond AAC/MP3 this browser plays over HLS; the server passes
-  // them through untouched. hls.js demuxes AC-3 from MPEG-TS but not E-AC-3.
-  const HLS_PASSTHROUGH_AUDIO = (() => {
-    const probe = document.createElement('video');
-    const native = Boolean(probe.canPlayType('application/vnd.apple.mpegurl'));
-    const plays = (codec) => Boolean(native
-      ? probe.canPlayType(`audio/mp4; codecs="${codec}"`)
-      : window.MediaSource?.isTypeSupported(`audio/mp4; codecs="${codec}"`));
-    return [['ac3', 'ac-3'], ...(native ? [['eac3', 'ec-3']] : [])]
-      .filter(([, codec]) => plays(codec))
-      .map(([name]) => name)
-      .join(',');
+  // Codecs beyond AAC, MP3 and H.264 this browser plays over HLS; the server passes them
+  // through untouched. From MPEG-TS, hls.js takes no E-AC-3, the browser's own player no HEVC.
+  // Emptied when the browser cannot play them after all.
+  const passthrough = (() => {
+    const mediaSource = window.ManagedMediaSource || window.MediaSource;  // with it hls.js plays
+    const plays = (type) => Boolean(mediaSource
+      ? mediaSource.isTypeSupported(type)
+      : document.createElement('video').canPlayType(type));
+    return {
+      ac: [['ac3', 'ac-3'], ...(mediaSource ? [] : [['eac3', 'ec-3']])]
+        .filter(([, codec]) => plays(`audio/mp4; codecs="${codec}"`))
+        .map(([name]) => name)
+        .join(','),
+      vc: mediaSource && plays('video/mp4; codecs="hvc1.2.4.L153.B0"') ? 'hevc' : '',  // 10 bit, 4K
+    };
   })();
 
-  // Same for video beyond H.264. Only through hls.js: the browser's own HLS player
-  // takes no HEVC in MPEG-TS. Emptied when the browser cannot play it after all.
-  let hlsPassthroughVideo = (window.ManagedMediaSource || window.MediaSource)
-    ?.isTypeSupported('video/mp4; codecs="hvc1.2.4.L153.B0"') ? 'hevc' : '';  // 10 bit, 4K
-
   function setPassthroughParams(params) {
-    if (HLS_PASSTHROUGH_AUDIO) {
-      params.set('ac', HLS_PASSTHROUGH_AUDIO);
-    }
-    if (hlsPassthroughVideo) {
-      params.set('vc', hlsPassthroughVideo);
-    }
+    Object.entries(passthrough).filter(([, codecs]) => codecs).forEach(([name, codecs]) => params.set(name, codecs));
   }
 
   function buildProbeUrl(videoPath, state) {
@@ -754,7 +747,7 @@
           }
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          if (convertUnplayableVideo(video, !video.paused)) {
+          if (convertUnplayable(video, !video.paused)) {
             return;
           }
           hlsMediaErrorCount += 1;
@@ -1743,13 +1736,16 @@
     setError(video, 'Video is damaged. Skip over damaged part?', { label: 'Skip', run: skip });
   }
 
-  // The browser said it plays HEVC but has not shown a single frame: have it converted from now on
-  function convertUnplayableVideo(video, play) {
-    const { video_copied: copied, video_codec: codec } = playerStates.get(video).debugInfo?.delivery || {};
-    if (!copied || !codec || codec !== hlsPassthroughVideo || video.getVideoPlaybackQuality().totalVideoFrames) {
+  // Not a single frame shown although the browser said it plays these codecs: have them
+  // converted from now on, first the sound (little work), then the picture
+  function convertUnplayable(video, play) {
+    const delivery = playerStates.get(video).debugInfo?.delivery || {};
+    const isPassed = (name, codec) => Boolean(codec) && passthrough[name].split(',').includes(codec);
+    const name = isPassed('ac', delivery.audio_codec) ? 'ac' : isPassed('vc', delivery.video_codec) ? 'vc' : '';
+    if (!name || video.getVideoPlaybackQuality().totalVideoFrames) {
       return false;
     }
-    hlsPassthroughVideo = '';
+    passthrough[name] = '';
     refreshPlaybackState(video, false, video.currentTime)
       .then(() => play && video.play().catch(() => {}))
       .catch((error) => showServerOrMediaError(video, 'Media file could not be played', error));
@@ -1759,7 +1755,7 @@
   // The browser could not decode the video: try the same spot once more (its
   // decoder can fail on a good file too), then treat it as damaged
   function handleDecodeError(video, wasPlaying) {
-    if (convertUnplayableVideo(video, wasPlaying)) {
+    if (convertUnplayable(video, wasPlaying)) {
       return;
     }
     const state = playerStates.get(video);
