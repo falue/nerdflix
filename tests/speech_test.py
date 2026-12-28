@@ -302,21 +302,32 @@ class Player(unittest.TestCase):
         return self.js(f'''(() => {{ const before = v.currentTime, t = performance.now(); AllWebPlayer.skipBy(v, {seconds}, true);
             return [before, AllWebPlayer.currentTime(v), performance.now() - t]; }})()''')
 
-    def expected(self, starts, before, seconds):
+    def subtitle_starts(self):
+        return self.js(f'''fetch(`${{TRANSCODE_SERVER_URL}}/subtitles/{VIDEO_PATH}?stream=0`).then((r) => r.text()).then((t) =>
+            [...t.matchAll(/(?:(\\d+):)?(\\d+):(\\d+\\.\\d+) -->/g)].map((m) => (m[1] || 0) * 3600 + m[2] * 60 + +m[3]))''')
+
+    def expected(self, before, seconds, *sources):
+        """By the first source that has a start within reach"""
+        starts = next((starts for starts in sources if self.reachable(starts, before, seconds)), [])
+        targets = self.reachable(starts, before, seconds)
+        return (min(targets) if seconds > 0 else max(targets)) - 0.05 if targets else before + seconds
+
+    def reachable(self, starts, before, seconds):
         if seconds > 0:
-            target = min((t for t in starts if before + seconds / 3 <= t <= before + seconds), default=None)
-        else:
-            target = max((t for t in starts if before + seconds <= t <= before + seconds / 3), default=None)
-        return before + seconds if target is None else target - 0.05
+            return [t for t in starts if before + seconds / 3 <= t <= before + seconds]
+        return [t for t in starts if before + seconds <= t <= before + seconds / 3]
 
     def seeks(self, offset=0):
         took, jumped = [], 0
+        subtitle = self.subtitle_starts()
+        self.press(5)  # loads it in the player too
+        self.until('performance.getEntriesByType("resource").filter((r) => r.name.includes("/subtitles/")).length > 1')
         for position in (DURATION * 0.2, DURATION * 0.4, DURATION * 0.6):
             for seconds in (3, 5, 10, -3, -5, -10):
                 self.go(position)
                 starts = [t + offset for t in self.starts()]
                 before, after, ms = self.press(seconds)
-                target = self.expected(starts, before, seconds)
+                target = self.expected(before, seconds, starts, subtitle)
                 self.assertAlmostEqual(after, target, delta=0.02, msg=f'{seconds} s from {before}, starts {starts}')
                 jumped += target != before + seconds
                 took.append(ms / 1000)
@@ -394,13 +405,12 @@ class Player(unittest.TestCase):
         self.js(f'broken = true; AllWebPlayer.seek(v, {DURATION * 0.4})')
         self.press(5)  # loads the subtitle
         time.sleep(8)
-        subtitle = self.js(f'''fetch(`${{TRANSCODE_SERVER_URL}}/subtitles/{VIDEO_PATH}?stream=0`).then((r) => r.text()).then((t) =>
-            [...t.matchAll(/(?:(\\d+):)?(\\d+):(\\d+\\.\\d+) -->/g)].map((m) => (m[1] || 0) * 3600 + m[2] * 60 + +m[3]))''')
+        subtitle = self.subtitle_starts()
         line = next(t for t in subtitle if t > DURATION * 0.4)
         self.js(f'AllWebPlayer.seek(v, {line - 3})')
         self.until('!v.seeking && v.readyState >= 2')
         before, after, _ = self.press(5)
-        self.assertAlmostEqual(after, self.expected(subtitle, before, 5), delta=0.02)
+        self.assertAlmostEqual(after, self.expected(before, 5, subtitle), delta=0.02)
         self.assertFalse(self.js(f'answers.some((a) => a.start > {DURATION * 0.3})'))
 
     def test_switched_off(self):

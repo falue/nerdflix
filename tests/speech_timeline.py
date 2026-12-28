@@ -67,7 +67,7 @@ class Excerpt:
     @functools.cache
     def clip(self, track):
         file = Path(TEMP.name) / f'{id(self)}-{track}.mp4'
-        ffmpeg('-ss', self.start, '-t', self.seconds, '-i', self.film, '-map', '0:v:0', '-map', f'0:a:{track}', '-vf', 'scale=-2:480',
+        ffmpeg('-ss', self.start, '-t', self.seconds, '-i', self.film, '-map', '0:v:0', '-map', f'0:a:{track}', '-map_chapters', -1, '-vf', 'scale=-2:480',
                '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-g', 24, '-c:a', 'aac', '-ac', 2, '-movflags', 'faststart', file)
         return file
 
@@ -101,7 +101,6 @@ class Excerpt:
         return {'language': name, 'lines': lines}
 
 
-speech.tones = functools.cache(speech.tones)  # the slow part, the same for each strictness
 excerpts = []  # the page asks for them by number
 
 
