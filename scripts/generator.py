@@ -2023,8 +2023,7 @@ class _Superseded(Exception):
 
 
 LOADING_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Nerdflix</title><style>
-body{background:#0b0b0d;display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden;animation:appear .3s 1s both}  /* not for a short wait */
-@keyframes appear{from{opacity:0}}
+body{background:#0b0b0d;display:flex;flex-direction:column;gap:28px;align-items:center;justify-content:center;height:100vh;margin:0;overflow:hidden}
 .status{color:#8d8b85;font:15px system-ui,sans-serif;min-height:1.2em;margin:0 24px;text-align:center;overflow-wrap:anywhere}
 .logo{width:240px;height:53px;background:#f2b544;-webkit-mask:url('/static/images/logo.png') no-repeat center/contain;
 mask:url('/static/images/logo.png') no-repeat center/contain;animation:pulse 1.2s ease-in-out infinite alternate}
@@ -2039,7 +2038,6 @@ const status = document.querySelector('.status');
     try {
         const build = await (await fetch('/api/build-status', {cache: 'no-store'})).json();
         if (build.ready) {
-            if (getComputedStyle(document.body).opacity === '0') return location.reload();  // nothing shown yet
             status.textContent = '';
             logo.addEventListener('animationend', () => location.reload());
             logo.classList.add('done');
@@ -2047,7 +2045,7 @@ const status = document.querySelector('.status');
         }
         status.textContent = build.message;
     } catch (e) { /* server restarting */ }
-    setTimeout(poll, 250);
+    setTimeout(poll, 1000);
 })();
 </script></body></html>"""
 
