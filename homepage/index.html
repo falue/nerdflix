@@ -34,7 +34,10 @@
     <h1>They’re your movies. Organize and watch them how you want.</h1>
     <div class="intro">
       <p>Your files stay your files. Nothing is rented, and nothing is gone next month. This is your library, and you can do with it whatever you want. Nerdflix runs on your own computer, offline as well, without a subscription, for free, always.</p>
-      <a class="button" href="#install">Install Nerdflix</a>
+      <div class="get">
+        <a class="button" href="#install">Install Nerdflix</a>
+        <a href="#install" hidden>Other systems</a>
+      </div>
     </div>
   </div>
   <img class="library" src="images/library.webp" width="2200" height="1272" alt="The library: rows of film posters, each with its director and director of photography below">
@@ -196,7 +199,7 @@
       <figcaption>The menu of Nerdflix on the Mac. Quit it and the server is off.</figcaption>
     </figure>
     <div class="systems">
-      <div>
+      <div id="mac">
         <h3>Mac</h3>
         <p class="needs">macOS 13 or newer, Apple chip (M1 or newer)</p>
         <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix.dmg">Download for Mac</a>
@@ -208,7 +211,7 @@
         <p>Nerdflix then sits in the menu bar.</p>
         <p>Intel chip? <a href="https://github.com/falue/nerdflix/blob/main/INSTALL.md#mac-with-the-terminal-also-intel">Install it with the Terminal</a>.</p>
       </div>
-      <div>
+      <div id="windows">
         <h3>Windows</h3>
         <p class="needs">Windows 10 or newer, 64 bit</p>
         <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-Setup.exe">Download for Windows</a>
@@ -219,9 +222,9 @@
         </ol>
         <p>Nerdflix then sits next to the clock, with the same menu as on the Mac.</p>
       </div>
-      <div>
+      <div id="linux">
         <h3>Linux</h3>
-        <p class="needs">64 bit Intel or AMD, or <a href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-aarch64.tar.gz">download for ARM</a></p>
+        <p class="needs">64 bit <span>Intel or AMD</span>, or <a href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-aarch64.tar.gz">download for <span>ARM</span></a></p>
         <a class="button" href="https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-linux-x86_64.tar.gz">Download for Linux</a>
         <ol>
           <li>Open a terminal in the download folder and paste this:
@@ -242,6 +245,35 @@ Nerdflix/nerdflix</code></pre></li>
   <p>The pictures show a demo library of old public-domain films and the open films of the <a href="https://studio.blender.org/films/">Blender Studio</a>. Sintel, Agent 327 and the other Blender films: © Blender Foundation, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
   <p>This product uses the TMDB API but is not endorsed or certified by <a href="https://www.themoviedb.org/">TMDB</a>.</p>
 </footer>
+
+<script type="module">
+// Offers the download for this computer. Phones, tablets and TVs keep the plain link to all of them.
+const agent = navigator.userAgent;
+const other = /Android|iPhone|iPad|CrOS|TV|Tizen/.test(agent) || (agent.includes('Mac') && navigator.maxTouchPoints > 1); // an iPad says Mac
+const system = !other && ['Mac', 'Windows', 'Linux'].find((name) => agent.includes(name));
+if (system) {
+  const column = document.getElementById(system.toLowerCase());
+  const download = column.querySelector('.button');
+  column.classList.add('yours');
+  column.parentElement.prepend(column);
+
+  // Only Chrome and its relatives tell the chip, Firefox does on Linux
+  const chip = (await navigator.userAgentData?.getHighEntropyValues(['architecture']))?.architecture;
+  if (system === 'Linux' && (chip === 'arm' || /aarch64|arm/.test(agent))) {
+    const link = column.querySelector('.needs a');
+    const [ours, others] = column.querySelectorAll('.needs span');
+    [download.href, link.href] = [link.href, download.href];
+    [ours.textContent, others.textContent] = [others.textContent, ours.textContent];
+  }
+  if (!(system === 'Mac' && chip === 'x86')) { // an Intel Mac needs the Terminal, see its column
+    const [button, others] = document.querySelectorAll('.get a');
+    button.href = download.href;
+    button.textContent = download.textContent;
+    button.addEventListener('click', () => column.scrollIntoView()); // what to do with the file
+    others.hidden = false;
+  }
+}
+</script>
 
 </body>
 </html>
