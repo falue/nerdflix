@@ -182,13 +182,15 @@ class MetadataManager:
         """Fetch TMDB series details + credits + aggregate_credits bundled for _parse_tmdb_series."""
         cache_key = f"tv_details_{tmdb_id}"
         cached = self.load_from_cache('tmdb', cache_key, max_age=self.cache_duration)
-        # Caches written before original_language was stored get refetched
-        if cached and 'original_language' in cached:
+        # Caches written before imdb_id was stored get refetched
+        if cached and 'imdb_id' in cached:
             return cached
+        if not self.tmdb:  # also sets the key TV() uses
+            return self.load_from_cache('tmdb', cache_key)
         try:
             from tmdbv3api import TV
             tv = TV()
-            details = tv.details(tmdb_id)
+            details = tv.details(tmdb_id, append_to_response='external_ids')
             credits = tv.credits(tmdb_id)
         except Exception as e:
             print(f"TMDB series details fetch failed for {tmdb_id}: {e}")
@@ -228,6 +230,7 @@ class MetadataManager:
 
         data = {
             'id': getattr(details, 'id', None),
+            'imdb_id': (getattr(details, 'external_ids', None) or {}).get('imdb_id'),
             'name': getattr(details, 'name', ''),
             'title': getattr(details, 'name', ''),
             'original_name': getattr(details, 'original_name', ''),
@@ -902,7 +905,8 @@ class MetadataManager:
             network="Unknown",
             poster_url=f"https://image.tmdb.org/t/p/w500{data.get('poster_path', '')}" if data.get('poster_path') else None,
             fanart_url=f"https://image.tmdb.org/t/p/w1280{data.get('backdrop_path', '')}" if data.get('backdrop_path') else None,
-            tmdb_id=data.get('id'),  # Add the missing tmdb_id!
+            imdb_id=data.get('imdb_id'),
+            tmdb_id=data.get('id'),
             crew=crew_normalized,
             number_of_episodes=data.get('number_of_episodes'),
             number_of_seasons=data.get('number_of_seasons'),
