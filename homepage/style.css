@@ -17,6 +17,8 @@ body { background: var(--bg); color: var(--text); font: 1.0625rem/1.6 Inter, sys
 img { display: block; max-width: 100%; height: auto; }
 a { color: inherit; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+p, dd, li { -webkit-hyphens: auto; hyphens: auto; hyphenate-limit-chars: 9 4 4; } /* 9: never Nerdflix */
+pre, .posters li, .posters p { -webkit-hyphens: manual; hyphens: manual; }
 main, section { scroll-margin-top: 4.5rem; }
 .systems > div { scroll-margin-top: 6rem; }
 
