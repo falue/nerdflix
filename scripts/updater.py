@@ -53,19 +53,24 @@ def version():
     return {'number': int(_git('rev-list', '--count', 'HEAD')), 'date': date, 'commit': commit}
 
 
-def _get(url):
+def _get(url, **options):
     try:
-        response = requests.get(url, timeout=30)
-        response.raise_for_status()
+        response = requests.get(url, timeout=30, **options)
     except requests.RequestException as e:
-        raise RuntimeError(f'GitHub not reachable: {e}') from e
+        raise RuntimeError('GitHub is not reachable') from e
+    if response.status_code in (403, 429):  # the API: 60 requests an hour for one internet connection
+        raise RuntimeError('GitHub is busy, try again in an hour')
+    if not response.ok:
+        raise RuntimeError(f'GitHub answers with error {response.status_code}')
     return response
 
 
 def check():
     """Asks GitHub for the latest release and sets `newer`. RuntimeError when offline."""
     global newer
-    number = int(_get(f'{API}/releases/latest').json()['tag_name'].removeprefix('v'))
+    # Redirects to .../releases/tag/v553; unlike the API without a limit of requests
+    latest = _get(f'https://github.com/{NAME}/releases/latest', allow_redirects=False).headers['Location']
+    number = int(latest.rpartition('/v')[2])
     installed = version()
     newer = number if not installed or number > installed['number'] else None
     return newer
