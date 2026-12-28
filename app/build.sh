@@ -101,7 +101,10 @@ Darwin*)
     [ -x dist/dmgbuild/bin/dmgbuild ] || { python3 -m venv dist/dmgbuild && dist/dmgbuild/bin/pip install -q dmgbuild; }
     FILE=dist/Nerdflix.dmg
     rm -f dist/Nerdflix.dmg
-    dist/dmgbuild/bin/dmgbuild -s app/dmg.py Nerdflix "$FILE" ;;
+    dist/dmgbuild/bin/dmgbuild -s app/dmg.py Nerdflix "$FILE"
+    # The icon of the file itself; a download from the browser loses it
+    osascript -l JavaScript -e 'ObjC.import("AppKit"); run = ([icon, file]) => $.NSWorkspace.sharedWorkspace.setIconForFileOptions(
+        $.NSImage.alloc.initWithContentsOfFile(icon), file, 0)' "$PWD/app/icon.icns" "$PWD/$FILE" ;;
 Linux*)
     cp app/linux.sh "$RES/nerdflix"
     cp app/icon.png "$RES/"
