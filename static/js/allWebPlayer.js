@@ -2189,9 +2189,86 @@
     return file ? new URL(file.src, window.location.href).href : null;
   }
 
+  // ----- Where speech starts in the sound (/speech, voice activity detection) -----
+  const SPEECH_WINDOW_SECONDS = 15;   // known this far ahead and behind the position
+  const SPEECH_SEGMENT_SECONDS = 10;  // analysed and cached in pieces of this length
+  const SPEECH_RETRY_MS = 30000;      // after a failed request
+
+  // Of the playing file and audio track: `starts` by segment number (no entry: not analysed
+  // yet, empty: nobody starts to speak there), in seconds of the file without the audio offset
+  function speechCache(video) {
+    const state = playerStates.get(video);
+    const videoPath = video.dataset.videoPath || getVideoPath(video);
+    if (!videoPath || !Number.isInteger(state?.selectedAudioStream) || !state.availableAudioStreams?.length) {
+      return null;
+    }
+    const key = `${state.selectedAudioStream}:${videoPath}`;
+    if (state.speechCache?.key !== key) {
+      state.speechCache = { key, videoPath, stream: state.selectedAudioStream, starts: new Map(), requested: new Set() };
+    }
+    return state.speechCache;
+  }
+
+  // Numbers of the segments between two display times
+  function speechSegments(video, from, to) {
+    const state = playerStates.get(video);
+    const offset = (state.audioOffset || 0) / 1000;
+    const duration = state.totalDuration || video.duration || Infinity;
+    const first = Math.floor(Math.max(0, from - offset) / SPEECH_SEGMENT_SECONDS);
+    const last = Math.floor(Math.min(duration - 0.1, to - offset) / SPEECH_SEGMENT_SECONDS);
+    return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+  }
+
+  // Analyses in the background what is missing around the position
+  function updateSpeechCache(video) {
+    const cache = getPlayerSettings().seekToSpeech ? speechCache(video) : null;
+    if (!cache) {
+      return;
+    }
+    const now = getDisplayCurrentTime(video);
+    const missing = speechSegments(video, now - SPEECH_WINDOW_SECONDS, now + SPEECH_WINDOW_SECONDS)
+      .filter((segment) => !cache.starts.has(segment) && !cache.requested.has(segment));
+    // Neighbours in one request
+    while (missing.length) {
+      let count = 1;
+      while (missing[count] === missing[0] + count) count += 1;
+      requestSpeechStarts(cache, missing.splice(0, count));
+    }
+  }
+
+  async function requestSpeechStarts(cache, segments) {
+    segments.forEach((segment) => cache.requested.add(segment));
+    const params = new URLSearchParams({
+      start: segments[0] * SPEECH_SEGMENT_SECONDS,
+      end: (segments.at(-1) + 1) * SPEECH_SEGMENT_SECONDS,
+      stream: cache.stream,
+    });
+    try {
+      const response = await fetch(`${TRANSCODE_BASE}/speech/${cache.videoPath}?${params}`, { priority: 'low' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const starts = await response.json();
+      segments.forEach((segment) => {
+        cache.starts.set(segment, starts.filter((start) => Math.floor(start / SPEECH_SEGMENT_SECONDS) === segment));
+      });
+    } catch (error) {
+      setTimeout(() => segments.forEach((segment) => cache.requested.delete(segment)), SPEECH_RETRY_MS);
+    }
+  }
+
+  // Display times where speech starts between two display times; null if not all of it is analysed
+  function cachedSpeechStarts(video, from, to) {
+    const cache = speechCache(video);
+    const segments = cache ? speechSegments(video, from, to) : [];
+    if (!segments.length || !segments.every((segment) => cache.starts.has(segment))) {
+      return null;
+    }
+    const offset = (playerStates.get(video).audioOffset || 0) / 1000;
+    return segments.flatMap((segment) => cache.starts.get(segment)).map((start) => start + offset);
+  }
+
   // Start times of subtitle lines: from the shown track, else from a subtitle
   // loaded once per video in the background (empty until it has loaded).
-  function speechStarts(video) {
+  function subtitleSpeechStarts(video) {
     const showing = Array.from(video.textTracks || []).find((t) => t.mode === 'showing');
     if (showing?.cues?.length) {
       return Array.from(showing.cues, (cue) => cue.startTime);
@@ -2219,16 +2296,21 @@
     return state.speech.starts;
   }
 
-  // Start of the nearest subtitle line within deltaSeconds (either direction),
-  // minus a lead-in so the line shows; null if there is none. Backwards skips
-  // a line that started less than a third of the distance ago and goes to the
-  // one before it.
+  // By the sound, else (nothing there, or not analysed yet) by the subtitles
   function speechTarget(video, current, deltaSeconds) {
+    const sound = cachedSpeechStarts(video, Math.min(current, current + deltaSeconds), Math.max(current, current + deltaSeconds));
+    const subtitles = subtitleSpeechStarts(video);  // loads them the first time
+    return nearestStart(sound ?? [], current, deltaSeconds) ?? nearestStart(subtitles, current, deltaSeconds);
+  }
+
+  // Nearest start of speech within deltaSeconds (either direction), minus a lead-in;
+  // null if there is none. Skips one closer than `nearest` of the distance.
+  function nearestStart(starts, current, deltaSeconds, nearest = 1 / 3) {
     const LEAD_IN = 0.05;
-    const starts = speechStarts(video);
+    const minimum = Math.abs(deltaSeconds) * nearest;
     const inRange = deltaSeconds > 0
-      ? starts.filter((start) => start > current + 0.1 && start <= current + deltaSeconds)
-      : starts.filter((start) => start < current + deltaSeconds / 3 && start >= current + deltaSeconds);
+      ? starts.filter((start) => start >= current + minimum && start <= current + deltaSeconds)
+      : starts.filter((start) => start <= current - minimum && start >= current + deltaSeconds);
     if (!inRange.length) {
       return null;
     }
@@ -3156,6 +3238,7 @@
     });
     video.addEventListener('seeking', () => {
       state.lastBufferedStart = null;
+      updateSpeechCache(video);
     });
     video.addEventListener('seeked', () => {
       handleSeekLoadedFrame(video);
@@ -3224,6 +3307,7 @@
       const totalDuration = state.totalDuration || video.duration;
       updateTimeDisplay(video, totalDuration, timeDisplay);
       updateSeekBar(video, seekBar, totalDuration);
+      updateSpeechCache(video);
       if (state.isDebugPanelOpen) {
         renderDebugInfo(video);
       }
@@ -3359,7 +3443,8 @@
     initAll: (options = {}) => initWebPlayers('video.allWebPlayer', options),
     getState: (video) => playerStates.get(video) || null,
     getVideo: () => document.querySelector('video.allWebPlayer'),
-    // toSpeech: stop at the next subtitle line within deltaSeconds instead
+    nearestStart,  // for tests/speech_timeline.py
+    // toSpeech: stop at the next start of speech within deltaSeconds instead
     skipBy: (video, deltaSeconds, toSpeech = false) => {
       const v = resolveVideoArg(video);
       if (!v) return;

@@ -146,7 +146,7 @@ What you change in Nerdflix (match, poster, the first user's progress) then also
 |------|---------|------|
 | 6373 | Caddy (`Caddyfile`) | The address you open. Serves `static/` and the pictures, passes pages, media files and `/api/*` on to port 6374 |
 | 6374 | `main.py` | Library, pages, control API, status WebSocket, file watcher |
-| 6375 | `scripts/media_api.py` | Converting (HLS), subtitles, stills, users and their settings. The browser calls it directly |
+| 6375 | `scripts/media_api.py` | Converting (HLS), subtitles, where speech starts, stills, users and their settings. The browser calls it directly |
 
 **Library:** `scripts/crawler.py` reads the folders, `scripts/metadata.py` gets the data, `scripts/generator.py` keeps the library in memory and renders the pages from `templates/` on request. There are no static HTML files. After changing a template, use **Update library** or restart.
 
@@ -186,6 +186,13 @@ Burning in subtitles needs `libass`, which Homebrew's `ffmpeg` lacks and `ffmpeg
 To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actions/workflows/downloads.yml) on GitHub and press **Run workflow**: when all tests pass, the files of all systems become a new release. Installed copies only update to releases: the settings page and the menu bar app offer a new one within an hour. The homepage and `INSTALL.md` link to the newest one.
 
 The Mac app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`). On Windows and Linux everything is in one folder.
+
+## Tuning the jump to speech
+For developers: a page that shows where the short seek lands in five minutes of any film, with the speech, the subtitles and the values of the detection to play with. In a venv with `requirements.txt` installed:
+```
+python tests/speech_timeline.py
+```
+The values that work best belong into `starts()` in `scripts/speech.py`. `tests/speech_test.py <film>` tests the rest.
 
 ## Homepage
 `homepage/` is [nerdflixtv.com](https://nerdflixtv.com): plain HTML and CSS without a build step, and a small script that offers the download for the visitor's system. Upload its contents to the top folder of the web server. Its folder `fireplace/` holds the four videos that `scripts/fireplace.py` downloads; they are too big for the repository and git-ignored. The pictures show a demo library of public-domain and Blender films, and a few famously bad ones on the wheel.

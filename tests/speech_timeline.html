@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Jump to speech: timeline</title>
+<style>
+  :root { color-scheme: dark; --sound: #338ced; --subtitles: #e76624; --plain: #9c9c9c; --ink: #efefef; --muted: #9c9c9c; --line: #303030; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0b; color: var(--ink); font: 14px/1.4 system-ui, sans-serif; display: grid; grid-template-columns: 400px 1fr; }
+  aside { position: sticky; top: 0; height: 100vh; overflow: auto; padding: 16px; }
+  main { padding: 16px 24px 16px 8px; min-width: 0; }
+  h1 { font-size: 15px; margin: 0 0 8px; overflow-wrap: anywhere; }
+  video { width: 100%; background: #000; display: block; }
+  aside > :last-child { margin-bottom: 0; }
+  p, .controls { margin: 12px 0; color: var(--muted); }
+  .controls { display: flex; gap: 16px; align-items: center; }
+  select, input { font: inherit; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { font-weight: normal; color: var(--muted); text-align: left; padding: 4px; }
+  td { padding: 2px 4px; border-top: 1px solid var(--line); }
+  td button { font: inherit; width: 100%; color: inherit; background: #252525; border: 0; border-radius: 4px; padding: 6px 4px; cursor: pointer; }
+  td button:hover { background: #383838; }
+  td button.none { color: var(--muted); }
+  label { cursor: pointer; white-space: nowrap; }
+  fieldset { border: 1px solid var(--line); border-radius: 4px; margin: 12px 0; padding: 8px 12px; display: grid; gap: 8px; }
+  legend { color: var(--muted); padding: 0 4px; }
+  fieldset label { display: grid; grid-template-columns: 110px 1fr 48px; align-items: center; gap: 8px; }
+  fieldset label:has([type=checkbox]) { display: block; }
+  fieldset label[hidden] { display: none; }
+  fieldset output { text-align: right; font-variant-numeric: tabular-nums; }
+  input { accent-color: var(--sound); }
+  i.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .row { display: grid; grid-template-columns: 74px 1fr; margin-bottom: 14px; background: #191919; border-radius: 4px; padding: 6px 8px 0 0; }
+  .names { font-size: 11px; color: var(--muted); text-align: right; padding-right: 8px; }
+  .names div, .lane { height: 20px; line-height: 20px; }
+  .names div:first-child, .wave { height: 44px; line-height: 44px; }
+  .plot { position: relative; cursor: crosshair; overflow: hidden; }
+  .lane { position: relative; border-top: 1px solid var(--line); }
+  .wave { position: relative; }
+  canvas { position: absolute; width: 100%; height: 100%; }
+  .block { position: absolute; top: 4px; bottom: 4px; border-radius: 2px; opacity: .4; }
+  .line { position: absolute; top: 2px; bottom: 2px; line-height: 15px; border-radius: 2px; font-size: 11px; padding: 0 4px; overflow: hidden; white-space: nowrap;
+          text-overflow: ellipsis; background: color-mix(in srgb, var(--subtitles) 35%, #191919); border-left: 2px solid var(--subtitles); }
+  .start { position: absolute; top: 1px; bottom: 1px; width: 2px; background: var(--sound); }
+  .tick { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--muted); }
+  .axis { position: relative; height: 18px; border-top: 1px solid #474747; }
+  .tick:first-child { transform: none; }
+  .position { position: absolute; top: 0; bottom: 18px; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+  .position.playing { opacity: .35; }
+  .jump { position: absolute; top: 9px; height: 2px; pointer-events: none; }
+  .head { position: absolute; top: 3px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; border: 2px solid #191919; outline: 2px solid var(--ink); pointer-events: none; }
+</style>
+<aside>
+  <h1></h1>
+  <div class="controls">
+    <button type="button" id="choose">Choose a film…</button>
+    <label>From minute <input id="start" type="number" min="0" step="any"></label>
+  </div>
+  <video controls></video>
+  <div class="controls">
+    <label>Sound <select id="track"></select></label>
+    <label>Seek <input id="distance" type="number" min="3" max="10" value="5"> s</label>
+  </div>
+  <table>
+    <thead><tr><th>Keys ← → jump</th><th>Back</th><th>Forward</th></tr></thead>
+    <tbody id="targets"></tbody>
+  </table>
+  <fieldset id="tuning">
+    <legend>Tuning of the sound</legend>
+    <label>Detector <select name="detector"><option value="webrtc">WebRTC (now)</option><option value="silero">Silero</option></select><output></output></label>
+    <label class="webrtc" title="Higher: less noise and music taken for speech, but quiet voices are missed">Strictness <input type="range" name="strictness" min="0" max="3" value="3"><output></output></label>
+    <label class="silero" title="Higher: less noise and music taken for speech, but quiet voices are missed">Strictness <input type="range" name="threshold" min="0.05" max="0.95" step="0.05" value="0.5"><output></output></label>
+    <label title="Without speech this long, the next speech is a place to jump to. Shorter: more places">Pause before <input type="range" name="pause" min="0.06" max="1" step="0.02" value="0.12"><output></output></label>
+    <label title="Shorter speech does not count. Higher: fewer clicks, bangs and short words">Shortest speech <input type="range" name="needed" min="1" max="50" value="20"><output></output></label>
+    <label title="Speech that starts closer than this part of the seek is skipped, in both directions">Nearest jump <input type="range" name="closest" min="0" max="0.9" step="any" value="0.3333333333"><output></output></label>
+    <label><input type="checkbox" name="fallback" checked> Nothing in the sound: by the subtitles</label>
+    <button type="button" id="reset">As in the player now</button>
+  </fieldset>
+  <p id="hint">Move the mouse over the timeline: the dots show where a seek from there lands. Click to go there. In the table, a click plays from where the jump lands. Space: play or pause.</p>
+  <table>
+    <thead><tr><th>Forward, from every point</th><th>Jumps</th><th id="right-title"></th></tr></thead>
+    <tbody id="summary"></tbody>
+  </table>
+  <p id="legend"></p>
+</aside>
+<main></main>
+<script>window.getPlayerSettings = () => ({});</script>
+<script src="/static/js/userSettings.js"></script>
+<script src="/static/js/allWebPlayer.js"></script>
+<script>
+  const ROW = 30;  // seconds
+  const METHODS = [['sound', 'By the sound'], ['subtitles', 'By the subtitles'], ['plain', 'Neither']];
+  const $ = (selector) => document.querySelector(selector);
+  const video = $('video'), main = $('main'), distance = $('#distance');
+  const tuning = $('#tuning').elements;
+  let film, track = 0, asked = 0, starts = {}, reference, hovered = null, method = 'sound';
+  const make = (parent, className, style = {}, text = '') => {
+    const element = parent.appendChild(document.createElement('div'));
+    element.className = className;
+    element.textContent = text;
+    Object.assign(element.style, style);
+    return element;
+  };
+  const percent = (seconds) => `${seconds / ROW * 100}%`;
+  const clock = (t) => { t += film.start; return [t / 3600, t / 60 % 60, t % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); };
+
+  // The player's own rule; [where it lands, by what: sound | subtitles | plain]
+  function target(by, from, delta) {
+    const order = { sound: tuning.fallback.checked ? ['sound', 'subtitles'] : ['sound'], subtitles: ['subtitles'], plain: [] }[by];
+    for (const name of order) {
+      const found = AllWebPlayer.nearestStart(starts[name], from, delta, Number(tuning.closest.value));
+      if (found !== null) return [Math.max(0, found), name];
+    }
+    return [Math.min(film.seconds, Math.max(0, from + delta)), 'plain'];
+  }
+
+  // `element(plot, left, width)` for the part of a span in each row
+  function spans(start, end, element) {
+    for (let row = Math.max(0, Math.floor(start / ROW)); row * ROW < Math.min(end, film.seconds); row += 1) {
+      const from = Math.max(start, row * ROW), to = Math.min(end, (row + 1) * ROW);
+      element(main.children[row].plot, percent(from - row * ROW), percent(to - from));
+    }
+  }
+
+  function build(data) {
+    main.replaceChildren();
+    const loudest = Math.max(...data.wave);
+    const speaks = (t) => reference?.some(([a, b]) => a <= t && t < b);
+    for (let first = 0; first < film.seconds; first += ROW) {
+      const row = make(main, 'row');
+      const names = make(row, 'names');
+      ['Waveform', 'Sound', 'Subtitles', 'Neither'].forEach((name) => make(names, '', {}, name));
+      const plot = row.plot = make(row, 'plot');
+      const canvas = make(plot, 'wave').appendChild(document.createElement('canvas'));
+      const bars = data.wave.slice(first * 20, (first + ROW) * 20);
+      canvas.width = ROW * 20 * 2; canvas.height = 88;
+      const context = canvas.getContext('2d');
+      bars.forEach((peak, i) => {
+        const height = Math.max(2, peak / loudest * 84);
+        context.fillStyle = speaks(first + i / 20) ? '#efefef' : '#5c5c5c';
+        context.fillRect(i * 2, 44 - height / 2, 2, height);
+      });
+      plot.lanes = Object.fromEntries(METHODS.map(([name]) => [name, make(plot, 'lane')]));
+      const axis = make(plot, 'axis');
+      for (let s = 0; s < ROW; s += 5) make(axis, 'tick', { left: percent(s) }, clock(first + s));
+      const at = (event) => {
+        const box = plot.getBoundingClientRect();
+        return first + Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * ROW;
+      };
+      plot.onmousemove = (event) => { hovered = at(event); draw(); };
+      plot.onmouseleave = () => { hovered = null; draw(); };
+      plot.onclick = (event) => { video.currentTime = at(event); };
+    }
+    data.subtitle.lines.forEach(([a, b, text]) => spans(a, b, (plot, left, width) => { make(plot.lanes.subtitles, 'line', { left, width }, text).title = text; }));
+  }
+
+  // Speech in the sound with the values of the page
+  async function tune() {
+    const values = Object.fromEntries([...tuning].filter((input) => input.name).map((input) => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
+    localStorage.setItem('speech-tuning', JSON.stringify(values));
+    document.querySelectorAll('#tuning .webrtc, #tuning .silero').forEach((label) => { label.hidden = !label.classList.contains(values.detector); });
+    for (const [name, text] of [['strictness', values.strictness], ['threshold', values.threshold], ['pause', `${values.pause} s`], ['closest', `${(values.closest * distance.value).toFixed(1)} s`], ['needed', `${(values.needed * 0.02).toFixed(2)} s`]]) {
+      tuning[name].nextElementSibling.textContent = text;
+    }
+    if (!film || !main.children.length) return;
+    const request = asked += 1;
+    const data = await (await fetch(`/tuned/${film.number}/${track}?${new URLSearchParams(values)}`)).json();
+    if (request !== asked) return;  // changed again
+    starts.sound = data.starts;
+    main.querySelectorAll('.block, .start').forEach((element) => element.remove());
+    data.speech.forEach(([a, b]) => spans(a, b, (plot, left, width) => make(plot.lanes.sound, 'block', { left, width, background: 'var(--sound)' })));
+    data.starts.forEach((t) => spans(t, t + 0.01, (plot, left) => make(plot.lanes.sound, 'start', { left })));
+    draw();
+    summarize();
+  }
+
+  // The position with its jumps
+  function draw() {
+    main.querySelectorAll('.position, .jump, .head').forEach((element) => element.remove());
+    if (!film || !main.children.length) return;
+    const from = hovered ?? video.currentTime;
+    const mark = (t, className) => spans(t, t + 0.01, (plot, left) => make(plot, className, { left }));
+    if (hovered !== null) mark(video.currentTime, 'position playing');
+    mark(from, 'position');
+    METHODS.forEach(([name], i) => [-1, 1].forEach((direction, column) => {
+      const [to, by] = target(name, from, direction * distance.value);
+      const background = `var(--${by})`;
+      spans(Math.min(from, to), Math.max(from, to), (plot, left, width) => make(plot.lanes[name], 'jump', { left, width, background }));
+      spans(to, to + 0.01, (plot, left) => make(plot.lanes[name], 'head', { left, background }));
+      const button = $('#targets').rows[i].cells[column + 1].firstChild;
+      button.textContent = `${to < from ? '−' : '+'}${Math.abs(to - from).toFixed(1)} s${by === name ? '' : by === 'plain' ? ' (no speech)' : ' (subtitles)'}`;
+      button.classList.toggle('none', by === 'plain');
+      button.to = to;
+    }));
+  }
+
+  // Seeks forward from everywhere: how often they jump, and how often to where the second detector
+  // hears speech begin (after a gap of 0.15 s, and up to 0.6 s after the landing: subtitles show a little early)
+  function summarize() {
+    const delta = Number(distance.value), points = Array.from({ length: (film.seconds - 15) * 4 }, (_, i) => i / 4);
+    const begins = (t) => reference.some(([a], i) => a > t - 0.3 && a < t + 0.6 && a - (reference[i - 1]?.[1] ?? -1) >= 0.15);
+    const share = (part, all) => (all.length ? `${Math.round(part.length / all.length * 100)}%` : '–');
+    METHODS.slice(0, 2).forEach(([name], i) => {
+      const jumps = points.map((t) => target(name, t, delta)).filter(([, by]) => by !== 'plain');
+      const cells = $('#summary').rows[i].cells;
+      cells[1].textContent = share(jumps, points);
+      cells[2].textContent = reference ? share(jumps.filter(([t]) => begins(t)), jumps) : '';
+    });
+  }
+
+  async function answer(url, method = 'GET') {
+    const response = await fetch(url, { method });
+    if (response.ok) return response.json();
+    alert(await response.text());
+    return null;
+  }
+
+  // Shows the film of the answer
+  function show(info) {
+    if (!info) return;
+    film = info;
+    $('h1').textContent = `${film.title}, ${clock(0)} to ${clock(film.seconds)}`;
+    $('#start').value = +(film.start / 60).toFixed(2);
+    $('#track').replaceChildren(...film.tracks.map((name, i) => new Option(`${i + 1}: ${name}`, i)));
+    load(0);
+  }
+
+  async function load(index) {
+    track = index;
+    const { number } = film;
+    asked += 1;
+    main.textContent = 'Listening… (about 15 seconds)';
+    video.src = `/clip/${number}/${track}.mp4`;
+    const data = await answer(`/data/${number}/${track}`);
+    if (!data || number !== film.number || index !== track) return;  // another one was chosen
+    reference = data.reference;
+    starts = { sound: [], subtitles: data.subtitle.lines.map(([start]) => start) };
+    $('#right-title').textContent = reference ? 'Speech begins there' : '';
+    $('#legend').textContent = `${reference ? 'Waveform: light where a second, more accurate detector hears speech. ' : ''}Sound: what the new detector takes for speech, a line where it jumps to. Subtitles: ${data.subtitle.language}. A grey dot: no speech found within reach, a normal seek.`;
+    build(data);
+    if (!reference) { tuning.detector.options[1].disabled = true; tuning.detector.value = 'webrtc'; }
+    await tune();
+  }
+
+  const play = (to) => { video.currentTime = to; video.play(); };
+  METHODS.forEach(([name, title], i) => {
+    const row = $('#targets').insertRow();
+    row.insertCell().innerHTML = `<label><input type="radio" name="method" value="${name}" ${i ? '' : 'checked'}> <i class="key" style="background:var(--${name})"></i>${title}</label>`;
+    row.querySelector('input').onchange = () => { method = name; };
+    [0, 1].forEach(() => { const button = row.insertCell().appendChild(document.createElement('button')); button.onclick = () => play(button.to); });
+    if (name === 'plain') return;
+    const summary = $('#summary').insertRow();
+    summary.insertCell().innerHTML = `<i class="key" style="background:var(--${name})"></i>${title}`;
+    summary.insertCell(); summary.insertCell();
+  });
+  const saved = JSON.parse(localStorage.getItem('speech-tuning') || '{}');
+  for (const [name, value] of Object.entries(saved)) if (tuning[name]) tuning[name][typeof value === 'boolean' ? 'checked' : 'value'] = value;
+  $('#tuning').oninput = tune;
+  $('#reset').onclick = () => {
+    for (const input of tuning) {
+      if (input.type === 'checkbox') input.checked = input.defaultChecked;
+      else if (input.options) input.selectedIndex = 0;
+      else if (input.type === 'range') input.value = input.defaultValue;
+    }
+    tune();
+  };
+  distance.oninput = () => { if (distance.value > 0) tune(); };
+  addEventListener('keydown', (event) => {
+    const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!direction && event.key !== ' ' || event.target.type === 'range' && direction || event.target.matches?.('select')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (direction) [video.currentTime] = target(method, video.currentTime, direction * distance.value);
+    else if (video.paused) video.play();
+    else video.pause();
+  }, true);
+  video.addEventListener('seeking', draw);
+  (function follow() { if (!video.paused && hovered === null) draw(); requestAnimationFrame(follow); })();
+
+  $('#track').onchange = (event) => load(Number(event.target.value));
+  $('#choose').onclick = async () => {
+    const info = await answer('/choose', 'POST');
+    if (info && info.number !== film?.number) show(info);
+  };
+  $('#start').onchange = async (event) => show(await answer(`/start/${film.number}/${Number(event.target.value).toFixed(3)}`, 'POST'));
+  answer('/film').then((info) => { if (info) show(info); else main.textContent = 'Choose a film to begin.'; });
+</script>

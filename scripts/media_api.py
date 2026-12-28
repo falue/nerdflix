@@ -11,6 +11,7 @@ proxied through Caddy. Route groups:
   /delete-still
   /hls, /hls-seg/<id>/<seg>      on-demand HLS (video copy or transcode)
   /subtitles/<path>              embedded subtitle extraction as WebVTT
+  /speech/<path>                 where speech starts in a part of an audio track
   /<path>                        direct play
   /user, /user/<name>/...        user CRUD + per-user settings
 
@@ -41,7 +42,7 @@ from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
-from scripts import desktop, sources, user
+from scripts import desktop, sources, speech, user
 
 app = Flask(__name__)
 
@@ -1698,6 +1699,34 @@ def subtitles_endpoint(relative_path: str):
 
     headers = {"Content-Type": "text/vtt; charset=utf-8", **build_cors_headers()}
     return Response(generate(), status=200, headers=headers, direct_passthrough=True)
+
+
+MAX_SPEECH_RANGE_SECONDS = 60  # per request
+
+
+@app.route("/speech/<path:relative_path>", methods=["GET"])
+def speech_endpoint(relative_path: str):
+    """?start=&end= in seconds of the file, stream= audio track: [times where speech starts]"""
+    try:
+        filepath = safe_media_path(relative_path)
+    except ValueError:
+        abort(403, "Invalid path")
+
+    if not is_allowed_video_file(filepath):
+        abort(404, "Video file not found")
+
+    start = request.args.get("start", type=float)
+    end = request.args.get("end", type=float)
+    stream = request.args.get("stream", 0, type=int)
+    if start is None or end is None or not 0 <= start < end <= start + MAX_SPEECH_RANGE_SECONDS:
+        abort(400, f"Invalid range (at most {MAX_SPEECH_RANGE_SECONDS} s)")
+
+    try:
+        if not 0 <= stream < len(get_audio_streams(run_ffprobe(filepath))):
+            abort(400, "Invalid stream index")
+        return jsonify(speech.starts(filepath, start, end, stream))
+    except (speech.DecodeError, subprocess.SubprocessError) as e:
+        abort(415, f"Sound not readable: {e}")
 
 
 @app.route("/<path:relative_path>", methods=["GET", "HEAD", "OPTIONS"])
