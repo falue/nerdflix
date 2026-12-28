@@ -3,7 +3,6 @@ Where people start to speak: voice activity detection (WebRTC VAD) on a part of 
 sound, for the player's jump to speech. No speech recognition.
 """
 
-import math
 import subprocess
 import threading
 from pathlib import Path
@@ -59,29 +58,11 @@ def onsets(frames: list, quiet: bool, pause: float) -> list:
     return found
 
 
-def tones(pcm: bytes) -> list:
-    """For each frame, how much it sounds like a voice (0-1): repeats itself 70 to 400 times a
-    second, here or within 0.1 s, as consonants have no tone."""
-    samples = memoryview(pcm).cast('h')
-    low = [float(sum(samples[i:i + 4])) for i in range(0, len(samples) - 3, 4)]  # 4 kHz
-    tone = []
-    for i in range(0, len(low) - 79, 80):
-        part = low[i:i + 160]
-        mean = sum(part) / len(part)
-        part = [x - mean for x in part]
-        energy = math.sumprod(part, part) + 1e5  # so that near silence has none
-        tone.append(max(math.sumprod(part[lag:], part[:-lag]) / (1 - lag / len(part)) for lag in range(10, 58)) / energy)
-    return [max(tone[max(0, i - 5):i + 6]) for i in range(len(tone))]
-
-
 def detect(pcm: bytes, strictness: int, needed: int) -> list:
-    """For each frame, whether it is speech. Strictness 0-3: the levels of WebRTC; 4-10: the
-    highest of them, and more and more of the tone of a voice."""
-    vad = webrtcvad.Vad(min(strictness, 3))
-    voiced = [vad.is_speech(pcm[i:i + FRAME_BYTES], SAMPLE_RATE) for i in range(0, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES)]
-    if strictness > 3:
-        voiced = [v and tone > 0.4 + 0.08 * (strictness - 4) for v, tone in zip(voiced, tones(pcm))]
-    return without_clicks(voiced, needed)
+    """For each frame, whether it is speech. Strictness: 0-3, of WebRTC."""
+    vad = webrtcvad.Vad(strictness)
+    return without_clicks([vad.is_speech(pcm[i:i + FRAME_BYTES], SAMPLE_RATE)
+                           for i in range(0, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES)], needed)
 
 
 def analyse(pcm: bytes, skip: int, quiet: bool, pause: float, strictness: int, needed: int) -> tuple:
@@ -98,7 +79,7 @@ def analyse(pcm: bytes, skip: int, quiet: bool, pause: float, strictness: int, n
     return frames, found
 
 
-def starts(filepath: Path, start: float, end: float, stream: int = 0, pause=0.12, strictness=3, needed=10) -> list:
+def starts(filepath: Path, start: float, end: float, stream: int = 0, pause=0.12, strictness=3, needed=20) -> list:
     """Times in [start, end) where speech starts. Also listens after it, to confirm a start at
     the very end. Values to try out: tests/speech_timeline.py"""
     first = max(0.0, start - BEFORE)

@@ -2296,11 +2296,11 @@
     return state.speech.starts;
   }
 
-  // By the sound, else by the subtitles
+  // By the sound, else (nothing there, or not analysed yet) by the subtitles
   function speechTarget(video, current, deltaSeconds) {
-    const starts = cachedSpeechStarts(video, Math.min(current, current + deltaSeconds), Math.max(current, current + deltaSeconds))
-      ?? subtitleSpeechStarts(video);
-    return nearestStart(starts, current, deltaSeconds);
+    const sound = cachedSpeechStarts(video, Math.min(current, current + deltaSeconds), Math.max(current, current + deltaSeconds));
+    const subtitles = subtitleSpeechStarts(video);  // loads them the first time
+    return nearestStart(sound ?? [], current, deltaSeconds) ?? nearestStart(subtitles, current, deltaSeconds);
   }
 
   // Nearest start of speech within deltaSeconds (either direction), minus a lead-in;
