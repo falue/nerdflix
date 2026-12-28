@@ -665,7 +665,7 @@ body:has(#watchlist-link.active) .take-along-all {
     grid-column: 1 / -1;
 }
 
-.naming-help h3 {
+.naming-help > h3:first-child {
     margin: 0 0 -8px;
     font-family: var(--display);
     font-weight: 400;
@@ -728,7 +728,7 @@ body:has(#watchlist-link.active) .take-along-all {
     background: var(--surface);
 }
 
-.naming-dialog {
+.nf-modal.naming-dialog {  /* wins over .nf-modal below */
     width: min(900px, 90vw);
     max-height: 94dvh;
     margin: auto;
