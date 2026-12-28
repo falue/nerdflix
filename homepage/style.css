@@ -97,8 +97,8 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .scene .wrap { padding-block: clamp(5rem, 11vw, 9rem); }
 .scene .wrap > * { max-width: 27rem; }
 .offline { background: linear-gradient(90deg, #0f0f0f 29%, #0f0f0f00 70%), #0f0f0f url(images/metropolis.webp) right 25% / max(72%, 68rem) auto no-repeat; }
-.offline dl { margin-top: 2rem; display: grid; gap: 1.5rem; }
-.offline dt { font-weight: 650; font-size: 1.1875rem; color: var(--accent); }
+.offline dl, .compare dl { margin-top: 2rem; display: grid; gap: 1.5rem; }
+.offline dt, .compare dt { font-weight: 650; font-size: 1.1875rem; color: var(--accent); }
 
 .playback { padding-top: var(--gap); }
 .files { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(2rem, 6vw, 5rem); }
@@ -106,7 +106,7 @@ fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .formats { grid-column: 2; color: var(--muted); margin-top: .75rem; }
 .player { width: 100%; margin-top: 2.5rem; background: #000; }
 .speech { display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(2rem, 6vw, 5rem); margin-top: 5rem; }
-.speech h3, .tools h3 { font: 600 1.75rem/1.2 Oswald, Impact, sans-serif; }
+.speech h3, .tools h3, .compare h3 { font: 600 1.75rem/1.2 Oswald, Impact, sans-serif; }
 .speech p + p { color: var(--muted); margin-top: .75rem; }
 .speech .timeline { grid-column: 1 / -1; display: grid; grid-template: "first first second third" auto ". . ours ours" 3.25rem ". others others others" 3.25rem / 1fr 1fr 1fr 1.6fr; margin-top: 2.5rem; }
 .speech .bubble { position: relative; margin: 0 1.25rem 1rem 0; padding: 1rem 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; color: var(--text); text-align: center; text-wrap: balance; }
@@ -146,6 +146,15 @@ kbd { bottom: -1rem; padding: .1rem .7rem; background: var(--bg); border: 1px so
 .switch .lead { margin-top: .4rem; }
 .switch p:last-child { margin-top: 1rem; color: var(--muted); max-width: 38em; }
 .devices img { width: min(100%, 20rem); justify-self: center; border: 1px solid var(--line); border-radius: 28px; }
+
+.compare { padding-top: 4rem; display: grid; grid-template-columns: 1fr 1fr; gap: 4rem clamp(2rem, 6vw, 5rem); }
+.compare table { grid-column: 1 / -1; border-collapse: collapse; table-layout: fixed; width: 100%; text-align: left; }
+.compare :is(th, td) { padding: 1rem 1.5rem 1rem 0; border-bottom: 1px solid var(--line); vertical-align: top; font-weight: 400; }
+.compare thead th { font: 600 1.5rem/1.2 Oswald, Impact, sans-serif; }
+.compare tbody th, .compare td { color: var(--muted); }
+.compare td[data-name=Nerdflix] { color: var(--text); }
+.compare thead th:first-of-type { color: var(--accent); }
+.compare dd { max-width: 32em; }
 
 .install { margin-top: var(--gap); background: var(--surface); }
 .install .wrap { padding-block: clamp(4rem, 8vw, 6.5rem); display: grid; grid-template-columns: 1fr auto; gap: clamp(2.5rem, 5vw, 4rem); align-items: center; }
@@ -191,7 +200,15 @@ footer > :last-child { text-align: right; }
   .scene .wrap { padding-block: max(24rem, 58vw) 4rem; }
   .switch h2 { order: 0; }
   .switch h2, footer > :last-child { text-align: left; }
-  .files, .speech, .tools, .devices, .switch, .install .wrap, .systems, footer { grid-template-columns: 1fr; }
+  .files, .speech, .tools, .devices, .switch, .compare, .install .wrap, .systems, footer { grid-template-columns: 1fr; }
+  .compare thead { display: none; }
+  .compare :is(table, tbody, tr, th, td) { display: block; }
+  .compare tr { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+  .compare tbody :is(th, td) { padding: 0; border: 0; }
+  .compare tbody th { font-weight: 650; color: var(--text); margin-bottom: .35rem; }
+  .compare tbody td { display: grid; grid-template-columns: 5.5rem 1fr; }
+  .compare td::before { content: attr(data-name); }
+  .compare td[data-name=Nerdflix]::before { color: var(--accent); }
   .systems .needs { min-height: 0; }
   .formats { grid-column: 1; }
   .player { width: 100vw; max-width: none; margin-inline: calc(50% - 50vw); }
