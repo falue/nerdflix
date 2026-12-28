@@ -45,14 +45,14 @@ header { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bot
 .library { width: min(100% - 2.5rem, 90rem); margin: clamp(2rem, 4vw, 3rem) auto 0; border: 1px solid var(--line); border-radius: 12px; }
 
 .crew { padding-top: var(--gap); }
-fieldset { border: 0; padding: 0; margin-top: 2rem; display: flex; flex-wrap: wrap; gap: .6rem; }
+fieldset { border: 0; padding: 0; margin-top: 2rem; display: flex; flex-wrap: wrap; gap: .5rem; }
 legend { position: absolute; clip-path: inset(50%); }
-fieldset label { padding: .55rem 1.1rem; border: 1px solid var(--line); border-radius: 99px; }
+fieldset label { padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 99px; }
 fieldset label { cursor: pointer; }
 fieldset:has(.more :checked) .more, fieldset:not(:has(.more :checked)) .extra { display: none; }
 fieldset label:hover { border-color: var(--muted); }
 fieldset label:has(:checked) { background: var(--text); border-color: var(--text); color: var(--bg); }
-fieldset label:has(:checked)::before { content: "✓"; margin-right: .5em; font-weight: 700; }
+fieldset label:has(:checked)::before { content: "✓"; margin-right: .35em; font-weight: 700; }
 fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2rem 1.5rem; }
