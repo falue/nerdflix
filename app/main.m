@@ -7,7 +7,7 @@
 static NSString *const kAddress = @"http://localhost:6373";
 static const NSTimeInterval kPollSeconds = 3;
 
-typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, StateOn, StateStopping };
+typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, StateOn, StateStopping, StateUpdating };
 
 @interface Nerdflix : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @property (nonatomic) State state;
@@ -15,10 +15,10 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
 
 @implementation Nerdflix {
     NSStatusItem *_item;
-    NSMenuItem *_status, *_open, *_update, *_power, *_login;
+    NSMenuItem *_status, *_open, *_update, *_newer, *_power, *_login;
     NSTask *_script;                // start.command or stop.command while it runs
     NSMutableArray *_whenFinished;  // blocks waiting for that script
-    BOOL _openWhenReady;
+    BOOL _openWhenReady, _updating;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -43,6 +43,8 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
     [menu addItem:NSMenuItem.separatorItem];
     _open = add(@"Open Nerdflix", @selector(openBrowser), @"o");
     _update = add(@"Update Library", @selector(updateLibrary), @"u");
+    _newer = add(@"", @selector(updateNerdflix), @"");
+    _newer.hidden = YES;
     [menu addItem:NSMenuItem.separatorItem];
     _power = add(@"", @selector(startOrStop), @"");
     _login = add(@"Start at Login", @selector(toggleLogin), @"");
@@ -78,33 +80,37 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
 
 - (void)setState:(State)state {
     _state = state;
-    _status.title = @[@"Nerdflix is off", @"Starting…", @"Reading the library…", @"Nerdflix is running", @"Stopping…"][state];
+    _status.title = @[@"Nerdflix is off", @"Starting…", @"Reading the library…", @"Nerdflix is running", @"Stopping…", @"Updating…"][state];
     _power.title = state == StateOff || state == StateStarting ? @"Start" : @"Stop";
-    _power.enabled = state != StateStarting && state != StateStopping;
-    _open.enabled = state != StateStopping;
-    _update.enabled = state == StateOn;
+    _power.enabled = state != StateStarting && state != StateStopping && state != StateUpdating;
+    _open.enabled = state != StateStopping && state != StateUpdating;
+    _update.enabled = _newer.enabled = state == StateOn;
     _item.button.appearsDisabled = state != StateOn;
 }
 
 #pragma mark Server
 
-- (void)request:(NSString *)path method:(NSString *)method then:(void (^)(NSData *))done {
+// `answer`: the JSON object, also of an error; nil without one
+- (void)request:(NSString *)path method:(NSString *)method timeout:(NSTimeInterval)timeout then:(void (^)(BOOL ok, NSDictionary *answer))done {
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[kAddress stringByAppendingString:path]]
-                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:5];
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:timeout];
     request.HTTPMethod = method;
     [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         BOOL ok = !error && ((NSHTTPURLResponse *)response).statusCode == 200;
-        dispatch_async(dispatch_get_main_queue(), ^{ done(ok ? data : nil); });
+        id answer = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ done(ok, [answer isKindOfClass:NSDictionary.class] ? answer : nil); });
     }] resume];
 }
 
 // Asks the server how it is; also notices when it was started or stopped elsewhere
 - (void)pollThen:(void (^)(void))done {
-    if (_script) return;
-    [self request:@"/api/build-status" method:@"GET" then:^(NSData *data) {
-        if (self->_script) return;
-        id answer = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-        self.state = !answer ? StateOff : [answer[@"ready"] boolValue] ? StateOn : StateReading;
+    if (_script || _updating) return;
+    [self request:@"/api/build-status" method:@"GET" timeout:5 then:^(BOOL ok, NSDictionary *answer) {
+        if (self->_script || self->_updating) return;
+        NSNumber *newer = answer[@"newer"];  // NSNull without a newer release
+        self->_newer.hidden = ![newer isKindOfClass:NSNumber.class];
+        self->_newer.title = [NSString stringWithFormat:@"Update to v%@", newer];
+        self.state = !ok ? StateOff : [answer[@"ready"] boolValue] ? StateOn : StateReading;
         if (self.state == StateOn && self->_openWhenReady) [self openBrowser];
         if (done) done();
     }];
@@ -175,8 +181,19 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
 }
 
 - (void)updateLibrary {
-    [self request:@"/api/library/update" method:@"POST" then:^(NSData *data) {
-        if (!data) [self alert:@"The library could not be updated" text:@"Nerdflix does not answer. Stop and start it once."];
+    [self request:@"/api/library/update" method:@"POST" timeout:5 then:^(BOOL ok, NSDictionary *answer) {
+        if (!ok) [self alert:@"The library could not be updated" text:@"Nerdflix does not answer. Stop and start it once."];
+    }];
+}
+
+// Afterwards the server restarts by itself
+- (void)updateNerdflix {
+    _updating = YES;
+    self.state = StateUpdating;
+    [self request:@"/api/update" method:@"POST" timeout:600 then:^(BOOL ok, NSDictionary *answer) {
+        self->_updating = NO;
+        [self pollThen:nil];
+        if (!ok) [self alert:@"Nerdflix could not be updated" text:answer[@"error"] ?: @"Nerdflix does not answer. Stop and start it once."];
     }];
 }
 

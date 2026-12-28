@@ -1,10 +1,11 @@
 """
-App version and the update from GitHub (settings page, "Update").
+App version and the update to the latest release on GitHub (settings page, menu bar app, tray icon).
 
-The version is the commit count of the checkout ("v340") and its date. The update
-fetches the public repository over HTTPS (no account needed), fast-forwards to it,
-keeps local edits (config.yaml), installs the Python requirements when they changed
-and restarts all services. A copy without git (downloaded ZIP) becomes a checkout.
+The version is the commit count of the checkout ("v340") and its date; releases are
+tagged with it. The update fetches the release over HTTPS (no account needed),
+fast-forwards to it, keeps local edits (config.yaml) and installs the Python
+requirements when they changed. A copy without git (downloaded ZIP) becomes a checkout
+of the main branch: its version is unknown, and a release could be older.
 
 The downloaded Nerdflix has no git: its version is in version.json, and the update
 gets the files changed since then one by one. The menu bar app itself, Python, FFmpeg
@@ -16,15 +17,22 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from urllib.parse import quote
 
 import requests
 
-REPO = 'https://github.com/falue/nerdflix.git'
+NAME = 'falue/nerdflix'
+REPO = f'https://github.com/{NAME}.git'
+API = f'https://api.github.com/repos/{NAME}'
 BRANCH = 'main'
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / 'version.json'  # only in the downloaded app (app/build.sh)
+
+newer = None  # number of the latest release if it is newer than this version, as of the last check()
+_updating = threading.Lock()
 
 
 def _git(*args) -> str:
@@ -45,27 +53,62 @@ def version():
     return {'number': int(_git('rev-list', '--count', 'HEAD')), 'date': date, 'commit': commit}
 
 
-def update():
-    """Brings the app to GitHub's latest version. Returns (updated, new commit subjects);
-    raises RuntimeError when it cannot (offline, local commits, conflicting edits)."""
-    if VERSION_FILE.exists():
-        return _update_app()
+def _get(url):
+    try:
+        response = requests.get(url, timeout=30)
+        response.raise_for_status()
+    except requests.RequestException as e:
+        raise RuntimeError(f'GitHub not reachable: {e}') from e
+    return response
+
+
+def check():
+    """Asks GitHub for the latest release and sets `newer`. RuntimeError when offline."""
+    global newer
+    number = int(_get(f'{API}/releases/latest').json()['tag_name'].removeprefix('v'))
+    installed = version()
+    newer = number if not installed or number > installed['number'] else None
+    return newer
+
+
+def watch(interval=3600):
+    """Keeps `newer` up to date, for the menu bar app and the tray icon."""
+    while True:
+        try:
+            check()
+        except (RuntimeError, ValueError):
+            pass  # offline: next time
+        time.sleep(interval)
+
+
+def update() -> bool:
+    """Brings the app to the latest release; False when there is no newer one. Raises
+    RuntimeError when it cannot (offline, local commits, conflicting edits)."""
+    with _updating:
+        number = check()
+        if not number:
+            return False
+        if VERSION_FILE.exists():
+            _update_app(f'v{number}')
+        else:
+            _update_checkout(f'refs/tags/v{number}')
+        return True
+
+
+def _update_checkout(release):
     checkout = (ROOT / '.git').exists()
     if not checkout:
         _git('init', '-q', '-b', BRANCH)
     try:
-        _git('fetch', '-q', REPO, BRANCH)
+        _git('fetch', '-q', REPO, release if checkout else BRANCH)
     except RuntimeError as e:
         raise RuntimeError(f'GitHub not reachable: {e}') from e
     if not checkout:
         # Take GitHub's files, but keep config.yaml as it is
-        subjects, requirements, app = [], True, True
+        requirements, app = True, True
         _git('reset', '-q', 'FETCH_HEAD')
         _git('checkout', '--', '.', ':!config.yaml')
-    elif not _git('rev-list', 'HEAD..FETCH_HEAD'):
-        return False, []  # nothing on GitHub that is not here
     else:
-        subjects = _git('log', '--format=%s', 'HEAD..FETCH_HEAD').splitlines()
         requirements = _git('diff', '--name-only', 'HEAD', 'FETCH_HEAD', '--', 'requirements.txt')
         app = _git('diff', '--name-only', 'HEAD', 'FETCH_HEAD', '--', 'app')
         _git('merge', '-q', '--ff-only', '--autostash', 'FETCH_HEAD')
@@ -75,25 +118,13 @@ def update():
             subprocess.run(pip, cwd=ROOT, check=True)
     if app:
         subprocess.run(['app/install.sh'], cwd=ROOT)  # the menu bar app; a running one goes on until it is quit
-    return True, subjects
 
 
-def _update_app(not_in_app=('app/', 'homepage/', '.github/')):
-    """update() without git: downloads the changed files, all of them before the first is replaced."""
-    def get(url):
-        try:
-            response = requests.get(url, timeout=30)
-            response.raise_for_status()
-        except requests.RequestException as e:
-            raise RuntimeError(f'GitHub not reachable: {e}') from e
-        return response
-
+def _update_app(release, not_in_app=('app/', 'homepage/', '.github/')):
+    """Without git: downloads the changed files, all of them before the first is replaced."""
     installed = version()
-    repo = REPO.removeprefix('https://github.com/').removesuffix('.git')
-    diff = get(f"https://api.github.com/repos/{repo}/compare/{installed['commit']}...{BRANCH}").json()
+    diff = _get(f"{API}/compare/{installed['commit']}...{release}").json()
     commits, files = diff['commits'], diff['files']
-    if not commits:
-        return False, []
     if len(commits) < diff['total_commits'] or len(files) >= 300:  # GitHub lists no more
         raise RuntimeError('this version is too old, download the new Nerdflix')
     newest = commits[-1]
@@ -103,7 +134,7 @@ def _update_app(not_in_app=('app/', 'homepage/', '.github/')):
         for i, file in enumerate(f for f in files if f['status'] != 'removed'):
             new[file['filename']] = Path(tmp, str(i))
             new[file['filename']].write_bytes(
-                get(f"https://raw.githubusercontent.com/{repo}/{newest['sha']}/{quote(file['filename'])}").content)
+                _get(f"https://raw.githubusercontent.com/{NAME}/{newest['sha']}/{quote(file['filename'])}").content)
         if 'requirements.txt' in new:  # service.py puts this folder before the app's own packages
             pip = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--upgrade', '--target', 'packages',
                                   '-r', new['requirements.txt']], cwd=ROOT)
@@ -120,4 +151,3 @@ def _update_app(not_in_app=('app/', 'homepage/', '.github/')):
             (ROOT / gone).unlink(missing_ok=True)
     VERSION_FILE.write_text(json.dumps({'number': installed['number'] + len(commits), 'commit': newest['sha'],
                                         'date': newest['commit']['committer']['date'][:10]}))
-    return True, [c['commit']['message'].splitlines()[0] for c in reversed(commits)]

@@ -7,14 +7,14 @@
 
 Python, FFmpeg and Caddy are in the app; nothing else is installed. Settings, watch progress and the cache are in `~/Library/Application Support/Nerdflix`, the Nerdflix folder for films is `~/Movies/Nerdflix`. To remove everything, delete the app and these folders.
 
-**Update** in the settings page gets a newer Nerdflix. The menu bar app, Python, FFmpeg and Caddy only change with a newer Nerdflix.dmg: drag it over the old one, your data stays. Updates replace `config.yaml`.
+When there is a new release, **Update to v…** appears in the menu bar menu and in the settings page. It updates and restarts Nerdflix. The menu bar app, Python, FFmpeg and Caddy only change with a newer Nerdflix.dmg: drag it over the old one, your data stays. Updates replace `config.yaml`.
 
 ## Windows (64 bit, Windows 10 or newer)
 
 1. Download [Nerdflix-Setup.exe](https://github.com/falue/nerdflix/releases/latest/download/Nerdflix-Setup.exe) and open it. Windows says that it protected your PC, as Nerdflix is not registered with Microsoft: click **More info**, then **Run anyway**. No administrator is needed.
 2. Nerdflix starts and opens in the browser. When the firewall asks, allow access: otherwise the TV and the phone cannot reach it.
 
-Its icon sits next to the clock (maybe behind the arrow there): a click opens Nerdflix, a right click shows the menu with Update Library, Start/Stop, Start at Login and Quit. Programs, settings, watch progress and the cache are in `%LOCALAPPDATA%\Nerdflix`, the Nerdflix folder for films is `Videos\Nerdflix`. Removing it in the Windows settings keeps your settings, watch progress and the cache in that folder.
+Its icon sits next to the clock (maybe behind the arrow there): a click opens Nerdflix, a right click shows the menu with Update Library, Update to v… (when there is a new release), Start/Stop, Start at Login and Quit. Programs, settings, watch progress and the cache are in `%LOCALAPPDATA%\Nerdflix`, the Nerdflix folder for films is `Videos\Nerdflix`. Removing it in the Windows settings keeps your settings, watch progress and the cache in that folder.
 
 ## Linux (64 bit Intel/AMD or ARM)
 
@@ -35,7 +35,7 @@ nerdflix uninstall   # keeps your settings and films
 
 On a server without a screen, open `http://<its address>:6373` in a browser. To start it with the computer there, add `@reboot $HOME/.local/bin/nerdflix start` with `crontab -e`. A firewall has to allow the ports 6373 and 6375.
 
-**Update** in the settings page works as on the Mac. Python, FFmpeg and Caddy only change with a newer download, installed over the old one.
+**Update to v…** appears in the settings page when there is a new release. Python, FFmpeg and Caddy only change with a newer download, installed over the old one.
 
 ## Mac with the terminal (also Intel)
 
@@ -51,7 +51,7 @@ After it finishes, open **Nerdflix.app** in this folder. Its icon sits in the me
 
 The first start opens a setup in the browser: your name, the folders with your films and series, and the API keys. Everything in it can be changed later in the settings page, which also has **Run setup again**.
 
-To get a newer version later, press **Update** in the settings page (it shows the installed version); it restarts Nerdflix when there was something new. A copy downloaded as ZIP works too and becomes a git checkout on its first update.
+When there is a new release, **Update to v…** appears in the menu bar menu and in the settings page; it updates and restarts Nerdflix. A copy downloaded as ZIP works too and becomes a git checkout of the main branch on its first update.
 
 ## Troubleshooting
 

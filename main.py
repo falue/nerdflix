@@ -127,16 +127,24 @@ class MediaLibraryApp:
             service.restart()
             return jsonify({'status': 'success', 'message': 'System reboot initiated'})
 
+        @self.app.route('/api/update')
+        def check_update():
+            """Asks GitHub now: {newer: number of a newer release or null}"""
+            try:
+                return jsonify({'newer': updater.check()})
+            except RuntimeError as e:
+                return jsonify({'error': str(e)}), 502
+
         @self.app.route('/api/update', methods=['POST'])
         def update_app():
-            """Updates from GitHub and restarts when there was something new."""
+            """Updates to the latest release and restarts when it is newer."""
             try:
-                updated, subjects = updater.update()
+                updated = updater.update()
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
             if updated:
                 service.restart()
-            return jsonify({'updated': updated, 'changes': subjects})
+            return jsonify({'updated': updated})
 
         @self.app.route('/api/shutdown', methods=['POST'])
         def shutdown_system():
@@ -152,8 +160,10 @@ class MediaLibraryApp:
         # forwards page URLs here and serves everything else as files.
         @self.app.route('/api/build-status')
         def build_status():
-            """For the startup page: {ready: the library can be shown, message: what the build does}"""
-            return jsonify({'ready': self.generator.library is not None, 'message': self.generator.build_message})
+            """For the startup page: {ready: the library can be shown, message: what the build does};
+            newer: number of a newer release or null, for the menu bar app and the tray icon"""
+            return jsonify({'ready': self.generator.library is not None, 'message': self.generator.build_message,
+                            'newer': updater.newer})
 
         @self.app.route('/api/library/update', methods=['POST'])
         def update_library():
@@ -891,6 +901,7 @@ class MediaLibraryApp:
             print("Starting filesystem watcher...")
             self.watcher.start()
         
+        threading.Thread(target=updater.watch, daemon=True).start()
         media_thread = threading.Thread(target=media_processing, daemon=True)
         media_thread.start()
         

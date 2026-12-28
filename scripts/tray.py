@@ -17,7 +17,7 @@ from PIL import Image
 
 import service
 
-OFF, STARTING, READING, ON, STOPPING = 'Nerdflix is off', 'Starting…', 'Reading the library…', 'Nerdflix is running', 'Stopping…'
+OFF, STARTING, READING, ON, STOPPING, UPDATING = 'Nerdflix is off', 'Starting…', 'Reading the library…', 'Nerdflix is running', 'Stopping…', 'Updating…'
 
 
 class Tray:
@@ -27,17 +27,20 @@ class Tray:
 
     def __init__(self, at_login: bool):
         self.state = OFF
+        self.newer = None  # number of a newer release
         self.open_when_ready = not at_login
-        self.busy = threading.Lock()  # while service.py runs
+        self.busy = threading.Lock()  # while service.py runs or an update is made
         item, line = pystray.MenuItem, pystray.Menu.SEPARATOR
         self.icon = pystray.Icon('Nerdflix', Image.open(service.ROOT / 'icon.ico'), 'Nerdflix', pystray.Menu(
             item(lambda _: self.state, None, enabled=False),
             line,
-            item('Open Nerdflix', self.open, default=True, enabled=lambda _: self.state != STOPPING),
+            item('Open Nerdflix', self.open, default=True, enabled=lambda _: self.state not in (STOPPING, UPDATING)),
             item('Update Library', self.update_library, enabled=lambda _: self.state == ON),
+            item(lambda _: f'Update to v{self.newer}', self.update_nerdflix, visible=lambda _: bool(self.newer),
+                 enabled=lambda _: self.state == ON),
             line,
             item(lambda _: 'Start' if self.state in (OFF, STARTING) else 'Stop', self.start_or_stop,
-                 enabled=lambda _: self.state not in (STARTING, STOPPING)),
+                 enabled=lambda _: self.state not in (STARTING, STOPPING, UPDATING)),
             item('Start at Login', self.toggle_login, checked=lambda _: self.starts_at_login()),
             line,
             item('Quit', self.quit)))
@@ -48,9 +51,9 @@ class Tray:
             threading.Thread(target=self.watch, daemon=True).start()
         self.icon.run(setup)
 
-    def set_state(self, state: str):
-        if state != self.state:
-            self.state = state
+    def set_state(self, state: str, newer=None):
+        if (state, newer) != (self.state, self.newer):
+            self.state, self.newer = state, newer
             self.icon.title = state
             self.icon.update_menu()
 
@@ -68,8 +71,8 @@ class Tray:
         if not self.busy.acquire(blocking=False):
             return
         try:
-            ready = requests.get(f'{service.ADDRESS}/api/build-status', timeout=5).json()['ready']
-            self.set_state(ON if ready else READING)
+            answer = requests.get(f'{service.ADDRESS}/api/build-status', timeout=5).json()
+            self.set_state(ON if answer['ready'] else READING, answer['newer'])
         except (requests.RequestException, ValueError, KeyError):
             self.set_state(OFF)
         finally:
@@ -108,6 +111,19 @@ class Tray:
             requests.post(f'{service.ADDRESS}/api/library/update', timeout=5).raise_for_status()
         except requests.RequestException:
             self.alert('The library could not be updated', 'Nerdflix does not answer. Stop and start it once.')
+
+    def update_nerdflix(self):
+        def update():
+            with self.busy:
+                self.set_state(UPDATING)
+                try:
+                    error = requests.post(f'{service.ADDRESS}/api/update', timeout=600).json().get('error')  # then it restarts
+                except requests.RequestException as e:
+                    error = str(e)
+            self.poll()
+            if error:
+                self.alert('Nerdflix could not be updated', error)
+        threading.Thread(target=update, daemon=True).start()
 
     def start_or_stop(self):
         threading.Thread(target=self.start if self.state == OFF else self.stop, daemon=True).start()
