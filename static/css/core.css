@@ -1313,15 +1313,10 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
     z-index: 0;
 }
 
-/* Captions side by side on the wheel: only title and year, centered in less than the
-   poster's width (they are closer to the wheel's center) */
+/* Captions side by side on the wheel: only title and year, a bit narrower than the
+   poster (they are closer to the wheel's center) */
 .media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) .media-info {
-    padding: 0 15%;
-    text-align: center;
-}
-
-.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) .media-meta {
-    justify-content: center;
+    padding: 0 8% 0 0;
 }
 
 .media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) :is(.media-director, .media-meta:has(+ .media-meta)),
