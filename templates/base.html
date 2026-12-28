@@ -79,7 +79,7 @@
                             <button onclick="showUserSwitcher()" class="settings-btn-action focusable" id="user-switcher-btn">User: ...</button>
                             <hr>
                             <!-- user actions -->
-                            <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Library View</button>
+                            <button onclick="toggleLibraryView()" class="settings-btn-action focusable" id="library-view-toggle-btn">Shelf View</button>
                             <button onclick="toggleTvMode()" class="settings-btn-action focusable" id="tv-mode-toggle-btn">Enable TV Mode</button>
                             <button onclick="Screensaver.open()" class="settings-btn-action focusable">Screensaver</button>
 
@@ -229,7 +229,7 @@ The Simpsons (1989)/
             // App initialization is handled in app.js
             updateLibraryName();
 
-            // Apply library view from settings (main index only)
+            // Apply shelf view from settings (main index only)
             try {
                 const s = getPlayerSettings();
                 if (s && s.libraryView) {

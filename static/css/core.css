@@ -1225,7 +1225,7 @@ body:not(.smart-tv) .filters.letters {
     text-decoration: underline;
 }
 
-/* ===== Library view (DVD spines) ===== */
+/* ===== Shelf view (DVD spines) ===== */
 .media-grid.library-view:not(.wheel-of-the-worst, .dice-confetti) {
     grid-template-columns: repeat(auto-fill, 45px);
     grid-auto-rows: 333px;

@@ -80,7 +80,7 @@ function updateLibraryViewButton() {
     const btn = document.getElementById('library-view-toggle-btn');
     if (!btn) return;
     const settings = getPlayerSettings();
-    btn.textContent = settings.libraryView ? 'Normal View' : 'Library View';
+    btn.textContent = settings.libraryView ? 'Normal View' : 'Shelf View';
 }
 
 function toggleLibraryView() {
