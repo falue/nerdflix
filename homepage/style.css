@@ -142,7 +142,7 @@ kbd { bottom: -1rem; padding: .1rem .7rem; background: var(--bg); border: 1px so
 
 .devices { padding-top: var(--gap); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
 .switch { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
-.switch h2 { order: 1; }  /* on the right */
+.switch h2 { order: 1; text-align: right; }
 .switch .lead { margin-top: .4rem; }
 .switch p:last-child { margin-top: 1rem; color: var(--muted); max-width: 38em; }
 .devices img { width: min(100%, 20rem); justify-self: center; border: 1px solid var(--line); border-radius: 28px; }
@@ -167,6 +167,7 @@ figcaption { color: var(--muted); }
 
 footer { padding-block: 3rem; color: var(--muted); font-size: .9375rem; display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem clamp(2rem, 6vw, 5rem); }
 footer p + p { margin-top: .75rem; }
+footer > :last-child { text-align: right; }
 
 /* More films on wider screens, in a row wider than the text */
 @media (min-width: 1700px) {
@@ -189,6 +190,7 @@ footer p + p { margin-top: .75rem; }
   .offline { background-image: linear-gradient(#0f0f0f00 14rem, #0f0f0f 28rem), url(images/metropolis.webp); background-position: top; background-size: auto, max(100%, 40rem) auto; }
   .scene .wrap { padding-block: max(24rem, 58vw) 4rem; }
   .switch h2 { order: 0; }
+  .switch h2, footer > :last-child { text-align: left; }
   .files, .speech, .tools, .devices, .switch, .install .wrap, .systems, footer { grid-template-columns: 1fr; }
   .systems .needs { min-height: 0; }
   .formats { grid-column: 1; }
