@@ -54,16 +54,20 @@ fieldset label:has(:checked)::before { content: "✓"; margin-right: .5em; font-
 fieldset label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 fieldset input { position: absolute; opacity: 0; pointer-events: none; }
 .posters { list-style: none; padding: 0; margin-top: 2rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem clamp(1rem, 2.5vw, 2rem); }
-.posters img { width: 100%; border-radius: 6px; }
-.posters h3 { margin-top: 1rem; }
-.posters p { display: none; margin-top: .5rem; font-weight: 600; line-height: 1.35; }
-.posters p::before { display: block; color: var(--muted); font-size: .9375rem; font-weight: 400; }
+/* The captions of the library in Nerdflix, in its proportions (13 px below a poster 200 px wide) */
+.posters li { font-size: clamp(.8125rem, 1.45vw, 1.125rem); }
+.posters img { width: 100%; border-radius: .46em; }
+.posters h3 { margin-top: 1.55em; font-size: 1.154em; font-weight: 600; line-height: 1.3; color: #f2f0ea; }
+.posters p { display: none; margin-top: .23em; line-height: 1.4; color: #b7b5ae; }
+.posters .year { display: block; line-height: 1.6; color: #8d8b85; }
+.posters .year + p { margin-top: .54em; }
+.posters p::before { margin-right: .6em; color: #8d8b85; }
 .director::before { content: "Director"; }
-.camera::before { content: "Camera"; }
-.design::before { content: "Production design"; }
-.costume::before { content: "Costumes"; }
+.camera::before { content: "Director of Photography"; }
+.design::before { content: "Production Design"; }
+.costume::before { content: "Costume Design"; }
 .music::before { content: "Music"; }
-.sfx::before { content: "SFX"; }
+.sfx::before { content: "Special Effects"; }
 .crew:has([value=director]:checked) .director,
 .crew:has([value=camera]:checked) .camera,
 .crew:has([value=design]:checked) .design,
