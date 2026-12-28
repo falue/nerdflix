@@ -34,7 +34,7 @@
 .settings-main {
     display: flex;
     flex-direction: column;
-    gap: 56px;
+    gap: 80px;
     min-width: 0;
 }
 
@@ -72,7 +72,7 @@
 .settings-section {
     display: flex;
     flex-direction: column;
-    scroll-margin-top: 24px;
+    scroll-margin-top: calc(var(--header-h) + 24px);
 }
 
 .settings-section h2 {
