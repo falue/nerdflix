@@ -44,27 +44,30 @@ New files show up by themselves a few seconds after they are copied.
 ### Naming conventions
 ```
 Movies/
-├── Die Hard (1988)/
-│   ├── Die Hard.mkv
-│   └── Extras/
-│       └── Making of.mkv
-└── Long Film (1950)/
-    ├── Long Film CD1.avi
-    └── Long Film CD2.avi
+├── Alien (1979)/
+│   └── Alien.mkv
+└── Die Hard (1988)/
+    ├── Die Hard.mkv
+    ├── Extras/
+    │   └── Making of.mkv
+    ├── Trailer (1988).mp4
+    └── Interview with Willis.avi
 
 Series/
-├── The Simpsons (1989)/
-│   └── Season 1/
-│       ├── The Simpsons S01E01.mkv
-│       └── The Simpsons S01E02.mkv
-└── Breaking Bad (2008)/
-    ├── S01E01.mkv
-    └── S02E01.mkv
+├── Breaking Bad (2008)/
+│   ├── Breaking Bad S01e01.mkv
+│   ├── ...
+│   └── Breaking Bad S02e01.mkv
+└── The Simpsons (1989)/
+    └── Season 1/
+        ├── The Simpsons S01E01.mkv
+        ├── The Simpsons S01E02.mkv
+        └── ...
 ```
 
 **Title and year** come from the folder name. Resolution, codec, release group and the like after the title are ignored: `Die.Hard.1988.1080p.BluRay.x264-GROUP` is Die Hard (1988). If TMDB finds nothing, Nerdflix tries the name of the video, then (with a year) the title without a number in it: "Alien 04 Resurrection (1997)" finds Alien Resurrection. With a year, only a film released within a year of it counts, or one with exactly that title. Without one, you can get another film of the same name.
 
-**Films:** the largest video is the film, and CD1/CD2 parts play one after another.
+**Films:** the largest video is the film, and parts play one after another: `Alien CD1.avi`, `Alien CD2.avi`.
 
 **Series:** episodes are found by `S01E01`, `1x01`, `1.01` or `Season 1 Episode 2` in the file name, or by season folders (`Season 2`, `S02`). Without any numbers they are sorted by file name.
 
