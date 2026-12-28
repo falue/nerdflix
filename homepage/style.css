@@ -138,10 +138,8 @@ kbd { bottom: -1rem; padding: .1rem .7rem; background: var(--bg); border: 1px so
 .spoilers .lead:hover, .spoilers .lead:focus { filter: none; }
 
 .devices { padding-top: var(--gap); display: grid; grid-template-columns: 3fr 2fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
-.switch, .options { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
-.options h2 span { display: block; }
-.options p:last-child { margin-top: 1rem; }
-.switch .lead, .options .lead { margin-top: .4rem; }
+.switch { padding-top: var(--gap); display: grid; grid-template-columns: 1fr 1fr; gap: .75rem clamp(2rem, 6vw, 5rem); }
+.switch .lead { margin-top: .4rem; }
 .switch p:last-child { margin-top: 1rem; color: var(--muted); max-width: 38em; }
 .devices img { width: min(100%, 20rem); justify-self: center; border: 1px solid var(--line); border-radius: 28px; }
 
@@ -184,7 +182,7 @@ footer p { max-width: 52em; }
   .posters { grid-template-columns: 1fr 1fr; }
   .offline { background: #0f130f url(images/nosferatu.webp) right top / max(100%, 40rem) auto no-repeat; }
   .offline .wrap { padding-block: max(24rem, 58vw) 4rem; }
-  .files, .speech, .tools, .spoilers, .devices, .switch, .options, .install .wrap, .systems { grid-template-columns: 1fr; }
+  .files, .speech, .tools, .spoilers, .devices, .switch, .install .wrap, .systems { grid-template-columns: 1fr; }
   .systems .needs { min-height: 0; }
   .formats { grid-column: 1; }
   .player { width: 100vw; max-width: none; margin-inline: calc(50% - 50vw); }
