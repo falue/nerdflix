@@ -371,6 +371,16 @@ function chooseTmdbMatch() {
     form.q.focus();
 }
 
+// Leaves a title folder ("<source id>/<folder>") out of the library; the settings bring it back
+async function ignoreFolder(folder) {
+    showNotification('Updating library…', 'info');
+    const response = await fetch('/api/sources/ignore', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folder }),
+    });
+    if (response.ok) location.replace('/index.html');
+    else showNotification('Ignoring the folder failed', 'error');
+}
+
 // ===== WATCHED & WATCHLIST FUNCTIONS =====
 
 // Series overview: its episodes ("S01E01" codes) from the watch button, else undefined
@@ -805,6 +815,7 @@ window.showUserSwitcher = showUserSwitcher;
 window.updateUserSwitcherButton = updateUserSwitcherButton;
 window.rebootSystem = rebootSystem;
 window.chooseTmdbMatch = chooseTmdbMatch;
+window.ignoreFolder = ignoreFolder;
 window.toggleWatched = toggleWatched;
 window.toggleWatchedFromButton = toggleWatchedFromButton;
 window.updateWatchButton = updateWatchButton;

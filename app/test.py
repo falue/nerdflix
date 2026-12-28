@@ -163,6 +163,9 @@ put(f'{PAGES}/api/sources', [{'path': str(FILMS / 'Movies'), 'kind': 'movies'}, 
 check('films and series in one folder', until(lambda: get(f'{PAGES}/media/movies/{quote("Gamma (1963)")}/index.html').ok
                                               and get(f'{PAGES}/media/series/{quote("Delta (2003)")}/s1e1.html').ok))
 
+put(f'{PAGES}/api/sources/ignore', {'folder': f'{ids["movies"]}/Old One (1950)'}, 'POST')
+check('an ignored folder', 'Old One' not in titles() and 'Fünf' in titles())
+
 # Restarting and stopping
 before = {p.pid for p in service._processes()}
 put(f'{PAGES}/api/reboot', {}, 'POST')

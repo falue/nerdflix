@@ -1446,6 +1446,20 @@
                 label.style.flex = '1';
                 const kind = document.querySelector(`#newSourceKind option[value="${src.kind}"]`).textContent;
                 label.textContent = `${src.name} (${kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
+                if (src.ignored.length) {
+                    const ignored = document.createElement('div');
+                    ignored.className = 'setting-help';
+                    ignored.append('Ignored folders, a click brings one back: ', ...src.ignored.flatMap((folder, n) => {
+                        const restore = document.createElement('button');
+                        restore.type = 'button';
+                        restore.className = 'link-button focusable';
+                        restore.textContent = folder;
+                        restore.addEventListener('click', () => saveSources(mediaSources.map((s) =>
+                            s === src ? { ...s, ignored: s.ignored.filter((name) => name !== folder) } : s)));
+                        return n ? [', ', restore] : [restore];
+                    }));
+                    label.append(ignored);
+                }
                 const check = document.createElement('button');
                 check.className = 'btn btn-secondary focusable';
                 check.textContent = 'Check';

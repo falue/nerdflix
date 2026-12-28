@@ -102,13 +102,13 @@ class MediaWatcher:
         current = sources.all_sources()
         if available is None:
             available = {source.id: sources.is_available(source) for source in current}
-        roots = {Path(source.path) for source in current if available.get(source.id)}
-        for root in roots:
+        reachable = [source for source in current if available.get(source.id)]
+        for root in {Path(source.path) for source in reachable}:
             try:
                 self.observer.schedule(self.handler, str(root), recursive=True)
             except OSError as e:
                 print(f"Cannot watch {root}: {e}")
-        signatures = {f: self._signature(f) for f in self._title_folders(roots)}
+        signatures = {f: self._signature(f) for f in self._title_folders(reachable)}
         with self.cond:
             self.available = available
             self.signatures = signatures
@@ -151,7 +151,7 @@ class MediaWatcher:
     def _title_folder(self, path: str) -> Optional[Path]:
         """Title folder (a source's subfolder) containing `path`, or None."""
         found = sources.locate(path)
-        if found is None or not found[1].parts or sources.is_hidden(found[1].parts[0]):
+        if found is None or not found[1].parts or found[0].skips(found[1].parts[0]):
             return None
         source, rel = found
         return Path(source.path) / rel.parts[0]
@@ -263,10 +263,10 @@ class MediaWatcher:
                 print(f"Error processing {folders}: {e}")
 
     @staticmethod
-    def _title_folders(roots):
-        for root in roots:
-            for p in root.iterdir():
-                if p.is_dir() and not sources.is_hidden(p.name):
+    def _title_folders(reachable):
+        for source in reachable:
+            for p in Path(source.path).iterdir():
+                if p.is_dir() and not source.skips(p.name):
                     yield p
 
     def _scan_loop(self):
@@ -276,10 +276,11 @@ class MediaWatcher:
         while self.running:
             time.sleep(self.scan_interval)
             with self.cond:
-                roots = {Path(s.path) for s in sources.all_sources() if self.available.get(s.id)}
+                reachable = [s for s in sources.all_sources() if self.available.get(s.id)]
+                roots = {Path(s.path) for s in reachable}
                 known = {f: sig for f, sig in self.signatures.items() if f.parent in roots}
             try:
-                current = {f: self._signature(f) for f in self._title_folders(roots)}
+                current = {f: self._signature(f) for f in self._title_folders(reachable)}
             except OSError:  # a source went away meanwhile
                 continue
             for f in current.keys() | known.keys():

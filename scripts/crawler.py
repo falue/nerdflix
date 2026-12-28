@@ -206,7 +206,7 @@ class MediaCrawler:
             if not sources.is_available(source):
                 continue
             for item_path in sorted(Path(source.path).iterdir()):
-                if not item_path.is_dir() or sources.is_hidden(item_path.name):
+                if not item_path.is_dir() or source.skips(item_path.name):
                     continue
                 media_item = self.scan_media_directory(item_path)
                 if media_item:

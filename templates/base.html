@@ -93,6 +93,9 @@
                                 <hr>
                                 <p class="menu-note">Actions for this media</p>
                                 <button onclick="chooseTmdbMatch()" class="settings-btn-action focusable">Change TMDB match…</button>
+                                {% for f in folders|default([]) %}
+                                <button data-folder="{{f['copy']}}" onclick="ignoreFolder(this.dataset.folder)" class="settings-btn-action focusable" title="Leaves this folder out of the library; its files stay. Back again under Settings, Media sources">Ignore {{f.id}}{% if folders|length > 1 %} ({{f.place}}){% endif %}</button>
+                                {% endfor %}
                             </div>
 
                             <hr>

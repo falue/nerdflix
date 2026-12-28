@@ -91,6 +91,9 @@ python3 -m scripts.preflight movies /path/to/folder --no-probe   # --no-probe: n
 ### Wrong or missing film
 **Change TMDB match…** in the menu of a title page searches TMDB for the folder name. Change the text and press Enter to search again; a TMDB id or a themoviedb.org link works too. Click the right result.
 
+### Ignoring a folder
+A folder that is no title, like `_temp`: open what Nerdflix made of it, then menu → **Ignore _temp**. Its files stay. Settings → Library & system → Media sources lists the ignored folders and brings them back with a click.
+
 ### Unplugged drives and copies
 The titles of an unplugged drive or an offline NAS are hidden until it is back.
 

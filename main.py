@@ -222,7 +222,7 @@ class MediaLibraryApp:
         @self.app.route('/api/sources', methods=['GET'])
         def get_sources():
             return jsonify([
-                {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind,
+                {'id': src.id, 'name': src.name, 'path': str(src.path), 'kind': src.kind, 'ignored': src.ignored,
                  'available': sources.is_available(src), 'internal': sources.is_internal(src.id)}
                 for src in sources.existing_sources()
             ])
@@ -233,6 +233,17 @@ class MediaLibraryApp:
             self.watcher.refresh_sources()
             threading.Thread(target=self.regenerate_all, daemon=True).start()
             return get_sources()
+
+        @self.app.route('/api/sources/ignore', methods=['POST'])
+        def ignore_folder():
+            """Leaves a title folder ({folder: "<source id>/<folder>"}) out of the library."""
+            try:
+                sources.ignore(request.get_json(force=True)['folder'])
+            except (KeyError, ValueError) as e:
+                return jsonify({'error': str(e)}), 400
+            self.watcher.refresh_sources()
+            self.regenerate_all()  # the quick local part; returns before the online part
+            return jsonify({'ok': True})
 
         @self.app.route('/api/sources/<source_id>/open', methods=['POST'])
         def open_source(source_id):
@@ -416,7 +427,7 @@ class MediaLibraryApp:
 
         @self.app.route('/api/sources', methods=['PUT'])
         def put_sources():
-            """Replace the source list ([{id?, name, path, kind}]) and rebuild."""
+            """Replace the source list ([{id?, name, path, kind, ignored?}]) and rebuild."""
             try:
                 sources.save(request.get_json(force=True))
             except (ValueError, TypeError, KeyError, AttributeError) as e:

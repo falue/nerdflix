@@ -67,9 +67,11 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
         found[key].append({'text': text, 'paths': [str(p) for p in paths], **more})
     titles, videos, names = 0, [], defaultdict(list)  # names: (series?, normalized title) -> [(folder, year)]
 
+    real = os.path.realpath(root)
+    ignored = {name for source in sources.all_sources() if source.real == real for name in source.ignored}
     for entry in sorted(root.iterdir()):
         name = entry.name
-        if sources.is_hidden(name) or (entries is not None and name not in entries):
+        if sources.is_hidden(name) or name in ignored or (entries is not None and name not in entries):
             continue
         if not entry.is_dir():
             if crawler.is_video_file(name):
@@ -103,7 +105,6 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
         if len(same) > 1 and (len({y for _, y in same}) < len(same) or any(y is None for _, y in same)):
             report('duplicate', ' | '.join(n for n, _ in same), *(root / n for n, _ in same))
 
-    real = os.path.realpath(root)
     folder_names = {n for same in names.values() for n, _ in same}
     for source in sources.all_sources():
         if source.real == real:
@@ -111,7 +112,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
         if sources.is_inside(real, source.real) or sources.is_inside(source.real, real):
             report('in_library', f'The whole folder overlaps the source "{source.name}" ({source.path})', root, source.path)
         elif (source.kind == kind or sources.MIXED in (source.kind, kind)) and sources.is_available(source):
-            for name in sorted(folder_names & {p.name for p in Path(source.path).iterdir() if p.is_dir()}):
+            for name in sorted(folder_names & {p.name for p in Path(source.path).iterdir() if p.is_dir() and not source.skips(p.name)}):
                 report('in_library', f'{name}  (also in "{source.name}")', root / name, Path(source.path) / name)
 
     if probe:

@@ -50,6 +50,7 @@ class Source:
     name: str
     path: Path   # as configured; relative paths are relative to the project folder
     kind: str    # one of SOURCE_KINDS
+    ignored: Tuple[str, ...] = ()  # subfolders the user does not want in the library
 
     @property
     def kinds(self) -> Tuple[str, ...]:
@@ -59,6 +60,10 @@ class Source:
     @property
     def real(self) -> str:
         return os.path.realpath(self.path)
+
+    def skips(self, name: str) -> bool:
+        """Whether this subfolder is not a title."""
+        return is_hidden(name) or name in self.ignored
 
 
 _lock = threading.Lock()
@@ -112,11 +117,11 @@ def _to_source(entry: dict) -> Source:
     if not path.is_absolute():
         # Relative to the project folder, kept relative (media/movies/...) so cache keys stay stable
         path = Path(os.path.relpath(BASE_DIR / path))
-    return Source(entry['id'], entry.get('name') or entry['id'], path, entry['kind'])
+    return Source(entry['id'], entry.get('name') or entry['id'], path, entry['kind'], tuple(entry.get('ignored', ())))
 
 
 def save(entries: List[dict]) -> List[Source]:
-    """Validate and store a new source list ({name, path, kind}; id optional)."""
+    """Validate and store a new source list ({name, path, kind}; id and ignored optional)."""
     cleaned, ids = [], set()
     for entry in entries:
         path = str(entry.get('path') or '').strip()
@@ -136,9 +141,19 @@ def save(entries: List[dict]) -> List[Source]:
         while source_id in ids or source_id in reserved:
             source_id, n = f'{base}-{n}', n + 1
         ids.add(source_id)
-        cleaned.append({'id': source_id, 'name': name, 'path': path, 'kind': kind})
+        cleaned.append({'id': source_id, 'name': name, 'path': path, 'kind': kind,
+                        'ignored': sorted({str(folder_name) for folder_name in entry.get('ignored') or ()})})
     write_text(SOURCES_FILE, json.dumps(cleaned, indent=2))
     return all_sources()
+
+
+def ignore(virtual_path: str) -> None:
+    """Leave a title folder ("<source id>/<folder>") out of the library."""
+    source_id, folder = virtual_path.split('/', 1)
+    current = existing_sources()
+    if source_id not in {s.id for s in current}:
+        raise ValueError(f'unknown media source: {source_id}')
+    save([{**vars(s), 'path': str(s.path), 'ignored': [*s.ignored, folder] if s.id == source_id else s.ignored} for s in current])
 
 
 def _is_default(source_id: str, path: str) -> bool:
