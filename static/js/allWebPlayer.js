@@ -2304,9 +2304,10 @@
   }
 
   // Nearest start of speech within deltaSeconds (either direction), minus a lead-in;
-  // null if there is none. Skips one less than `minimum` seconds away.
-  function nearestStart(starts, current, deltaSeconds, minimum = 1) {
+  // null if there is none. Skips one closer than `nearest` of the distance.
+  function nearestStart(starts, current, deltaSeconds, nearest = 1 / 3) {
     const LEAD_IN = 0.05;
+    const minimum = Math.abs(deltaSeconds) * nearest;
     const inRange = deltaSeconds > 0
       ? starts.filter((start) => start >= current + minimum && start <= current + deltaSeconds)
       : starts.filter((start) => start <= current - minimum && start >= current + deltaSeconds);

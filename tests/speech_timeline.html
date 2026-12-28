@@ -71,7 +71,7 @@
     <label class="silero" title="Higher: less noise and music taken for speech, but quiet voices are missed">Strictness <input type="range" name="threshold" min="0.05" max="0.95" step="0.05" value="0.5"><output></output></label>
     <label title="Without speech this long, the next speech is a place to jump to. Shorter: more places">Pause before <input type="range" name="pause" min="0.06" max="1" step="0.02" value="0.12"><output></output></label>
     <label title="Shorter speech does not count. Higher: fewer clicks, bangs and short words">Shortest speech <input type="range" name="needed" min="1" max="50" value="10"><output></output></label>
-    <label title="Speech that starts closer than this is skipped, in both directions">Nearest jump <input type="range" name="nearest" min="0" max="3" step="0.1" value="1"><output></output></label>
+    <label title="Speech that starts closer than this part of the seek is skipped, in both directions">Nearest jump <input type="range" name="closest" min="0" max="0.9" step="any" value="0.3333333333"><output></output></label>
     <label><input type="checkbox" name="fallback"> Nothing in the sound: by the subtitles</label>
     <button type="button" id="reset">As in the player now</button>
   </fieldset>
@@ -107,7 +107,7 @@
   function target(by, from, delta) {
     const order = { sound: tuning.fallback.checked ? ['sound', 'subtitles'] : ['sound'], subtitles: ['subtitles'], plain: [] }[by];
     for (const name of order) {
-      const found = AllWebPlayer.nearestStart(starts[name], from, delta, Number(tuning.nearest.value));
+      const found = AllWebPlayer.nearestStart(starts[name], from, delta, Number(tuning.closest.value));
       if (found !== null) return [Math.max(0, found), name];
     }
     return [Math.min(film.seconds, Math.max(0, from + delta)), 'plain'];
@@ -158,7 +158,7 @@
     const values = Object.fromEntries([...tuning].filter((input) => input.name).map((input) => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
     localStorage.setItem('speech-tuning', JSON.stringify(values));
     document.querySelectorAll('#tuning .webrtc, #tuning .silero').forEach((label) => { label.hidden = !label.classList.contains(values.detector); });
-    for (const [name, text] of [['strictness', values.strictness > 3 ? `${values.strictness} tone` : values.strictness], ['threshold', values.threshold], ['pause', `${values.pause} s`], ['nearest', `${values.nearest} s`], ['needed', `${(values.needed * 0.02).toFixed(2)} s`]]) {
+    for (const [name, text] of [['strictness', values.strictness > 3 ? `${values.strictness} tone` : values.strictness], ['threshold', values.threshold], ['pause', `${values.pause} s`], ['closest', `${(values.closest * distance.value).toFixed(1)} s`], ['needed', `${(values.needed * 0.02).toFixed(2)} s`]]) {
       tuning[name].nextElementSibling.textContent = text;
     }
     if (!film || !main.children.length) return;
@@ -263,7 +263,7 @@
     }
     tune();
   };
-  distance.oninput = () => { if (distance.value > 0 && film) { draw(); summarize(); } };
+  distance.oninput = () => { if (distance.value > 0) tune(); };
   addEventListener('keydown', (event) => {
     const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
     if (!direction && event.key !== ' ' || event.target.type === 'range' && direction || event.target.matches?.('select')) return;
