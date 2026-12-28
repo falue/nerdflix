@@ -193,7 +193,7 @@ footer p { max-width: 52em; }
   .second { grid-area: 3 / 1; }
   .speech .third { grid-area: 4 / 1; margin: 0 .75rem 0 0; }
   .playhead { grid-area: 4 / 1 / 5 / 4; justify-self: stretch; width: auto; height: 3px; margin: -.75rem 0 0; }
-  .playhead kbd { right: 0; bottom: auto; translate: 0 -50%; }
+  .playhead kbd { right: 0; bottom: auto; margin-top: 1rem; transform: none; }
   .jump, .jump.others { writing-mode: vertical-rl; padding: 1rem 0 0; border-width: 2px 2px 0 0; border-radius: 0 1rem 0 0; text-align: start; }
   .jump::before { left: -6px; top: -7px; border: 6px solid transparent; border-right: 9px solid; border-left: 0; }
   .ours { grid-area: 3 / 2 / 4 / 3; margin: .75rem .5rem .75rem 0; padding-top: .6rem; border-style: solid; }
