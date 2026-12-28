@@ -82,7 +82,7 @@ rm -rf "${LIB:?}"/{test,idlelib,turtledemo,ensurepip} "${RES:?}"/python/{include
 "$PY" -m compileall -q -f --invalidation-mode unchecked-hash "$LIB" || true
 
 echo "🎬 Nerdflix"
-git archive HEAD main.py config.yaml Caddyfile favicon.ico transcode.html requirements.txt LICENSE start.command stop.command scripts static templates | tar x -C "$PROGRAM"
+git archive HEAD main.py config.yaml Caddyfile favicon.ico requirements.txt LICENSE start.command stop.command scripts static templates | tar x -C "$PROGRAM"
 NUMBER="$( git rev-list --count HEAD )"
 git log -1 --format="{\"number\": $NUMBER, \"date\": \"%cs\", \"commit\": \"%H\"}" > "$RES/version.json"
 cp app/licenses.txt "$RES/licenses/"

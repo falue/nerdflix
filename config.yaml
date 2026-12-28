@@ -1,16 +1,14 @@
 # Media Library Configuration
 server:
-  host: "0.0.0.0"
   # Media folders are set in the settings page (Media Sources, user/sources.json)
   site_root: "."          # base for page and image URLs; must match Caddy's root
-  cache_root: "./cache"   # tmdb metadata cache, per-title store (library/), transcoded output
+  cache_root: "./cache"   # tmdb metadata cache, per-title store (library/)
   user_root: "./user"
 
 # TMDB API Configuration
 tmdb:
   api_key: ""  # set in the settings page (API keys); a value here is only the fallback
   language: "en"
-  include_adult: false
 
 # Scores of Rotten Tomatoes, IMDb and others
 mdblist:
@@ -47,16 +45,6 @@ subtitle_formats:
   - ass
   - ssa
   - sub
-
-# Transcoding settings
-transcoding:
-  enabled: false  # MAKE TRUE WHEN SURE
-  max_workers: 4
-  target_codec: "h264"
-  target_resolution: "1920x1080"
-  target_bitrate: "2000k"
-  audio_codec: "aac"
-  audio_bitrate: "128k"
 
 # File watching
 watching:
@@ -130,9 +118,6 @@ roles:
 # Metadata
 metadata:
   cache_duration: 86400  # 24h: max age of cached series details and of remembered failed lookups (TMDB, OpenSubtitles)
-  download_posters: true
-  download_fanart: true
-  download_cast_images: true
   download_subtitles: false  # get subtitles via the player's "Get new subtitles…" dialog
   # Also write Kodi/Jellyfin files (movie.nfo/tvshow.nfo, poster.jpg, fanart.jpg,
   # <video>-thumb.jpg, subtitles) into the media folders. Nerdflix itself keeps

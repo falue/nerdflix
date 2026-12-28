@@ -49,7 +49,6 @@ from scripts.crawler import MediaCrawler
 from scripts.metadata import MetadataManager
 from scripts.generator import HTMLGenerator
 from scripts.subtitles import SubtitleManager, SubtitleError, srt_to_vtt
-from scripts.transcoder import TranscodeManager
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts.takealong import TakeAlong, candidates, destination
 from scripts import user
@@ -99,10 +98,9 @@ class MediaLibraryApp:
         self.generator = HTMLGenerator(config_path, site_root)
         self.generator.status_callback = self.emit_status
         self.subtitle_manager = SubtitleManager(config_path)
-        self.transcoder = TranscodeManager(config_path)
         
         # Initialize watcher and media manager
-        self.media_manager = MediaManager(self.crawler, self.generator, self.transcoder)
+        self.media_manager = MediaManager(self.crawler, self.generator)
         self.media_manager.set_status_callback(self.emit_status)  # Set status callback
         self.watcher = MediaWatcher(config_path)
         self.watcher.set_media_manager(self.media_manager)
@@ -932,16 +930,12 @@ class MediaLibraryApp:
             return None
     
     def build_once(self):
-        """Build the library (scan, fetch metadata and images); start transcoding if enabled"""
+        """Build the library (scan, fetch metadata and images)"""
         print("Building library...")
-        media_data = self.generator.build_library()
+        self.generator.build_library()
         # Ends the progress shown in open pages (status pill, settings)
         self.emit_status('idling', {'message': 'Library ready', 'libraryUpdated': True})
-        if self.transcoder.enabled and media_data['media_items']:
-            print("Starting transcoding manager...")
-            self.transcoder.start()
-            self.transcoder.process_media_library(self.crawler.get_media_library())
-    
+
     def scan_only(self):
         """Scan media library without generating HTML"""
         print("Scanning media library...")
@@ -953,37 +947,6 @@ class MediaLibraryApp:
             print(f"  {item_type}: {item.title} ({item.year}) - {len(item.video_files)} videos")
         
         return media_items
-    
-    def transcode_media(self, media_path: Optional[str] = None):
-        """Transcode media files"""
-        print("Starting transcoding...")
-        
-        if not self.transcoder.enabled:
-            print("Transcoding is disabled in configuration")
-            return
-        
-        self.transcoder.start()
-        
-        if media_path:
-            # Transcode specific file
-            job_id = self.transcoder.add_transcode_job(media_path, priority=10)
-            print(f"Added transcoding job: {job_id}")
-        else:
-            # Transcode all incompatible media
-            media_items = self.crawler.get_media_library()
-            self.transcoder.process_media_library(media_items)
-        
-        # Wait for transcoding to complete
-        try:
-            while self.transcoder.running:
-                status = self.transcoder.get_queue_status()
-                print(f"Queue status: {status['pending_jobs']} pending, "
-                      f"{status['running_jobs']} running, {status['completed_jobs']} completed")
-                time.sleep(10)
-        except KeyboardInterrupt:
-            pass
-        
-        self.transcoder.stop()
     
     def show_status(self):
         """Show system status"""
@@ -1002,17 +965,6 @@ class MediaLibraryApp:
         # User statistics from localStorage would be handled by frontend
         print("\nUser Statistics:")
         print("  User progress is tracked in localStorage (frontend)")
-        
-        # Transcoding status
-        if self.transcoder.enabled:
-            transcode_status = self.transcoder.get_queue_status()
-            print(f"\nTranscoding Status:")
-            print(f"  Enabled: Yes")
-            print(f"  Active jobs: {transcode_status['running_jobs']}")
-            print(f"  Pending jobs: {transcode_status['pending_jobs']}")
-            print(f"  Completed jobs: {transcode_status['completed_jobs']}")
-        else:
-            print(f"\nTranscoding Status: Disabled")
         
         # Watcher status
         watcher_status = self.watcher.get_status()
@@ -1033,10 +985,6 @@ class MediaLibraryApp:
         if self.watcher:
             self.watcher.stop()
         
-        # Stop transcoder
-        if self.transcoder:
-            self.transcoder.stop()
-        
         print("Media library stopped!")
     
     def interactive_mode(self):
@@ -1047,7 +995,6 @@ class MediaLibraryApp:
         print("  scan     - Scan media library")
         print("  generate - Build the library")
         print("  status   - Show system status")
-        print("  transcode- Start transcoding")
         print("  quit     - Exit")
         print()
         
@@ -1063,10 +1010,8 @@ class MediaLibraryApp:
                     self.build_once()
                 elif command == "status":
                     self.show_status()
-                elif command == "transcode":
-                    self.transcode_media()
                 elif command == "help":
-                    print("Available commands: scan, generate, status, transcode, quit")
+                    print("Available commands: scan, generate, status, quit")
                 elif command == "":
                     continue
                 else:
@@ -1096,10 +1041,6 @@ def main():
     # Scan mode
     subparsers.add_parser("scan", help="Scan media library")
     
-    # Transcode mode
-    transcode_parser = subparsers.add_parser("transcode", help="Transcode media files")
-    transcode_parser.add_argument("file", nargs="?", help="Specific file to transcode")
-    
     # Status mode
     subparsers.add_parser("status", help="Show system status")
     
@@ -1127,9 +1068,6 @@ def main():
         
     elif args.command == "scan":
         app.scan_only()
-        
-    elif args.command == "transcode":
-        app.transcode_media(args.file)
         
     elif args.command == "status":
         app.show_status()

@@ -1,7 +1,6 @@
 # nerdflix
 This is a suite for browsing and playing movies and series in the browser.
 It finds poster images, subtitles, fanart, and finds metadata like synopsis, taglines etc.
-It converts everything to mp4 if setting in `config.yaml is enabled.
 Starts a webserver that renders the pages on request - they need the running servers, there are no static HTML files.
 
 Homepage: [nerdflixtv.com](https://nerdflixtv.com)
@@ -44,7 +43,7 @@ Open **Nerdflix.app** (built by `install.sh`, or with `app/install.sh`): an icon
 
 Supporting modules under `scripts/`: `crawler.py` (scan media), `metadata.py` (TMDB),
 `generator.py` (render HTML), `subtitles.py`, `user.py` (all user/profile logic),
-`watcher.py`, `transcoder.py`.
+`watcher.py`.
 
 ### Paths
 Configured in `config.yaml` under `server:`
@@ -52,7 +51,7 @@ Configured in `config.yaml` under `server:`
 | Key | Default | Contents |
 |-----|---------|----------|
 | `site_root`  | `.`       | Base for page and image URLs. **Must match Caddy's root** |
-| `cache_root` | `./cache` | TMDB metadata cache (`cache/tmdb`), per-title store (`cache/library`), transcoded output |
+| `cache_root` | `./cache` | TMDB metadata cache (`cache/tmdb`), per-title store (`cache/library`) |
 | `user_root`  | `./user`  | Per-user profiles, settings, saved stills, global `role_settings.json` and `sources.json` |
 
 ### Media sources

@@ -52,7 +52,7 @@
 
 	# Only these files are public. Everything else in the project folder
 	# (config.yaml with API keys, cache, logs, source, user settings) is not.
-	@files path /static/* /cache/library/* /transcode.html /favicon.ico
+	@files path /static/* /cache/library/* /favicon.ico
 	handle @files {
 		file_server
 	}

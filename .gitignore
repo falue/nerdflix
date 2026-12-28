@@ -46,7 +46,6 @@ media/
 cache/
 user/
 logs/
-transcoded/
 .windsurf/
 .devin/
 _tools/

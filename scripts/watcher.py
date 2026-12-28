@@ -299,10 +299,9 @@ class MediaWatcher:
 class MediaManager:
     """Regenerates the library for title folders reported by the watcher."""
 
-    def __init__(self, crawler, generator, transcoder=None):
+    def __init__(self, crawler, generator):
         self.crawler = crawler
         self.generator = generator
-        self.transcoder = transcoder
         self.status_callback = None
 
     def set_status_callback(self, callback):
@@ -341,9 +340,6 @@ class MediaManager:
         try:
             known = {i['dir'] for i in self.generator.library['items'].values()}
             self.generator.build_library()
-            if self.transcoder and self.transcoder.enabled:
-                items = [self.crawler.scan_media_directory(f) for f in folders if f.is_dir()]
-                self.transcoder.process_media_library([i for i in items if i])
             dirs = {str(f) for f in folders}
             posters = [i['poster_url'] for i in self.generator.library['items'].values() if i['dir'] in dirs]
             self._status('idling', {'message': f'Updated {names} - reload to see changes',
