@@ -2408,6 +2408,7 @@
     }
 
     state.controls.classList.toggle('is-visible', visible);
+    if (!visible) state.container.classList.remove('mouse-moved');
     // console.log("set controls to", visible ? "visible" : "hide");
   }
 
@@ -2447,6 +2448,10 @@
 
     controlsEvents.forEach((eventName) => {
       state.container.addEventListener(eventName, showControls);
+    });
+    // Browsers also send a mousemove without movement, e.g. after a page opens
+    state.container.addEventListener('mousemove', (event) => {
+      if (event.movementX || event.movementY) state.container.classList.add('mouse-moved');
     });
 
     // Pause the hide timer while hovering the controls bar so the user can
