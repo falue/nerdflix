@@ -38,6 +38,23 @@
     min-width: 0;
 }
 
+.update-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    margin: 16px 0 -40px;  /* half the gap to the title */
+    padding: 14px 20px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+
+.update-banner[hidden] {
+    display: none;
+}
+
 .settings-title {
     display: flex;
     flex-wrap: wrap;
@@ -535,7 +552,7 @@ input[type="number"].setting-input {
 /* The page as a dialog: its sections dissolve, only the rows of the current step show */
 body:not(.setup) :is(.setup-head, .setup-buttons),
 .setup > header,
-.setup :is(.settings-nav, .settings-title, #addUserBtn, .status-indicator),
+.setup :is(.settings-nav, .update-banner, .settings-title, #addUserBtn, .status-indicator),
 .setup .settings-section > :not(.setup-shown) {
     display: none !important;  /* some have a display by their id */
 }

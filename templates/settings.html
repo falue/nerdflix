@@ -27,6 +27,10 @@
                 <h1></h1>
                 <p></p>
             </div>
+            <div class="update-banner" role="status" hidden>
+                <span>A new version of Nerdflix is ready.</span>
+                <button onclick="updateApp(this)" class="btn btn-primary focusable update-button"></button>
+            </div>
             <div class="settings-title">
                 <h1>Settings</h1>
                 <p>Changes save as you make them.</p>
@@ -446,7 +450,7 @@
                 <h2>About</h2>
                 {% if app_version %}<p>Version {{ app_version.number }}, {{ app_version.date }}</p>{% endif %}
                 <p>
-                    <button onclick="updateApp(this)" class="btn btn-primary focusable" id="update-button" hidden></button>
+                    <button onclick="updateApp(this)" class="btn btn-primary focusable update-button" hidden></button>
                     <span id="update-status" role="status">Checking for updates…</span>
                 </p>
                 <p><a href="https://nerdflixtv.com" target="_blank" rel="noopener" class="focusable">nerdflixtv.com</a></p>
@@ -1646,12 +1650,14 @@
             showNotification(res.ok ? 'Cache cleared, library updating' : 'Clearing the cache failed', res.ok ? 'success' : 'error');
         }
         
-        // Below the version: the update button, or that there is nothing newer
+        // The banner at the top; below the version the same button, or that there is nothing newer
         async function checkForUpdate() {
             const {newer, error} = await (await fetch('/api/update')).json();
-            const button = document.getElementById('update-button');
-            button.hidden = !newer;
-            button.textContent = `Update to v${newer}`;
+            document.querySelector('.update-banner').hidden = !newer;
+            document.querySelectorAll('.update-button').forEach((button) => {
+                button.hidden = !newer;
+                button.textContent = `Update to v${newer}`;
+            });
             document.getElementById('update-status').textContent =
                 newer ? '' : error ? `Could not check for updates: ${error}` : 'This is the current version.';
         }
