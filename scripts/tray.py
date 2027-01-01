@@ -34,7 +34,7 @@ class Tray:
         self.icon = pystray.Icon('Nerdflix', Image.open(service.ROOT / 'icon.ico'), 'Nerdflix', pystray.Menu(
             item(lambda _: self.state, None, enabled=False),
             line,
-            item('Open Nerdflix', self.open, default=True, enabled=lambda _: self.state not in (STOPPING, UPDATING)),
+            item('Open Nerdflix', self.open, default=True),
             item('Update Library', self.update_library, enabled=lambda _: self.state == ON),
             item(lambda _: f'Update to v{self.newer}', self.update_nerdflix, visible=lambda _: bool(self.newer),
                  enabled=lambda _: self.state == ON),
@@ -77,7 +77,7 @@ class Tray:
             self.set_state(OFF)
         finally:
             self.busy.release()
-        if self.state == ON and self.open_when_ready:
+        if self.state != OFF and self.open_when_ready:
             self.open()
 
     def run_service(self, state: str, *command):
@@ -100,10 +100,11 @@ class Tray:
 
     # ----- Menu: what takes long runs in a thread --------------------------
     def open(self):
-        self.open_when_ready = self.state != ON
-        if self.state == ON:
+        """In every state: the page itself shows when the library is still being read."""
+        self.open_when_ready = self.state in (OFF, STARTING, STOPPING)
+        if not self.open_when_ready:
             webbrowser.open(service.ADDRESS)
-        elif self.state == OFF:
+        elif self.state != STARTING:  # while stopping: waits for self.busy
             threading.Thread(target=self.start, daemon=True).start()
 
     def update_library(self):

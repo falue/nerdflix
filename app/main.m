@@ -15,7 +15,7 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
 
 @implementation Nerdflix {
     NSStatusItem *_item;
-    NSMenuItem *_status, *_open, *_update, *_newer, *_power, *_login;
+    NSMenuItem *_status, *_update, *_newer, *_power, *_login;
     NSTask *_script;                // start.command or stop.command while it runs
     NSMutableArray *_whenFinished;  // blocks waiting for that script
     BOOL _openWhenReady, _updating;
@@ -41,7 +41,7 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
     _status = add(@"", nil, @"");
     _status.enabled = NO;
     [menu addItem:NSMenuItem.separatorItem];
-    _open = add(@"Open Nerdflix", @selector(openBrowser), @"o");
+    add(@"Open Nerdflix", @selector(openBrowser), @"o");
     _update = add(@"Update Library", @selector(updateLibrary), @"u");
     _newer = add(@"", @selector(updateNerdflix), @"");
     _newer.hidden = YES;
@@ -83,7 +83,6 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
     _status.title = @[@"Nerdflix is off", @"Starting…", @"Reading the library…", @"Nerdflix is running", @"Stopping…", @"Updating…"][state];
     _power.title = state == StateOff || state == StateStarting ? @"Start" : @"Stop";
     _power.enabled = state != StateStarting && state != StateStopping && state != StateUpdating;
-    _open.enabled = state != StateStopping && state != StateUpdating;
     _update.enabled = _newer.enabled = state == StateOn;
     _item.button.appearsDisabled = state != StateOn;
 }
@@ -111,7 +110,7 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
         self->_newer.hidden = ![newer isKindOfClass:NSNumber.class];
         self->_newer.title = [NSString stringWithFormat:@"Update to v%@", newer];
         self.state = !ok ? StateOff : [answer[@"ready"] boolValue] ? StateOn : StateReading;
-        if (self.state == StateOn && self->_openWhenReady) [self openBrowser];
+        if (self.state != StateOff && self->_openWhenReady) [self openBrowser];
         if (done) done();
     }];
 }
@@ -174,10 +173,14 @@ typedef NS_ENUM(NSInteger, State) { StateOff, StateStarting, StateReading, State
 
 #pragma mark Menu
 
+// In every state: the page itself shows when the library is still being read
 - (void)openBrowser {
-    _openWhenReady = self.state != StateOn;
-    if (self.state == StateOn) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:kAddress]];
-    else if (self.state == StateOff) [self start];
+    _openWhenReady = self.state == StateOff || self.state == StateStarting;
+    if (self.state == StateOff) return [self start];
+    if (self.state == StateStopping) {  // starts again afterwards
+        __weak Nerdflix *app = self;
+        [_whenFinished addObject:^{ [app openBrowser]; }];
+    } else if (self.state != StateStarting) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:kAddress]];
 }
 
 - (void)updateLibrary {
