@@ -286,6 +286,19 @@ const TvMode = {
     },
 };
 
+// A new page cannot hide the pointer before the mouse moves: hide it on the way to one that plays,
+// and leave 50 ms later, or the browser would not draw that any more
+window.navigation?.addEventListener('navigate', (e) => {
+    const { url, sameDocument } = e.destination;
+    const root = document.documentElement.classList;
+    if (sameDocument || !url.endsWith('#play') || root.contains('opening-player')) return;
+    root.add('opening-player');
+    if (!['push', 'replace'].includes(e.navigationType) || !e.cancelable) return;
+    e.preventDefault();
+    setTimeout(() => navigation.navigate(url, { history: e.navigationType }), 50);
+});
+window.addEventListener('pageshow', () => document.documentElement.classList.remove('opening-player'));  // Back
+
 document.addEventListener('DOMContentLoaded', async () => {
     if (window.UserSettings) await window.UserSettings.whenReady();
     TvMode.init();

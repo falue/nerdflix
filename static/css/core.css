@@ -2185,6 +2185,12 @@ body.smart-tv:not(.tv-watch) .video-container {
     }
 }
 
+/* On the way to a page that plays (tv.js) */
+.opening-player,
+.opening-player * {
+    cursor: none !important;
+}
+
 /* Watch: nothing but the player, with a row of buttons under its controls */
 .tv-watch > header,
 .tv-watch .detail-page > :not(.video-container) {
