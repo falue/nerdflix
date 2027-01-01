@@ -47,8 +47,9 @@ video.allWebPlayer.has-aspect-ratio {
     object-fit: fill;
 }
 
-/* Hide cursor when control is hiding */
-.allWebPlayer-container.is-fullscreen:has(.controls:not(.is-visible)) video.allWebPlayer {
+/* No pointer while the controls are hidden, also over invisible buttons */
+.allWebPlayer-container.is-fullscreen:has(> .controls:not(.is-visible)),
+.allWebPlayer-container.is-fullscreen:has(> .controls:not(.is-visible)) * {
     cursor: none;
 }
 
