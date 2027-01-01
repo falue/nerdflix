@@ -2185,10 +2185,19 @@ body.smart-tv:not(.tv-watch) .video-container {
     }
 }
 
-/* On the way to a page that plays (tv.js) */
-.opening-player,
-.opening-player * {
-    cursor: none !important;
+/* A page that plays, over the one it was opened from (PlayerFrame in tv.js) */
+.player-frame {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
+}
+
+html:has(.player-frame) {
+    overflow: hidden;
 }
 
 /* Watch: nothing but the player, with a row of buttons under its controls */

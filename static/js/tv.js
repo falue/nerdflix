@@ -20,10 +20,7 @@ const TvMode = {
         window.addEventListener('keydown', (e) => this.onKeyDown(e), true);
         window.addEventListener('keyup', (e) => this.onKeyUp(e), true);
         // Back on the grid focuses the poster that was left
-        window.addEventListener('pagehide', () => {
-            const folder = document.activeElement?.closest?.('.media-item')?.dataset.folder;
-            if (folder) sessionStorage.setItem(this.FOCUS_KEY, folder);
-        });
+        window.addEventListener('pagehide', () => this.rememberFocus());
         // ?t=<seconds>: start there (read before the player sets up), used once
         const url = new URL(location.href);
         if (url.searchParams.has('t')) {
@@ -52,6 +49,11 @@ const TvMode = {
     stepCols(delta) {
         const n = this.COLS[this.COLS.indexOf(Number(document.body.dataset.tvCols)) + delta];
         if (n) this.setCols(n);
+    },
+
+    rememberFocus() {
+        const folder = document.activeElement?.closest?.('.media-item')?.dataset.folder;
+        if (folder) sessionStorage.setItem(this.FOCUS_KEY, folder);
     },
 
     async restoreFocus() {
@@ -286,18 +288,39 @@ const TvMode = {
     },
 };
 
-// A new page cannot hide the pointer before the mouse moves: hide it on the way to one that plays,
-// and leave 50 ms later, or the browser would not draw that any more
-window.navigation?.addEventListener('navigate', (e) => {
-    const { url, sameDocument } = e.destination;
-    const root = document.documentElement.classList;
-    if (sameDocument || !url.endsWith('#play') || root.contains('opening-player')) return;
-    root.add('opening-player');
-    if (!['push', 'replace'].includes(e.navigationType) || !e.cancelable) return;
-    e.preventDefault();
-    setTimeout(() => navigation.navigate(url, { history: e.navigationType }), 50);
-});
-window.addEventListener('pageshow', () => document.documentElement.classList.remove('opening-player'));  // Back
+// A new page cannot hide the pointer before the mouse moves. So in TV mode a page that plays opens in a
+// frame over this one, which knows where the pointer is. In the frame pages change as usual.
+const PlayerFrame = {
+    frame: null,
+
+    init() {
+        if (window.frameElement?.className === 'player-frame') {
+            // The address and a reload follow the episode
+            top.history.replaceState(top.history.state, '', location.href);
+            return;
+        }
+        window.navigation?.addEventListener('navigate', (e) => {
+            const { url, sameDocument } = e.destination;
+            if (!TvMode.on || sameDocument || !url.endsWith('#play') || !e.cancelable
+                || !['push', 'replace'].includes(e.navigationType)) return;
+            e.preventDefault();
+            this.open(url, e.navigationType);
+        });
+        // Back: load the page again, with the new progress
+        window.addEventListener('popstate', () => { if (this.frame) location.reload(); });
+    },
+
+    open(url, navigationType) {
+        TvMode.rememberFocus();
+        TvMode.video()?.pause();
+        history[`${navigationType}State`](null, '', url);
+        this.frame?.remove();
+        this.frame = Object.assign(document.createElement('iframe'), { className: 'player-frame', allow: 'autoplay; fullscreen', src: url });
+        document.body.append(this.frame);
+        this.frame.focus();
+    },
+};
+PlayerFrame.init();
 
 document.addEventListener('DOMContentLoaded', async () => {
     if (window.UserSettings) await window.UserSettings.whenReady();

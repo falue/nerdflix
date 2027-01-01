@@ -618,7 +618,7 @@ function setupScreensaverIdleTrigger() {
     let idleTimer = null;
 
     function shouldArm() {
-        if (window.Screensaver.isOpen() || document.body.classList.contains('setup')) return false;
+        if (window.Screensaver.isOpen() || document.querySelector('.player-frame') || document.body.classList.contains('setup')) return false;
         const settings = getPlayerSettings();
         if (!settings || settings.enableScreensaver === false) return false;
         const delay = Number(settings.screensaverDelay);
