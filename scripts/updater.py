@@ -8,25 +8,25 @@ requirements when they changed. A copy without git (downloaded ZIP) becomes a ch
 of the main branch: its version is unknown, and a release could be older.
 
 The downloaded Nerdflix has no git: its version is in version.json, and the update
-gets the files changed since then one by one. The menu bar app itself, Python, FFmpeg
+replaces the files that differ between the two versions. The menu bar app itself, Python, FFmpeg
 and Caddy only change with a newer download.
 """
 
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 import requests
 
 NAME = 'falue/nerdflix'
 REPO = f'https://github.com/{NAME}.git'
-API = f'https://api.github.com/repos/{NAME}'
 BRANCH = 'main'
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_FILE = ROOT / 'version.json'  # only in the downloaded app (app/build.sh)
@@ -57,18 +57,18 @@ def _get(url, **options):
     try:
         response = requests.get(url, timeout=30, **options)
     except requests.RequestException as e:
-        raise RuntimeError('GitHub is not reachable') from e
-    if response.status_code in (403, 429):  # the API: 60 requests an hour for one internet connection
-        raise RuntimeError('GitHub is busy, try again in an hour')
+        raise RuntimeError('the computer Nerdflix runs on cannot reach github.com. Is it online?') from e
+    if response.status_code == 429:
+        raise RuntimeError('github.com refuses for now (error 429), it got too many requests from your internet connection')
     if not response.ok:
-        raise RuntimeError(f'GitHub answers with error {response.status_code}')
+        raise RuntimeError(f'github.com answers with error {response.status_code} ({response.reason}) for {url}')
     return response
 
 
 def check():
     """Asks GitHub for the latest release and sets `newer`. RuntimeError when offline."""
     global newer
-    # Redirects to .../releases/tag/v553; unlike the API without a limit of requests
+    # Redirects to .../releases/tag/v553. The API would allow only 60 requests an hour
     latest = _get(f'https://github.com/{NAME}/releases/latest', allow_redirects=False).headers['Location']
     number = int(latest.rpartition('/v')[2])
     installed = version()
@@ -94,7 +94,7 @@ def update() -> bool:
         if not number:
             return False
         if VERSION_FILE.exists():
-            _update_app(f'v{number}')
+            _update_app(number)
         else:
             _update_checkout(f'refs/tags/v{number}')
         return True
@@ -125,34 +125,37 @@ def _update_checkout(release):
         subprocess.run(['app/install.sh'], cwd=ROOT)  # the menu bar app; a running one goes on until it is quit
 
 
-def _update_app(release, not_in_app=('app/', 'homepage/', '.github/')):
-    """Without git: downloads the changed files, all of them before the first is replaced."""
-    installed = version()
-    diff = _get(f"{API}/compare/{installed['commit']}...{release}").json()
-    commits, files = diff['commits'], diff['files']
-    if len(commits) < diff['total_commits'] or len(files) >= 300:  # GitHub lists no more
-        raise RuntimeError('this version is too old, download the new Nerdflix')
-    newest = commits[-1]
-    files = [f for f in files if not f['filename'].startswith(not_in_app)]
+def _archive(ref):
+    """A version as GitHub packs it: ({path: content}, {'commit', 'date'})"""
+    packed = io.BytesIO(_get(f'https://github.com/{NAME}/archive/{ref}.tar.gz').content)
+    with tarfile.open(fileobj=packed) as tar:
+        members = tar.getmembers()  # all in one folder, the first
+        files = {m.name.partition('/')[2]: tar.extractfile(m).read() for m in members if m.isfile()}
+        date = time.strftime('%Y-%m-%d', time.gmtime(members[0].mtime))
+        return files, {'commit': tar.pax_headers['comment'], 'date': date}
+
+
+def _update_app(number, not_in_app=('app/', 'homepage/', '.github/')):
+    """Without git: both versions are downloaded before the first file is replaced."""
+    old, _ = _archive(version()['commit'])
+    new, about = _archive(f'refs/tags/v{number}')
+    changed = {name: content for name, content in new.items()
+               if old.get(name) != content and not name.startswith(not_in_app)}
     with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
-        new = {}
-        for i, file in enumerate(f for f in files if f['status'] != 'removed'):
-            new[file['filename']] = Path(tmp, str(i))
-            new[file['filename']].write_bytes(
-                _get(f"https://raw.githubusercontent.com/{NAME}/{newest['sha']}/{quote(file['filename'])}").content)
-        if 'requirements.txt' in new:  # service.py puts this folder before the app's own packages
+        if 'requirements.txt' in changed:  # service.py puts this folder before the app's own packages
+            requirements = Path(tmp, 'requirements.txt')
+            requirements.write_bytes(changed['requirements.txt'])
             pip = subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--upgrade', '--target', 'packages',
-                                  '-r', new['requirements.txt']], cwd=ROOT)
+                                  '-r', requirements], cwd=ROOT)
             if pip.returncode:  # Windows: also when a package of an earlier update is in use
                 raise RuntimeError('new Python packages could not be installed, download the new Nerdflix')
-        for name, path in new.items():
-            target = ROOT / name
+        for name, content in changed.items():
+            path, target = Path(tmp, 'file'), ROOT / name
+            path.write_bytes(content)
             target.parent.mkdir(parents=True, exist_ok=True)
             path.chmod(target.stat().st_mode if target.exists() else 0o755 if name.endswith(('.command', '.sh')) else 0o644)
             os.replace(path, target)
-    for file in files:
-        gone = file['filename'] if file['status'] == 'removed' else file.get('previous_filename')
-        if gone and gone not in new:
-            (ROOT / gone).unlink(missing_ok=True)
-    VERSION_FILE.write_text(json.dumps({'number': installed['number'] + len(commits), 'commit': newest['sha'],
-                                        'date': newest['commit']['committer']['date'][:10]}))
+    for name in old.keys() - new.keys():
+        if not name.startswith(not_in_app):
+            (ROOT / name).unlink(missing_ok=True)
+    VERSION_FILE.write_text(json.dumps({'number': number, **about}))

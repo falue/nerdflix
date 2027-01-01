@@ -1677,7 +1677,8 @@
                     return waitForRestart('Updated, restarting…');
                 }
             } catch (e) {
-                showNotification(`Update failed: ${e.message}`, 'error');
+                // Stays, unlike a notification
+                document.querySelectorAll('.update-banner span, #update-status').forEach((note) => { note.textContent = `Update failed: ${e.message}`; });
                 button.textContent = label;
             }
             button.disabled = false;
