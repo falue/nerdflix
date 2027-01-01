@@ -265,12 +265,17 @@ class MediaLibraryApp:
         @self.app.route('/api/library-settings', methods=['PUT'])
         def put_library_settings():
             """Change {kodi_compatible?, original_titles?, show_translations?, take_along_movies?,
-            take_along_series?}. A library update follows, except when Kodi files are switched off."""
+            take_along_series?, single_videos?}. A library update follows, except when Kodi files are
+            switched off or for single_videos, where the watcher updates what it moves."""
             changes = request.get_json(force=True)
+            if 'single_videos' in changes and not access.may_manage(request.environ):
+                return jsonify({'error': access.ONLY_HERE}), 403
             store = self.generator.store  # the builds' instance; get_store() reads the file
             store.save_settings(**changes)
-            if changes.get('kodi_compatible') or changes.keys() - {'kodi_compatible'}:
+            if changes.get('kodi_compatible') or changes.keys() - {'kodi_compatible', 'single_videos'}:
                 threading.Thread(target=self.regenerate_all, daemon=True).start()
+            if changes.get('single_videos') and self.watcher.running:
+                self.watcher.check_single_videos()
             return get_library_settings()
 
         @self.app.route('/api/keys', methods=['GET'])

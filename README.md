@@ -80,7 +80,9 @@ Series/
 - Kodi or Jellyfin left a `tvshow.nfo`
 - it has several videos, not each with a year, that are all numbered ("Show 1.01", "Episode 3", "01 - Pilot") or whose title folder names a season
 
-**Not read:** videos without a folder of their own, disc images (ISO), DVD and Blu-ray folders (`VIDEO_TS`, `BDMV`) and packed files (RAR, ZIP).
+**Videos without a folder** are not read, unless Settings → Library & system → **Put single videos into folders** is on (off by default). Then each video directly in a media source moves into its own folder "Title (Year)" once it is complete and unchanged for 30 seconds. Its subtitles and NFO come along, and an episode goes into the folder of its show.
+
+**Not read:** disc images (ISO), DVD and Blu-ray folders (`VIDEO_TS`, `BDMV`) and packed files (RAR, ZIP).
 
 ### Checking a folder
 **Check** opens every video and lists what is wrong and what to do about it: folders that will not be added, several films in one folder, damaged files, series without episode numbers, possible duplicates and more. It also runs in the terminal, on any folder, with the type `movies`, `series` or `mixed`:

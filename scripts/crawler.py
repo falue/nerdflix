@@ -60,6 +60,7 @@ SEASON_DOT_EPISODE = re.compile(r'[\s_-](\d{1,2})\.(\d{2})$')  # "Show 1.01"
 # Disc structures (a movie in many pieces next to menus): not read yet, the files inside are skipped
 DISC_FOLDERS = ('VIDEO_TS', 'BDMV')
 PARTS = re.compile(r'(?:^|[^a-z0-9])(?:cd|dis[ck]|part|pt)[\s._-]*\d', re.I)  # one movie split into files
+CD_NUMBER = re.compile(r'[\s._-]+(?:cd|dis[ck])[\s._-]*\d+$', re.I)  # "Alien CD1"
 TRACK_NUMBER = re.compile(r'^\d{1,3}[\s._-]+')  # "01 Raiders of the Lost Ark 1981.mp4"
 # Sequel numbers as words, for comparing titles: "Evil Dead II" = "Evil Dead 2"
 ROMANS = ['ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x']
@@ -94,6 +95,13 @@ def copying(path: Path) -> bool:
     except OSError:
         pass
     return False
+
+
+def unfinished(video: Path) -> bool:
+    """A video outside a title folder that is not complete: also an empty one, or with the
+    browser's partial file next to it ("Film.mkv.part")."""
+    return copying(video) or video.stat().st_size == 0 or any(
+        video.with_name(name + end).exists() for name in (video.name, video.stem) for end in IN_PROGRESS)
 
 
 def copy_in_progress(directory: Path) -> bool:
@@ -445,6 +453,39 @@ class MediaCrawler:
             send2trash(path)
         shutil.rmtree(directory)  # nothing but hidden files left
         return list(targets.values())
+
+    def give_folder(self, video: Path) -> Path:
+        """Moves a video lying directly in a source, with its subtitles and NFO, into a folder
+        "Title (Year)"; an episode into its show's folder if there is one. Returns the folder."""
+        name, _, is_series, _, _ = self.parse_filename(video.name)
+        title, year = self.parse_name(name if is_series else video.stem)
+        title = CD_NUMBER.sub('', title)
+        if not title:
+            raise ValueError(f'{video.name}: no title in the name')
+        if title.islower():
+            title = title.title()
+        folder = video.parent / (f'{title} ({year})' if year else title)
+        if is_series:
+            def key(text):
+                return re.sub(r'\W', '', text.casefold())
+            for other in sorted(p for p in video.parent.iterdir() if p.is_dir() and not sources.is_hidden(p.name)):
+                other_title, other_year = self.parse_name(other.name)
+                if key(other_title) == key(title) and (not year or not other_year or year == other_year):
+                    folder = other
+                    break
+        elif not PARTS.search(video.stem) and folder.is_dir() and self.list_files(folder)[0]:
+            folder = video.parent / video.stem  # another copy of the film: they share a card
+            if folder.exists():
+                raise ValueError(f'{folder.name} already exists')
+        # "Film.srt", "Film.en.srt", "Film.nfo"
+        belongs = re.compile(re.escape(video.stem) + r'(\.[a-z-]{2,7})*\.(nfo|' + '|'.join(self.subtitle_formats) + ')', re.I)
+        files = [video, *(p for p in video.parent.iterdir() if p.is_file() and belongs.fullmatch(p.name))]
+        if taken := [p.name for p in files if (folder / p.name).exists()]:
+            raise ValueError(f'Already in {folder.name}: {", ".join(taken)}')
+        folder.mkdir(exist_ok=True)
+        for path in files:
+            path.rename(folder / path.name)
+        return folder
 
     def _number_episodes(self, video_files, parsed, relative):
         """Season/episode of a series' videos; extras become season 0, numbered in file order."""

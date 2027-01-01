@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from scripts import sources
+from scripts.store import get_store
 from scripts.crawler import DISC_FOLDERS, EPISODE_NUMBER, PARTS, SEASON_DOT_EPISODE, MediaCrawler, copy_in_progress
 
 # Video formats the scan does not read, with what to do (by file extension)
@@ -74,7 +75,7 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
         if sources.is_hidden(name) or name in ignored or (entries is not None and name not in entries):
             continue
         if not entry.is_dir():
-            if crawler.is_video_file(name):
+            if crawler.is_video_file(name) and not get_store().settings['single_videos']:
                 report('not_added', f'{name}: video directly in the folder: put it in its own folder named "Title (Year)"', entry)
             continue
         if copy_in_progress(entry):

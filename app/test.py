@@ -159,6 +159,17 @@ new = FILMS / 'Movies' / 'New One (2005)' / 'new.mkv'
 new.parent.mkdir()
 shutil.copy(FILMS / 'Movies' / MOVIE / 'fünf.mkv', new)
 check('a new film appears', until(lambda: 'New One' in titles()))
+single = FILMS / 'Movies' / 'single.one.2006.720p.mkv'
+shutil.copy(new, single)
+os.utime(single, (time.time() - 60,) * 2)
+time.sleep(6)
+check('a single video stays', single.exists())
+check('moving single videos is set on this computer', requests.put(
+    'http://localhost:6374/api/library-settings', json={'single_videos': True}, headers=elsewhere).status_code == (403 if desktop.AVAILABLE else 200))
+put(f'{PAGES}/api/library-settings', {'single_videos': True})
+check('a single video gets a folder', until(lambda: 'Single One' in titles()))
+check('the file is in it', (FILMS / 'Movies' / 'Single One (2006)' / single.name).exists() and not single.exists())
+put(f'{PAGES}/api/library-settings', {'single_videos': False})
 several = FILMS / 'Movies' / 'Box'
 film(several / 'sub' / 'Alpha (1961).mkv', '-c:v', 'libx264', '-c:a', 'aac', seconds=5)
 film(several / 'Beta (1962).mkv', '-c:v', 'libx264', '-c:a', 'aac', seconds=5)

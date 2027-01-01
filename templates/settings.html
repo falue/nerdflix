@@ -429,6 +429,13 @@
                 </div>
                 <div class="setting-row">
                     <div class="setting-text">
+                        <label for="singleVideos">Put single videos into folders</label>
+                        <small class="setting-help">Videos directly in a media source are moved into their own folder "Title (Year)" once they are completely copied or downloaded, and added to the library. An episode goes into the folder of its show. Also applies to videos already there.{% if not can_manage %} Can only be changed on the computer Nerdflix runs on.{% endif %}</small>
+                    </div>
+                    <input type="checkbox" id="singleVideos" class="switch focusable" onchange="saveLibrarySetting(this, 'single_videos')"{% if not can_manage %} disabled{% endif %}>
+                </div>
+                <div class="setting-row">
+                    <div class="setting-text">
                         <label for="takeAlongMovies">Take along copies to</label>
                         <small class="setting-help">Movies and series, for watching without your other drives. Auto: your folder on the drive of Nerdflix; with several it asks once.</small>
                     </div>
@@ -1355,6 +1362,7 @@
             document.getElementById('kodiCompatible').checked = settings.kodi_compatible;
             document.getElementById('originalTitles').checked = settings.original_titles;
             document.getElementById('showTranslations').checked = settings.show_translations;
+            document.getElementById('singleVideos').checked = settings.single_videos;
             updateDependentRows();
         }
 
@@ -1374,6 +1382,7 @@
                 original_titles: input.checked ? 'Original titles; updating the library' : 'English titles; updating the library',
                 show_translations: input.checked ? 'Translated titles shown; updating the library' : 'Translated titles hidden; updating the library',
                 kodi_compatible: input.checked ? 'Kodi / Jellyfin files on; updating the library' : 'Kodi / Jellyfin files off',
+                single_videos: input.checked ? 'Single videos are moved into folders' : 'Single videos stay where they are',
             }[key];
             showNotification(message, 'success');
         }

@@ -16,7 +16,7 @@ import yaml
 from datetime import datetime
 
 from scripts import preflight, sources
-from scripts.crawler import copy_in_progress
+from scripts.crawler import copy_in_progress, unfinished
 from scripts.store import PICTURE_FORMATS
 
 
@@ -55,6 +55,7 @@ class MediaWatcher:
         self.stable_delay = stable_delay
         # Seconds between checks whether each source is reachable (drives, NAS)
         self.availability_interval = availability_interval
+        self.loose_delay = 30  # seconds a video without a folder must be unchanged before it gets one
         self.progress_interval = 10  # seconds between looks for new watch progress
         self.available = {}   # source id -> reachable at the last check
 
@@ -74,6 +75,7 @@ class MediaWatcher:
         self.check_timer = None
         self.queue = {}       # folders ready to process (dict as ordered set)
         self.signatures = {}  # folder -> video signature at last processing
+        self.unmovable = set()  # videos that could not get a folder
 
     def set_media_manager(self, media_manager):
         self.media_manager = media_manager
@@ -246,7 +248,11 @@ class MediaWatcher:
                 time.sleep(self.stable_delay)
                 stable = []
                 for f in folders:
-                    if self._signature(f) == before[f] and not (f.is_dir() and copy_in_progress(f)):
+                    if f.is_file():
+                        self._give_folder(f)
+                    elif before[f] is None and f not in self.signatures and not f.exists():
+                        continue  # gone, and never was a title
+                    elif self._signature(f) == before[f] and not (f.is_dir() and copy_in_progress(f)):
                         stable.append(f)
                     else:
                         self._schedule(f)  # still being copied
@@ -261,6 +267,46 @@ class MediaWatcher:
                             self.signatures[f] = before[f]
             except Exception as e:
                 print(f"Error processing {folders}: {e}")
+
+    def _give_folder(self, video: Path):
+        """A file directly in a source: with the setting on, a complete video moves into its
+        own folder, whose events then update the library."""
+        try:
+            if not self.single_videos or video in self.unmovable or not self._is_video(video) or unfinished(video):
+                return  # unfinished: its last change or the next safety scan brings it back
+            if 0 <= time.time() - video.stat().st_mtime < self.loose_delay:
+                self._schedule(video)
+                return
+            folder = self.media_manager.crawler.give_folder(video)
+            print(f"Moved {video.name} into {folder.name}")
+            self._schedule(folder)
+        except FileNotFoundError:  # moved or deleted meanwhile
+            pass
+        except (OSError, ValueError) as e:
+            print(f"No folder for {video.name}: {e}")
+            self.unmovable.add(video)
+
+    @property
+    def single_videos(self) -> bool:
+        return self.media_manager.generator.store.settings['single_videos']
+
+    def _is_video(self, path: Path) -> bool:
+        return path.suffix.lower().lstrip('.') in self.video_formats
+
+    def check_single_videos(self):
+        """Videos directly in the reachable sources get their folder, if the setting is on."""
+        if not self.single_videos:
+            return
+        with self.cond:
+            reachable = [s for s in sources.all_sources() if self.available.get(s.id)]
+        for source in reachable:
+            try:
+                videos = [p for p in Path(source.path).iterdir() if self._is_video(p) and not source.skips(p.name) and p.is_file()]
+            except OSError:  # went away meanwhile
+                continue
+            for video in videos:
+                if video not in self.unmovable:
+                    self._schedule(video)
 
     @staticmethod
     def _title_folders(reachable):
@@ -286,6 +332,7 @@ class MediaWatcher:
             for f in current.keys() | known.keys():
                 if current.get(f) != known.get(f):
                     self._schedule(f)
+            self.check_single_videos()
             self.last_scan_time = datetime.now()
 
     def get_status(self) -> dict:

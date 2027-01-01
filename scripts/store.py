@@ -65,6 +65,7 @@ class TitleStore:
         self.settings.setdefault('kodi_compatible', bool((config.get('metadata') or {}).get('kodi_compatible')))
         self.settings.setdefault('original_titles', True)  # titles in their original language, else in tmdb.language
         self.settings.setdefault('show_translations', True)  # the translated title below an original one
+        self.settings.setdefault('single_videos', False)  # videos directly in a source move into their own folder
         # Source ids Take along copies to; '': automatic (takealong.destination)
         self.settings.setdefault('take_along_movies', '')
         self.settings.setdefault('take_along_series', '')
