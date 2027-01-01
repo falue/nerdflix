@@ -1154,6 +1154,7 @@ body:not(.smart-tv) .filters.letters {
     font-weight: 600;
     font-size: 15px;
     line-height: 1.3;
+    overflow-wrap: break-word;
     color: var(--text-strong);
 }
 
@@ -1322,12 +1323,6 @@ main:has(.media-grid:is(.wheel-of-the-worst, .dice-confetti)) {
 .media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) :is(.media-director, .media-meta:has(+ .media-meta)),
 .media-grid.wheel-of-the-worst .dice-winner .media-director {
     display: none;
-}
-
-.media-grid:is(.wheel-of-the-worst, .dice-confetti) .media-item:not(.dice-winner) .media-title {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
 }
 
 /* Once it stops, the others fade back; the one pointed at gets its colors again */
@@ -2064,13 +2059,7 @@ body.smart-tv > main {
     gap: 32px 20px;
 }
 
-/* Denser grids shed caption lines */
-.smart-tv:not([data-tv-cols="8"]) .media-title {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
+/* Denser grids shed caption lines, never a part of the title */
 .smart-tv:is([data-tv-cols="12"], [data-tv-cols="16"]) .media-director,
 .smart-tv[data-tv-cols="16"] .media-meta {
     display: none;
