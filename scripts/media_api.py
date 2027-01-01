@@ -42,7 +42,7 @@ from flask import Flask, Response, abort, request, jsonify, send_file
 from werkzeug.exceptions import HTTPException
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
-from scripts import desktop, keyframes, sources, speech, user
+from scripts import access, desktop, keyframes, sources, speech, user
 
 app = Flask(__name__)
 
@@ -258,11 +258,8 @@ def apply_cors_headers(response):
 
 @app.before_request
 def _reject_cross_site():
-    # Only the pages (same host, port 6373) may use this API. Sec-Fetch-Site is
-    # only sent to localhost/https; Origin also over LAN http.
-    origin = request.headers.get("Origin")
-    if (request.headers.get("Sec-Fetch-Site") == "cross-site"
-            or origin and urlparse(origin).hostname != urlparse("//" + request.host).hostname):
+    # Only the pages (same host, port 6373) may use this API
+    if not access.own_page(request.environ):
         abort(403)
 
 
@@ -1364,10 +1361,11 @@ def health():
     return apply_cors_headers(response)
 
 
-@app.route("/open/<path:relative_path>", methods=["GET", "OPTIONS"])
+@app.route("/open/<path:relative_path>", methods=["POST"])
 def open_file(relative_path: str):
-    if request.method == "OPTIONS":
-        return ("", 204, build_cors_headers())
+    """On the screen of this computer, so only for a browser on it"""
+    if not (desktop.AVAILABLE and access.browser_here(request.environ)):
+        abort(403, access.ONLY_HERE)
 
     try:
         filepath = safe_media_path(relative_path)

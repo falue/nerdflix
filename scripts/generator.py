@@ -20,7 +20,6 @@ from typing import Dict, Any, List, Optional, Union
 from datetime import datetime
 from urllib.parse import quote
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from markupsafe import Markup
 
 # Set up logging
 # logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -127,7 +126,7 @@ class HTMLGenerator:
         self.jinja_env.filters['format_time'] = self.format_time_filter
         self.jinja_env.filters['format_runtime'] = self.format_runtime_filter
         self.jinja_env.filters['urlencode'] = lambda s: quote(str(s))
-        self.jinja_env.filters['tojson'] = lambda obj: Markup(json.dumps(obj))
+        self.jinja_env.policies['json.dumps_kwargs'] = {}  # tojson keeps the order of the subtitle languages
         self.jinja_env.filters['display_title'] = self.display_title_filter
         self.jinja_env.globals['subtitle_language_names'] = SubtitleManager.LANGUAGE_NAMES
 
@@ -1705,17 +1704,19 @@ class HTMLGenerator:
                 return metadata
         return None
 
-    def render_page(self, path: str) -> Optional[str]:
+    def render_page(self, path: str, can_open: bool, can_manage: bool) -> Optional[str]:
         """HTML for a decoded URL path (/index.html, /media/series/<id>/s01e02.html, ...);
-        None if there is no such page. A placeholder while the first build runs."""
+        None if there is no such page. A placeholder while the first build runs. can_open: the browser
+        is where files open; can_manage: it may choose and split folders (scripts/access.py)."""
         library = self.library
         if library is None:
             return LOADING_PAGE
-        html = library['pages'].get(path)
+        key = (path, can_open, can_manage)
+        html = library['pages'].get(key)
         if html is None:
-            html = self._render(library, path)
+            html = self._render(library, path, {'version': library['version'], 'can_open': can_open, 'can_manage': can_manage})
             if html is not None:
-                library['pages'][path] = html
+                library['pages'][key] = html
         return html
 
     def art(self) -> List[Dict[str, Any]]:
@@ -1729,12 +1730,12 @@ class HTMLGenerator:
             'cinematographer': next((p['name'] for p in item['crew_by_job'].get('Director of Photography', [])), ''),
         } for item in items if item['fanart_url']]
 
-    def _render(self, library: Dict, path: str) -> Optional[str]:
-        version = library['version']
+    def _render(self, library: Dict, path: str, common: Dict) -> Optional[str]:
+        """`common`: what every template gets"""
         if path in ('/', '/index.html', '/movies.html', '/series.html'):
-            return self._index_page_html(library['data'], path, version)
+            return self._index_page_html(library['data'], path, common)
         if path == '/settings.html':
-            return self.jinja_env.get_template('settings.html').render(title='Settings', version=version, app_version=updater.version(),
+            return self.jinja_env.get_template('settings.html').render(title='Settings', **common, app_version=updater.version(),
                                                                           internal_root=sources.INTERNAL_ROOT.replace(str(Path.home()), '~'))
 
         parts = path.strip('/').split('/')
@@ -1746,11 +1747,11 @@ class HTMLGenerator:
             return None
         if page == 'index.html':
             if item['type'] == 'movie':
-                return self._movie_page_html(item, version)
-            return self._series_index_html(item, version)
+                return self._movie_page_html(item, common)
+            return self._series_index_html(item, common)
         if item['type'] == 'movie':
             m = re.fullmatch(r'x(\d+)\.html', page)
-            return self._movie_page_html(item, version, int(m.group(1))) if m else None
+            return self._movie_page_html(item, common, int(m.group(1))) if m else None
         m = re.fullmatch(r's(\d+)e(\d+)\.html', page)
         if not m:
             return None
@@ -1759,9 +1760,9 @@ class HTMLGenerator:
         episode = next((ep for ep in episodes if ep.get('episode') == number), None)
         if episode is None:
             return None
-        return self._episode_page_html(item, season, episode, version)
+        return self._episode_page_html(item, season, episode, common)
 
-    def _index_page_html(self, media_data: Dict[str, Any], path: str, version: str) -> str:
+    def _index_page_html(self, media_data: Dict[str, Any], path: str, common: Dict) -> str:
         """Library overview: all items, or only movies / series."""
         items = media_data['media_items']
         page_type = {'/movies.html': 'movie', '/series.html': 'series'}.get(path, '')
@@ -1788,11 +1789,11 @@ class HTMLGenerator:
             empty_sources=[] if items else [{'id': s.id, 'kind': s.kind, 'path': s.real, 'available': sources.is_available(s)}
                                             for s in sources.existing_sources() if context.get('page_type', s.kinds[0]) in s.kinds],
             page_title={'movie': 'Movies', 'series': 'TV Series'}.get(page_type, 'Media Library'),
-            version=version,
+            **common,
             **context,
         )
 
-    def _movie_page_html(self, item: Dict, version: str, extra: Optional[int] = None) -> Optional[str]:
+    def _movie_page_html(self, item: Dict, common: Dict, extra: Optional[int] = None) -> Optional[str]:
         """The movie's page; with `extra` (from 1) the page of one of its extras, None if there is none."""
         extras = [{**vf, 'number': n, 'title': self._extra_title(vf), 'thumb_url': self._episode_thumb_url(vf)}
                   for n, vf in enumerate((vf for vf in item['video_files'] if vf.get('extra')), 1)]
@@ -1854,10 +1855,10 @@ class HTMLGenerator:
             spoken_languages=item.get('spoken_languages', []),
             production_companies=item.get('production_companies', []),
             production_countries=item.get('production_countries', []),
-            version=version,
+            **common,
         )
 
-    def _series_index_html(self, item: Dict, version: str) -> str:
+    def _series_index_html(self, item: Dict, common: Dict) -> str:
         return self.jinja_env.get_template('series.html').render(
             media_id=item['id'],
             title=item['title'],
@@ -1903,7 +1904,7 @@ class HTMLGenerator:
             card_roles=item.get('card_roles', []),
             details_roles=item.get('details_roles', []),
             similar_roles=item.get('similar_roles', []),
-            version=version,
+            **common,
         )
 
     @staticmethod
@@ -1924,7 +1925,7 @@ class HTMLGenerator:
                 'title': episodes[order[index]].get('title') or f'Episode {target}',
                 'skips': season > 0 and (e2 - e1 > 1 if s1 == s2 else s2 - s1 > 1 or e2 > 1)}
 
-    def _episode_page_html(self, item: Dict, season: int, episode: Dict, version: str) -> str:
+    def _episode_page_html(self, item: Dict, season: int, episode: Dict, common: Dict) -> str:
         next_episode = self._neighbor_episode(item, season, episode.get('episode', 1), 1)
         # The player's file entry, from the episode (which carries its video details)
         episode_video_files = [{
@@ -1992,7 +1993,7 @@ class HTMLGenerator:
             subtitle_files=item.get('subtitle_files', []),
             subtitle_tracks=episode.get('subtitle_tracks', []),
             original_language=item.get('original_language', ''),
-            version=version,
+            **common,
         )
 
     def _take_along(self, item: Dict) -> Dict:

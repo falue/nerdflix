@@ -365,6 +365,10 @@ input[type="number"].setting-input {
     gap: 8px;
 }
 
+.source-add[hidden] {
+    display: none;
+}
+
 .source-add :disabled {
     opacity: .4;
     cursor: default;

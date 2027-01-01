@@ -294,7 +294,7 @@ const Preflight = {
                         } else {
                             li.textContent = item.text;
                         }
-                        if (item.split?.length) {
+                        if (item.split?.length && CAN_MANAGE) {
                             const split = add(li, 'button', 'Split into folders', 'btn btn-sm focusable split-folder');
                             split.dataset.path = item.paths[0];
                             split.title = item.split.join('\n');

@@ -232,15 +232,21 @@
     let autoAdvanceTimer = null;
 
     function renderInfo(item) {
+      const link = (href, text) => {
+        const a = document.createElement('a');
+        a.href = href;
+        a.textContent = text;
+        return a;
+      };
       const label = buildLabel(item);
-      const link = item.pageUrl ? `<a href="${item.pageUrl}">${label}</a>` : label;
-      const dop = item.cinematographer
-        ? `DOP: <a href="/index.html?q=${encodeURIComponent(item.cinematographer)}">${item.cinematographer}</a>`
-        : '';
       const seek = Number.isFinite(Number(item.seekTime)) ? formatTime(item.seekTime) : '';
-      const meta = [dop, seek].filter(Boolean).join(' @ ');
-      info.innerHTML = `<div class="title">${link}${areStills ? ' <button type="button" class="stills-delete" data-action="delete" aria-label="Delete this still" title="Delete this still">✕</button>' : ''}</div>`
-        + (meta ? `<div class="meta">${meta}</div>` : '');
+      info.innerHTML = `<div class="title">${areStills ? ' <button type="button" class="stills-delete" data-action="delete" aria-label="Delete this still" title="Delete this still">✕</button>' : ''}</div>`;
+      info.firstElementChild.prepend(item.pageUrl ? link(item.pageUrl, label) : label);
+      if (!item.cinematographer && !seek) return;
+      const meta = info.appendChild(document.createElement('div'));
+      meta.className = 'meta';
+      if (item.cinematographer) meta.append('DOP: ', link(`/index.html?q=${encodeURIComponent(item.cinematographer)}`, item.cinematographer));
+      if (seek) meta.append(item.cinematographer ? ` @ ${seek}` : seek);
     }
 
     function show(i) {

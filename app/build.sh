@@ -76,7 +76,7 @@ for NAME in caddy ffmpeg ffprobe; do
 done
 chmod +x "$RES"/bin/*
 mv dist/image/unpacked/LICENSE "$RES/licenses/caddy.txt"
-"$PY" -m pip install -q --disable-pip-version-check --no-compile -r requirements.txt
+"$PY" -m pip install -q --disable-pip-version-check --no-compile --require-hashes -r requirements.txt
 rm -rf "${LIB:?}"/{test,idlelib,turtledemo,ensurepip} "${RES:?}"/python/{include,share}
 # Compiled now and never again: a changed file would break the signature of the Mac app
 "$PY" -m compileall -q -f --invalidation-mode unchecked-hash "$LIB" || true
@@ -98,7 +98,7 @@ Darwin*)
     plutil -replace CFBundleVersion -string "$NUMBER" "$APP/Contents/Info.plist"
     codesign --force --sign - "$APP"
     codesign --verify --strict "$APP"
-    [ -x dist/dmgbuild/bin/dmgbuild ] || { python3 -m venv dist/dmgbuild && dist/dmgbuild/bin/pip install -q dmgbuild; }
+    [ -x dist/dmgbuild/bin/dmgbuild ] || { python3 -m venv dist/dmgbuild && dist/dmgbuild/bin/pip install -q --require-hashes -r app/dmgbuild.txt; }
     FILE=dist/Nerdflix.dmg
     rm -f dist/Nerdflix.dmg
     dist/dmgbuild/bin/dmgbuild -s app/dmg.py Nerdflix "$FILE"

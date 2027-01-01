@@ -413,7 +413,8 @@
                     </div>
                     <div id="sources-list" class="sources-list"></div>
                     <p id="libraryStatus" class="library-status" hidden></p>
-                    <div class="source-add">
+                    {% if not can_manage %}<p class="setting-help">To add or remove folders, open this page on the computer Nerdflix runs on.</p>{% endif %}
+                    <div class="source-add"{% if not can_manage %} hidden{% endif %}>
                         <button type="button" id="sourceFolderBtn" class="btn focusable source-folder">Add folder…</button>
                         <select id="newSourceKind" class="setting-input focusable" aria-label="Source type" disabled>
                             <option value="" disabled selected>Type…</option>
@@ -1310,11 +1311,8 @@
         async function loadApiKeys() {
             const keys = await (await fetch('/api/keys', { cache: 'no-store' })).json();
             document.querySelectorAll('.api-key').forEach((input) => {
-                if (input.type === 'password') {
-                    input.placeholder = keys[input.id] ? 'Saved' : '';
-                } else {
-                    input.value = keys[input.id];
-                }
+                input.value = keys[input.id];  // masked; a new one replaces all of it
+                input.onfocus = () => input.select();
                 input.onchange = () => { apiKeySaving = saveApiKey(input); };
             });
         }
@@ -1325,17 +1323,13 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ [input.id]: input.value }),
             });
+            const data = await res.json();
             if (!res.ok) {
-                showNotification('Saving failed', 'error');
-                return;
+                showNotification(data.error, 'error');
+                return loadApiKeys();
             }
             showNotification(`${input.labels[0].textContent} saved`, 'success');
-            if (input.type === 'password') {
-                input.value = '';
-                input.placeholder = (await res.json())[input.id] ? 'Saved' : '';
-            } else {
-                input.value = (await res.json())[input.id];  // empty: config.yaml's value
-            }
+            input.value = data[input.id];  // empty: config.yaml's value
         }
 
         // Makes a real request with the saved credentials
@@ -1453,7 +1447,7 @@
                 label.style.flex = '1';
                 const kind = document.querySelector(`#newSourceKind option[value="${src.kind}"]`).textContent;
                 label.textContent = `${src.name} (${kind}) — ${src.path}${src.available ? '' : ' — offline'}`;
-                if (src.ignored.length) {
+                if (src.ignored.length && CAN_MANAGE) {
                     const ignored = document.createElement('div');
                     ignored.className = 'setting-help';
                     ignored.append('Ignored folders, a click brings one back: ', ...src.ignored.flatMap((folder, n) => {
@@ -1487,7 +1481,7 @@
                     }
                 });
                 row.append(status, label, check);
-                if (!src.internal) row.append(remove);  // the internal folders always stay
+                if (!src.internal && CAN_MANAGE) row.append(remove);  // the internal folders always stay
                 list.appendChild(row);
             });
             if (window.SpatialNavigation) SpatialNavigation.makeFocusable();

@@ -21,6 +21,7 @@ import requests
 
 FOLDER = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(FOLDER / 'scripts'))
+import desktop  # noqa: E402
 import service  # noqa: E402
 
 PAGES, MEDIA = service.ADDRESS, 'http://localhost:6375'
@@ -99,6 +100,18 @@ control('start', '--no-browser')
 check('library is read', until(lambda: get(f'{PAGES}/api/build-status').json()['ready']))
 check('setup page', get(f'{PAGES}/settings.html').ok)
 put(f'{MEDIA}/user', {'username': 'Änna'}, 'POST')
+
+# Who may do what
+for address in (f'{PAGES}/index.html', f'{PAGES}/api/keys', f'{MEDIA}/user'):
+    check('not for a website with its name on this computer', get(address, headers={'Host': 'example.com'}).status_code == 403, address)
+SOCKET = 'http://localhost:6374/socket.io/?EIO=4&transport=polling'
+check('status not for other websites', get(SOCKET, headers={'Origin': 'http://example.com'}).status_code == 400)
+check('status for the pages', get(SOCKET, headers={'Origin': PAGES}).ok)
+elsewhere = {'X-Forwarded-For': '203.0.113.9'}  # as Caddy reports another device
+check('folders only on this computer', get('http://localhost:6374/api/folders', headers=elsewhere).status_code == (403 if desktop.AVAILABLE else 200))
+put(f'{PAGES}/api/keys', {'mdblist_api_key': 'secret-key-1234'})
+check('keys are masked', get(f'{PAGES}/api/keys').json()['mdblist_api_key'] == '•' * 12 + '1234')
+put(f'{PAGES}/api/keys', {'mdblist_api_key': ''})
 
 # Sources
 drives = get(f'{PAGES}/api/folders').json()

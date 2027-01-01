@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/static/css/allWebPlayer.css?v={{version}}">
     {% block extra_css %}{% endblock %}
     <script src="/static/js/debugConsole.js?v={{version}}"></script>
+    <script>window.CAN_MANAGE = {{ can_manage|tojson }};  // may choose and split folders</script>
     <script>
         // Apply spoiler-blur body class early to avoid flash of unblurred content.
         (function () {

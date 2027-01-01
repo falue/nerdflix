@@ -439,7 +439,8 @@ function openModal(title, contentHtml) {
     closeModal();
     const backdrop = document.createElement('div');
     backdrop.className = 'nf-modal-backdrop';
-    backdrop.innerHTML = `<div class="nf-modal"><h3>${title}</h3><div class="nf-modal-body">${contentHtml}</div></div>`;
+    backdrop.innerHTML = `<div class="nf-modal"><h3></h3><div class="nf-modal-body">${contentHtml}</div></div>`;
+    backdrop.querySelector('h3').textContent = title;
     document.body.appendChild(backdrop);
     backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) closeModal();
@@ -795,8 +796,7 @@ if (document.readyState === 'loading') {
 // Library without titles: opens a folder to put them in
 async function openSource(id) {
     const res = await fetch(`/api/sources/${encodeURIComponent(id)}/open`, { method: 'POST' });
-    if (res.status === 403) showNotification('This folder is on the computer Nerdflix runs on, open it there');
-    else if (!res.ok) showNotification('This folder is not there', 'error');
+    if (!res.ok) showNotification('This folder is not there', 'error');
 }
 
 // Show notification function

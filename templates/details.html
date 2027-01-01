@@ -78,7 +78,7 @@
                         </div>
                         {% endif %}
                         
-                        {% if homepage %}
+                        {% if homepage and homepage.startswith('http') %}
                         <div>
                             <span class="detail-label">Homepage</span>
                             <a href="{{homepage}}" target="_blank" rel="noopener" onclick="event.stopPropagation()">{{homepage}}</a>
@@ -191,8 +191,10 @@
                             ({{(file.size / 1000000000)|round(2)}} GB)
                             {% endif %}
                             <span class="file-actions">
+                                {% if can_open %}
                                 <button type="button" class="btn btn-icon btn-sm focusable" title="Open with default app" aria-label="Open with default app" onclick="openInDefaultApp('{{file.path}}'); event.stopPropagation()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>
                                 <button type="button" class="btn btn-icon btn-sm focusable" title="Open location" aria-label="Open location" onclick="openFileLocation('{{file.path}}'); event.stopPropagation()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+                                {% endif %}
                                 <a href="{{file.path}}" download="{{file.filename}}" class="btn btn-icon btn-sm focusable" title="Download" aria-label="Download" onclick="event.stopPropagation()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></a>
                             </span></span>
                         </div>
@@ -438,37 +440,14 @@ function filterCast(search) {
     }
 }
 
-function openInDefaultApp(path) {
+// On the screen of this computer; only there are the buttons for it
+async function openInDefaultApp(path, query = '') {
     const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
-    const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-    fetch(`${transcodeBase}/open/${cleanPath}`, { method: 'GET' })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error('HTTP error');
-            }
-        })
-        .catch(() => {
-            console.error('Failed to open file. Make sure the transcode server is running.');
-            if (window.showNotification) {
-                window.showNotification('Failed to open file. Make sure the transcode server is running.');
-            }
-        });
+    const response = await fetch(`${transcodeBase}/open${path}${query}`, { method: 'POST' }).catch(() => null);
+    if (!response?.ok) showNotification('The file could not be opened', 'error');
 }
 
 function openFileLocation(path) {
-    const transcodeBase = window.TRANSCODE_SERVER_URL || `http://${window.location.hostname}:6375`;
-    const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-    fetch(`${transcodeBase}/open/${cleanPath}?reveal=1`, { method: 'GET' })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error('HTTP error');
-            }
-        })
-        .catch(() => {
-            console.error('Failed to reveal file location. Make sure the transcode server is running.');
-            if (window.showNotification) {
-                window.showNotification('Failed to reveal file location. Make sure the transcode server is running.');
-            }
-        });
+    openInDefaultApp(path, '?reveal=1');
 }
 </script>

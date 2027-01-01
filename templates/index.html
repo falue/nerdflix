@@ -121,7 +121,11 @@
         {% for kind, titles in [('movies', 'films'), ('series', 'series'), ('mixed', 'films and series')] if empty_sources|selectattr('kind', 'equalto', kind)|first %}
         <p>Put {{titles}} in</p>
         {% for source in empty_sources if source.kind == kind %}
+        {% if can_open %}
         <button type="button" class="btn focusable" title="Open this folder" onclick='openSource({{source.id|tojson}})'{% if not source.available %} disabled{% endif %}>{{source.path}}{% if not source.available %} (not connected){% endif %}</button>
+        {% else %}
+        <p>{{source.path}}{% if not source.available %} (not connected){% endif %}</p>
+        {% endif %}
         {% endfor %}
         {% else %}
         <p>Nothing here yet. Add the folders with your films and series, or connect their drive.</p>

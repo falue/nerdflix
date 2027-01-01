@@ -21,6 +21,7 @@ FIELDS = {
     'opensubtitles_username': ('opensubtitles', 'username'),
     'opensubtitles_password': ('opensubtitles', 'password'),
 }
+MASK = '•' * 12
 
 with open(BASE_DIR / 'config.yaml', encoding='utf-8') as f:
     _config = yaml.safe_load(f) or {}
@@ -43,7 +44,17 @@ def get(name: str) -> str:
     return _saved_values().get(name) or _defaults[name]
 
 
+def masked(name: str) -> str:
+    """For the settings page: enough to recognize a key, not to use it."""
+    value = get(name)
+    if not value or name == 'opensubtitles_username':
+        return value
+    return MASK if name == 'opensubtitles_password' else MASK + value[-4:]
+
+
 def save(values: dict) -> None:
     """Store the given fields; an empty value falls back to config.yaml again."""
+    if any(MASK[0] in str(value) for value in values.values()):
+        raise ValueError('Not saved: enter the whole key or password')
     merged = {**_saved_values(), **{k: str(v).strip() for k, v in values.items() if k in FIELDS}}
     write_text(KEYS_FILE, json.dumps({k: v for k, v in merged.items() if v}, indent=1))

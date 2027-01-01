@@ -25,7 +25,6 @@ import socket
 import subprocess
 import threading
 import time
-from urllib.parse import urlparse
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, unquote
@@ -52,6 +51,7 @@ from scripts.subtitles import SubtitleManager, SubtitleError, srt_to_vtt
 from scripts.watcher import MediaWatcher, MediaManager
 from scripts.takealong import TakeAlong, candidates, destination
 from scripts import user
+from scripts import access
 from scripts import sources
 from scripts import preflight
 from scripts import api_keys
@@ -80,7 +80,7 @@ class MediaLibraryApp:
         # Initialize Flask and SocketIO
         self.app = Flask(__name__)
         self.app.config['SECRET_KEY'] = 'media-library-secret-key'
-        self.socketio = SocketIO(self.app, cors_allowed_origins="*")
+        self.socketio = SocketIO(self.app, cors_allowed_origins=lambda origin, environ: access.own_page(environ))
         
         # Initialize components
         print("Initializing media library components...")
@@ -189,21 +189,23 @@ class MediaLibraryApp:
         # Files pages may load from a source: videos, subtitles, images (nothing else on that disk)
         media_suffixes = {*self.config['video_formats'], *self.config['subtitle_formats'], 'jpg', 'jpeg', 'png', 'webp'}
 
+        only_here = {'list_folders', 'put_sources', 'split_folder_preview', 'split_folder'}
+
         @self.app.before_request
-        def reject_cross_site():
-            # Requests another website makes in the browser may not use the API.
-            # Sec-Fetch-Site is only sent to localhost/https; Origin also over LAN http.
-            origin = request.headers.get('Origin')
-            if request.path.startswith('/api/') and (
-                    request.headers.get('Sec-Fetch-Site') == 'cross-site'
-                    or origin and urlparse(origin).hostname != urlparse('//' + request.host).hostname):
+        def reject_others():
+            if not access.own_host(request.environ):
+                abort(403, access.WRONG_HOST)
+            if request.path.startswith('/api/') and not access.own_page(request.environ):  # other websites may link to pages
                 abort(403)
+            if request.endpoint in only_here and not access.may_manage(request.environ):
+                return jsonify({'error': access.ONLY_HERE}), 403
 
         @self.app.route('/')
         @self.app.route('/<path:page>')
         def page(page='index.html'):
             if PAGE_PATH.fullmatch(page):
-                html = self.generator.render_page('/' + page)
+                html = self.generator.render_page('/' + page, can_open=desktop.AVAILABLE and access.browser_here(request.environ),
+                                                  can_manage=access.may_manage(request.environ))
                 if html is None:
                     abort(404)
                 return Response(html, mimetype='text/html')
@@ -248,7 +250,7 @@ class MediaLibraryApp:
         @self.app.route('/api/sources/<source_id>/open', methods=['POST'])
         def open_source(source_id):
             """Opens the folder in the Finder, the Explorer or the file manager of this computer."""
-            if not (desktop.AVAILABLE and self._browser_here()):
+            if not (desktop.AVAILABLE and access.browser_here(request.environ)):
                 abort(403)
             source = next((s for s in sources.existing_sources() if s.id == source_id and sources.is_available(s)), None)
             if source is None:
@@ -273,16 +275,17 @@ class MediaLibraryApp:
 
         @self.app.route('/api/keys', methods=['GET'])
         def get_api_keys():
-            """Current credentials for the settings page; the password only as set or not."""
-            keys = {name: api_keys.get(name) for name in api_keys.FIELDS}
-            keys['opensubtitles_password'] = bool(keys['opensubtitles_password'])
-            return jsonify(keys)
+            """Current credentials for the settings page, masked"""
+            return jsonify({name: api_keys.masked(name) for name in api_keys.FIELDS})
 
         @self.app.route('/api/keys', methods=['PUT'])
         def put_api_keys():
             checks = {'tmdb_api_key': self.metadata_manager.check_key, 'mdblist_api_key': self.metadata_manager.check_mdblist_key}
             before = {name: api_keys.get(name) for name in checks}
-            api_keys.save(request.get_json(force=True))
+            try:
+                api_keys.save(request.get_json(force=True))
+            except ValueError as e:
+                return jsonify({'error': str(e)}), 400
             changed = [check for name, check in checks.items() if api_keys.get(name) != before[name]]
 
             def update_library():
@@ -320,7 +323,7 @@ class MediaLibraryApp:
                 folders = [{'name': p.name, 'path': str(p)} for p in entries]
                 parent = str(folder.parent) if folder.parent != folder else ''  # '' = starting points
             return jsonify({'path': path, 'parent': parent, 'folders': folders,
-                            'native_picker': desktop.FOLDER_DIALOG and self._browser_here()})
+                            'native_picker': desktop.FOLDER_DIALOG and access.browser_here(request.environ)})
 
         @self.app.route('/api/import')
         def import_sources():
@@ -354,14 +357,16 @@ class MediaLibraryApp:
         def preflight_folder():
             """What the library scan will make of a folder (scripts/preflight.py), as JSON lines:
             {checked, total} per video, then the report. Optional: entry=<subfolder> (repeated)
-            to check only those, health=1 for the health check."""
+            to check only those, health=1 for the health check. Other devices: only folders in a source."""
             kind = request.args.get('kind')
             if kind not in sources.SOURCE_KINDS:
                 abort(400)
+            if not (access.may_manage(request.environ) or sources.locate(os.path.expanduser(request.args['path']))):
+                return jsonify({'error': access.ONLY_HERE}), 403
             events = preflight.check(request.args['path'], kind, self.crawler,
                                      entries=set(request.args.getlist('entry')) or None,
                                      health=request.args.get('health') == '1')
-            can_reveal = desktop.AVAILABLE and self._browser_here()  # its items can be shown in their folder
+            can_reveal = desktop.AVAILABLE and access.browser_here(request.environ)  # its items can be shown in their folder
             try:
                 first = next(events)  # the folder scan; errors still get a plain response
             except OSError as e:
@@ -407,7 +412,7 @@ class MediaLibraryApp:
         @self.app.route('/api/reveal', methods=['POST'])
         def reveal():
             """Show folders or files ({paths}) on this computer."""
-            if not self._browser_here():
+            if not access.browser_here(request.environ):
                 abort(403)
             paths = [p for p in (request.get_json(force=True) or {}).get('paths', []) if os.path.exists(p)]
             if not paths:
@@ -418,7 +423,7 @@ class MediaLibraryApp:
         @self.app.route('/api/choose-folder', methods=['POST'])
         def choose_folder():
             """The system's folder dialog, on this computer: {path} (None when cancelled)"""
-            if not self._browser_here():
+            if not access.browser_here(request.environ):
                 abort(403)
             try:
                 return jsonify({'path': desktop.choose_folder()})
@@ -778,14 +783,6 @@ class MediaLibraryApp:
             return ''
         name = subprocess.run(['scutil', '--get', 'LocalHostName'], capture_output=True, text=True).stdout.strip()
         return f'{name}.local' if name else ''
-
-    def _browser_here(self) -> bool:
-        """The request comes from a browser on the computer running Nerdflix (Caddy
-        forwards the browser's address in X-Forwarded-For)."""
-        client = request.remote_addr
-        if client in ('127.0.0.1', '::1'):
-            client = (request.headers.get('X-Forwarded-For') or client).split(',')[0].strip()
-        return client in ('127.0.0.1', '::1') or any(a['ip'] == client for a in self._lan_addresses())
 
     def emit_status(self, status, details=None):
         """Emit status update to all connected clients"""

@@ -187,6 +187,8 @@ To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actio
 
 The Mac app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`). On Windows and Linux everything is in one folder.
 
+The Python packages come in exact versions with checksums from `requirements.txt`, made from `requirements.in`; the command is at its top.
+
 ## Tuning the jump to speech
 For developers: a page that shows where the short seek lands in five minutes of any film, with the speech, the subtitles and the values of the detection to play with. In a venv with `requirements.txt` installed:
 ```

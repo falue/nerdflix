@@ -53,7 +53,7 @@ const Setup = {
         this.warned = false;
         const keys = [...document.querySelectorAll('.setup-shown .api-key')];
         const empty = this.step === 4 ? !this.imported && !document.getElementById('jellyfinName').value
-            : keys.length && keys.every((key) => !key.value && key.placeholder !== 'Saved');
+            : keys.length && keys.every((key) => !key.value);
         document.getElementById('setupNext').textContent = this.step === this.STEPS.length ? 'Open the library' : empty ? 'Skip' : 'Next';
     },
 
