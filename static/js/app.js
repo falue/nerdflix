@@ -452,6 +452,7 @@ function closeModal() {
     const existing = document.querySelector('.nf-modal-backdrop');
     if (!existing) return;
     existing.classList.remove('is-open');
+    existing.dispatchEvent(new Event('close'));
     setTimeout(() => existing.remove(), 160);
 }
 

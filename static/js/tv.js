@@ -235,21 +235,51 @@ const TvMode = {
         else this.play();
     },
 
-    // Pauses and shows a QR code that opens this title at the paused time, as the same user, on another device
+    // Pauses and shows a QR code that opens this title at the paused time, as the same user, on another
+    // device. Until it is closed the playhead follows what is watched there.
     async handOver() {
+        const FOLLOW_MS = 3000;
         const video = this.video();
         if (document.fullscreenElement) await document.exitFullscreen();  // or the dialog opens behind it
         video.pause();
-        const seconds = Math.floor(AllWebPlayer.currentTime(video));
         const origin = await this.handOverOrigin();
-        const qr = qrcode(0, 'M');
-        qr.addData(`${origin}${location.pathname}?${new URLSearchParams({ t: seconds, user: UserSettings.getUsername() })}`);
-        qr.make();
-        const modal = openModal(`Continue at ${this.formatTime(seconds)}`, `
-            <div class="handover">${qr.createImgTag(8, 2, 'QR code')}
+        const modal = openModal('', `
+            <div class="handover"><div class="handover-code"></div>
                 <p>Scan to continue watching on another device.</p>
                 <button class="btn focusable" type="button">Close</button>
             </div>`);
+        const show = () => {
+            const seconds = Math.floor(AllWebPlayer.currentTime(video));
+            const qr = qrcode(0, 'M');
+            qr.addData(`${origin}${location.pathname}?${new URLSearchParams({ t: seconds, user: UserSettings.getUsername() })}`);
+            qr.make();
+            modal.querySelector('h3').textContent = `Continue at ${this.formatTime(seconds)}`;
+            modal.querySelector('.handover-code').innerHTML = qr.createImgTag(8, 2, 'QR code');
+        };
+        show();
+
+        const progress = () => UserSettings.getParsed('media_progress')?.[window.currentMediaId];
+        let known = progress()?.lastUpdated;
+        const follow = async () => {
+            await UserSettings.refresh('media_progress');
+            const saved = progress();
+            if (!saved || saved.lastUpdated === known || !video.paused) return false;
+            known = saved.lastUpdated;
+            AllWebPlayer.previewSeek(video, saved.timeWatched);
+            show();
+            return true;
+        };
+        const timer = setInterval(follow, FOLLOW_MS);
+        const seek = () => {
+            const seconds = AllWebPlayer.currentTime(video);
+            if (seconds !== video.currentTime) AllWebPlayer.seek(video, seconds);
+            this.updatePlayButtons();
+        };
+        modal.addEventListener('close', async () => {
+            clearInterval(timer);
+            seek();
+            if (await follow()) seek();  // what was saved since the last look
+        });
         const back = document.activeElement;
         const close = modal.querySelector('button');
         close.addEventListener('click', () => {

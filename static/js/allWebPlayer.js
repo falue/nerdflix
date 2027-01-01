@@ -3509,6 +3509,14 @@
       if (!v) return;
       seekVideo(v, String(seconds));
     },
+    // Moves only the playhead; the video follows with seek
+    previewSeek: (video, seconds) => {
+      const state = playerStates.get(video);
+      const duration = state.totalDuration || video.duration;
+      state.pendingSeekTarget = seconds;
+      updateTimeDisplay(video, duration, state.timeDisplay);
+      updateSeekBar(video, state.seekBar, duration);
+    },
     // Fills the viewport with the player and treats it as fullscreen (the
     // Fullscreen API needs a user gesture, a page opened to play has none)
     setFilled: (video, filled) => {
