@@ -91,6 +91,12 @@ jobs:
           merge-multiple: true
           run-id: ${{ needs.finished.outputs.run || github.run_id }}
           github-token: ${{ github.token }}
-      - run: gh release create "v$( git rev-list --count HEAD )" files/* --target "$GITHUB_SHA" --generate-notes
+      - run: |
+          VERSION="v$( git rev-list --count HEAD )"
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+              echo "::notice::$VERSION is already published"
+          else
+              gh release create "$VERSION" files/* --target "$GITHUB_SHA" --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
