@@ -147,14 +147,24 @@ def check(folder, kind: str, crawler: MediaCrawler, probe: bool = True, entries=
     }
 
 
-def _missing_video_reason(folder: Path) -> str:
+def _extensions(folder: Path) -> list:
+    return sorted({p.suffix.lower().lstrip('.') for p in folder.rglob('*') if p.is_file() and not p.name.startswith('.')} - {''})
+
+
+def unsupported(folder: Path):
+    """Why the scan cannot read what is in a folder without videos, or None"""
     if any((folder / name).is_dir() for name in DISC_FOLDERS):
         return 'DVD or Blu-ray disc folder (VIDEO_TS, BDMV) is not supported: convert it to one MKV or MP4 file (e.g. with MakeMKV or HandBrake)'
-    extensions = sorted({p.suffix.lower().lstrip('.') for p in folder.rglob('*') if p.is_file() and not p.name.startswith('.')} - {''})
+    return next((UNSUPPORTED[e] for e in _extensions(folder) if e in UNSUPPORTED), None)
+
+
+def _missing_video_reason(folder: Path) -> str:
+    if reason := unsupported(folder):
+        return reason
+    extensions = _extensions(folder)
     if not extensions:
         return 'empty folder'
-    reason = next((UNSUPPORTED[e] for e in extensions if e in UNSUPPORTED), None)
-    return reason or f'no video file (only {", ".join(extensions)}): add the video or remove the folder'
+    return f'no video file (only {", ".join(extensions)}): add the video or remove the folder'
 
 
 def _probe(path: Path, health: bool):

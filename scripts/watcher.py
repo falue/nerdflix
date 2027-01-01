@@ -355,6 +355,8 @@ class MediaManager:
         if any, go to the browsers as {preflight: report} (only errors in the groups)."""
         by_source = {}
         for f in folders:
+            if not self.crawler.list_files(f)[0] and not preflight.unsupported(f):
+                continue  # the video may still follow
             source, _ = sources.locate(str(f))
             by_source.setdefault(source, []).append(f.name)
         for source, names in by_source.items():
