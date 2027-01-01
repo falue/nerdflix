@@ -1,5 +1,6 @@
 # Makes the downloads for all systems and tries them. "Run workflow" (Actions → Downloads) also publishes
-# them as a new release. Without that they can be downloaded from the page of the run (Artifacts).
+# them as a new release, taken from the push of the same commit if that worked. Without that they can be
+# downloaded from the page of the run (Artifacts).
 name: Downloads
 on:
   push:
@@ -9,7 +10,37 @@ permissions:
   contents: read
 
 jobs:
+  finished:  # the run of the push that has the downloads of this commit already; waits while it works
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          RUN="$( gh run list --workflow downloads.yml --event push --commit "$GITHUB_SHA" --json databaseId,conclusion \
+              -q 'map(select(.conclusion != "cancelled"))[0].databaseId // empty' )"
+          FAILED=0
+          while [ -n "$RUN" ] && [ $FAILED -lt 5 ]; do  # failed: it may get another try (retry.yml)
+              case "$( gh run view "$RUN" --json status,conclusion -q '.status + " " + .conclusion' )" in
+              'completed success') echo "run=$RUN" | tee -a "$GITHUB_OUTPUT"; exit ;;
+              'completed cancelled') break ;;
+              completed*) FAILED=$(( FAILED + 1 )) ;;
+              *) FAILED=0 ;;
+              esac
+              sleep 20
+          done
+          echo "Nothing finished for this commit: building"
+
   download:
+    needs: finished
+    if: ${{ !cancelled() && !needs.finished.outputs.run }}
     strategy:
       fail-fast: false
       matrix:
@@ -44,10 +75,11 @@ jobs:
             dist/Nerdflix-linux-*.tar.gz
 
   release:
-    if: github.event_name == 'workflow_dispatch'
-    needs: download
+    needs: [finished, download]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (needs.finished.outputs.run || needs.download.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +89,8 @@ jobs:
         with:
           path: files
           merge-multiple: true
+          run-id: ${{ needs.finished.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - run: gh release create "v$( git rev-list --count HEAD )" files/* --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

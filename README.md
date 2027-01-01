@@ -183,7 +183,7 @@ Burning in subtitles needs `libass`, which Homebrew's `ffmpeg` lacks and `ffmpeg
 ## Making the downloads
 `app/build.sh` packs the last commit for the system it runs on, on a Mac as `dist/Nerdflix.dmg`. GitHub makes them for all systems after each push, installs them on fresh machines and tries them (`.github/workflows/downloads.yml`, `app/test.sh`).
 
-To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actions/workflows/downloads.yml) on GitHub and press **Run workflow**: when all tests pass, the files of all systems become a new release. Installed copies only update to releases: the settings page and the menu bar app offer a new one within an hour. The homepage and `INSTALL.md` link to the newest one.
+To publish, open [Actions → Downloads](https://github.com/falue/nerdflix/actions/workflows/downloads.yml) on GitHub and press **Run workflow**: the files of all systems become a new release, when all tests pass. It takes them from the push of the same commit, also if that is still being built, else it builds them. If GitHub has no free Mac, that part starts again by itself. Installed copies only update to releases: the settings page and the menu bar app offer a new one within an hour. The homepage and `INSTALL.md` link to the newest one.
 
 The Mac app keeps itself unchanged, copies Nerdflix to `~/Library/Application Support/Nerdflix` and runs it there (`app/nerdflix.sh`). On Windows and Linux everything is in one folder.
 
